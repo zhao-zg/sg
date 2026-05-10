@@ -1,0 +1,9 @@
+﻿{
+  "appId": "com.tehui.offline",
+  "appName": "晨读",
+  "webDir": "output",
+  "android": {
+    "allowMixedContent": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

@@ -1,0 +1,965 @@
+﻿name: 构建离线版APK
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  deployments: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v4
+      
+    - name: 设置 Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+        
+    - name: 设置 Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        
+    - name: 设置 Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+        
+    - name: 安装 LibreOffice
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libreoffice
+        
+    - name: 安装 Python 依赖
+      run: pip install -r requirements.txt
+      
+    - name: 提取并配置版本号
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/v}
+        if [ -z "$VERSION" ]; then
+          VERSION="0.1.0"
+        fi
+        
+        echo "VERSION=$VERSION" >> $GITHUB_ENV
+        echo "=== 版本号: $VERSION ==="
+        
+        # 更新 app_config.json
+        echo "更新 app_config.json..."
+        python3 << PYTHON_EOF
+        import json
+        
+        with open('app_config.json', 'r', encoding='utf-8') as f:
+            config = json.load(f)
+        
+        config['version'] = '$VERSION'
+        
+        with open('app_config.json', 'w', encoding='utf-8') as f:
+            json.dump(config, f, ensure_ascii=False, indent=2)
+        
+        print(f'✓ app_config.json 版本号已更新为: $VERSION')
+        PYTHON_EOF
+        
+        # 验证
+        cat app_config.json | grep version
+        echo ""
+      
+    - name: 安装 Node.js 依赖
+      run: |
+        npm install
+        echo "✓ Node.js 依赖安装完成"
+        npm list --depth=0 | grep capacitor || echo "无"
+        
+        # 安装代码混淆工具（用于加密）
+        npm install -g javascript-obfuscator
+        echo "✓ javascript-obfuscator 已安装"
+      
+    - name: 生成完整静态网站
+      run: |
+        echo "=== 生成完整静态网站 ==="
+        python main.py
+        echo "✓ 静态网站生成完成"
+        # 删除赞助二维码（APK 走远程获取，不需要打包）
+        rm -rf output/images/zanzhu-wx.png output/images/zanzhu-zfb.jpg
+        echo "✓ 已移除赞助图片（APK 不打包）"
+        du -sh output/
+        find output/ -type f | wc -l
+        echo "文件总数"
+    
+    - name: 🔐 验证混淆结果（由 main.py 完成）
+      run: |
+        echo "=== 验证混淆结果 ==="
+        for f in remote-config.js app-update.js theme-toggle.js; do
+          if grep -q "_0x" output/js/$f; then
+            echo "✅ $f 混淆验证通过"
+            ls -lh output/js/$f
+          else
+            echo "❌ $f 混淆可能失败"
+            exit 1
+          fi
+        done
+        # 删除备份文件（如有）
+        rm -f app-update.js.backup
+        
+    - name: 添加 Android 平台
+      run: |
+        echo "=== 添加 Android 平台 ==="
+        
+        # 如果 android 目录已存在（因为 Git 中有自定义插件文件），先删除
+        if [ -d "android" ]; then
+          echo "检测到 android 目录已存在，先删除..."
+          rm -rf android
+        fi
+        
+        npx cap add android
+        
+        if [ ! -d "android" ]; then
+          echo "✗ Android 平台添加失败"
+          exit 1
+        fi
+        
+        echo "✓ Android 平台添加完成"
+        du -sh android/app/src/main/assets/
+    
+    - name: 恢复自定义 APK 安装插件文件
+      run: |
+        echo "=== 恢复自定义 APK 安装插件文件 ==="
+        
+        # 从 Git 恢复整个自定义插件目录（通配符方式，新增文件无需修改 workflow）
+        git checkout -- android/app/src/main/java/com/tehui/offline/
+        
+        echo ""
+        echo "=== 验证插件文件 ==="
+        PLUGIN_DIR="android/app/src/main/java/com/tehui/offline"
+        for f in MainActivity.java ApkInstallerPlugin.java ImageSaverPlugin.java \
+                  NativeTTSPlugin.java TTSForegroundService.java \
+                  CrashReporter.java CrashLogPlugin.java; do
+          if [ -f "$PLUGIN_DIR/$f" ]; then
+            echo "✓ $f 已恢复"
+          else
+            echo "✗ $f 恢复失败"
+            exit 1
+          fi
+        done
+        
+        echo ""
+        echo "✓ 所有自定义插件文件已恢复"
+    - name: 配置 Android 图标（使用预生成的 PNG）
+      run: |
+        echo "=== 配置 Android 图标 ==="
+        
+        # 检查预生成的图标目录
+        if [ ! -d "android_icons" ]; then
+          echo "✗ 错误: 找不到 android_icons 目录"
+          exit 1
+        fi
+        
+        # 复制预生成的图标到 Android 项目
+        echo "复制预生成的图标..."
+        cp -r android_icons/* android/app/src/main/res/
+        
+        # 验证图标
+        echo ""
+        echo "=== 验证图标 ==="
+        for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+          icon_file="android/app/src/main/res/mipmap-$density/ic_launcher.png"
+          if [ -f "$icon_file" ]; then
+            size=$(du -h "$icon_file" | cut -f1)
+            echo "✓ mipmap-$density/ic_launcher.png ($size)"
+          else
+            echo "✗ mipmap-$density/ic_launcher.png 不存在"
+          fi
+        done
+        
+        echo ""
+        echo "✓ Android 图标配置完成"
+      
+    - name: 配置 Android 版本信息
+      run: |
+        echo "=== 配置 Android 版本信息 ==="
+        
+        # 使用环境变量中的 VERSION
+        VERSION=${{ env.VERSION }}
+        
+        # 计算 versionCode
+        IFS='.' read -ra PARTS <<< "$VERSION"
+        VERSION_CODE=$((${PARTS[0]} * 10000 + ${PARTS[1]:-0} * 100 + ${PARTS[2]:-0}))
+        
+        # 创建 variables.gradle
+        cat > android/variables.gradle << 'EOF'
+        ext {
+            minSdkVersion = 22
+            compileSdkVersion = 34
+            targetSdkVersion = 34
+            androidxActivityVersion = '1.8.0'
+            androidxAppCompatVersion = '1.6.1'
+            androidxCoordinatorLayoutVersion = '1.2.0'
+            androidxCoreVersion = '1.12.0'
+            androidxFragmentVersion = '1.6.2'
+            coreSplashScreenVersion = '1.0.1'
+            androidxWebkitVersion = '1.9.0'
+            junitVersion = '4.13.2'
+            androidxJunitVersion = '1.1.5'
+            androidxEspressoCoreVersion = '3.5.1'
+            cordovaAndroidVersion = '10.1.1'
+        }
+        EOF
+        
+        # 配置版本号
+        echo "当前版本: $VERSION"
+        echo "版本代码: $VERSION_CODE"
+        
+        # 使用 Python 脚本来可靠地修改 build.gradle
+        cat > update_version.py << 'PYTHON_EOF'
+        import re
+        import sys
+        
+        gradle_file = 'android/app/build.gradle'
+        version_code = sys.argv[1]
+        version_name = sys.argv[2]
+        
+        with open(gradle_file, 'r') as f:
+            content = f.read()
+        
+        # 替换或添加 versionCode
+        if re.search(r'versionCode\s+\d+', content):
+            content = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', content)
+            print(f'✓ 替换 versionCode: {version_code}')
+        else:
+            content = re.sub(r'(defaultConfig\s*\{)', rf'\1\n        versionCode {version_code}', content)
+            print(f'✓ 插入 versionCode: {version_code}')
+        
+        # 替换或添加 versionName
+        if re.search(r'versionName\s+"[^"]*"', content):
+            content = re.sub(r'versionName\s+"[^"]*"', f'versionName "{version_name}"', content)
+            print(f'✓ 替换 versionName: {version_name}')
+        else:
+            content = re.sub(r'(defaultConfig\s*\{)', rf'\1\n        versionName "{version_name}"', content)
+            print(f'✓ 插入 versionName: {version_name}')
+        
+        # 确保有 namespace
+        if not re.search(r'namespace\s+["\']', content):
+            content = re.sub(r'(android\s*\{)', r'\1\n    namespace "com.tehui.offline"', content)
+            print('✓ 插入 namespace: com.tehui.offline')
+        
+        with open(gradle_file, 'w') as f:
+            f.write(content)
+        
+        print(f'\n✓ 版本配置完成: versionCode={version_code}, versionName={version_name}')
+        PYTHON_EOF
+        
+        python3 update_version.py "$VERSION_CODE" "$VERSION"
+        
+        # 验证版本号是否正确注入
+        echo ""
+        echo "=== 验证 build.gradle 中的版本信息 ==="
+        grep -A 10 "defaultConfig" android/app/build.gradle | grep -E "(versionCode|versionName)" || echo "警告: 未找到版本信息"
+        
+        echo ""
+      
+    - name: 裁剪历史训练（APK 仅保留最新 N 个）
+      run: |
+        echo "=== 裁剪历史训练，仅保留最新 N 个 ==="
+        python3 << 'PY'
+        import yaml, json, shutil, re, os
+
+        with open('config.yaml', encoding='utf-8') as f:
+            cfg = yaml.safe_load(f)
+        max_n = cfg.get('batch_processing', {}).get('max_latest_trainings', 7)
+
+        with open('output/trainings.json', encoding='utf-8') as f:
+            data = json.load(f)
+
+        # trainings.json 已按时间倒序排列，只保留转换训练（排除合辑）的最新 N 个
+        non_collection = [t for t in data['trainings'] if not t.get('is_collection')]
+        keep = {t['path'] for t in non_collection[:max_n]}
+        print(f'保留的训练 ({max_n}): {sorted(keep)}')
+
+        output_dir = 'output'
+        removed = 0
+        for entry in os.listdir(output_dir):
+            if not re.match(r'^\d{4}-\d{2}$', entry):
+                continue
+            if entry in keep:
+                continue
+            shutil.rmtree(os.path.join(output_dir, entry))
+            removed += 1
+
+        # 资源包不打入 APK，按需下载
+        rp_dir = os.path.join(output_dir, 'resource-packs')
+        if os.path.isdir(rp_dir):
+            shutil.rmtree(rp_dir)
+            print('已移除 resource-packs/（APK 不打包）')
+
+        print(f'已删除 {removed} 个历史训练目录')
+        PY
+        echo ""
+        echo "=== 裁剪后 output/ 目录内容 ==="
+        ls output/ | grep -E '^[0-9]{4}-[0-9]{2}$' || echo "(无 YYYY-MM 目录)"
+        du -sh output/
+
+    - name: 同步 Capacitor
+      run: |
+        echo "=== 同步 Capacitor ==="
+        npx cap sync android
+        echo "✓ 同步完成"
+        
+        echo ""
+        echo "=== 验证资源大小 ==="
+        du -sh android/app/src/main/assets/
+        find android/app/src/main/assets/ -type f | wc -l
+    
+    - name: 重新应用自定义图标（sync 后）
+      run: |
+        echo "=== 重新应用自定义图标 ==="
+        echo "注意：cap sync 可能会覆盖图标，需要重新复制"
+        
+        # 删除可能存在的默认图标
+        rm -rf android/app/src/main/res/mipmap-*
+        
+        # 复制预生成的图标
+        cp -r android_icons/* android/app/src/main/res/
+        
+        # 验证图标已复制
+    
+    - name: 配置自定义插件和 AndroidManifest（sync 后）
+      run: |
+        echo "=== 配置自定义插件和 AndroidManifest ==="
+        
+        # 删除 Capacitor 生成的默认 MainActivity
+        rm -f android/app/src/main/java/com/tehui/offline/MainActivity.java
+        
+        # 从 Git 恢复所有自定义插件文件（包含 NativeTTS Foreground Service）
+        mkdir -p android/app/src/main/java/com/tehui/offline
+        for f in MainActivity.java ApkInstallerPlugin.java ImageSaverPlugin.java \
+                  NativeTTSPlugin.java TTSForegroundService.java \
+                  CrashReporter.java CrashLogPlugin.java; do
+          git checkout HEAD -- android/app/src/main/java/com/tehui/offline/$f
+        done
+        
+        # 验证插件文件
+        for f in MainActivity.java ApkInstallerPlugin.java NativeTTSPlugin.java TTSForegroundService.java; do
+          if [ ! -f "android/app/src/main/java/com/tehui/offline/$f" ]; then
+            echo "✗ $f 恢复失败"
+            exit 1
+          fi
+        done
+        echo "✓ 所有自定义插件文件已恢复"
+        
+        manifest_file="android/app/src/main/AndroidManifest.xml"
+        
+        # 使用 Python 脚本修改 AndroidManifest.xml
+        cat > modify_manifest.py << 'PYTHON_EOF'
+        import re
+        
+        manifest_file = 'android/app/src/main/AndroidManifest.xml'
+        
+        with open(manifest_file, 'r') as f:
+            content = f.read()
+        
+        # 查找并替换 MainActivity 引用
+        patterns = [
+            (r'android:name="\.MainActivity"', 'android:name="com.tehui.offline.MainActivity"'),
+            (r'android:name="MainActivity"', 'android:name="com.tehui.offline.MainActivity"'),
+            (r'android:name="(?!com\.tehui\.offline\.MainActivity)[^"]*MainActivity"', 'android:name="com.tehui.offline.MainActivity"'),
+        ]
+        
+        modified = False
+        for pattern, replacement in patterns:
+            matches = re.findall(pattern, content)
+            if matches:
+                content = re.sub(pattern, replacement, content)
+                modified = True
+        
+        if not modified:
+            activity_match = re.search(r'<activity([^>]*)>', content)
+            if activity_match:
+                activity_tag = activity_match.group(0)
+                if 'android:name=' in activity_tag:
+                    new_tag = re.sub(r'android:name="[^"]*"', 'android:name="com.tehui.offline.MainActivity"', activity_tag)
+                    content = content.replace(activity_tag, new_tag)
+                    modified = True
+                else:
+                    new_tag = activity_tag.replace('<activity', '<activity android:name="com.tehui.offline.MainActivity"')
+                    content = content.replace(activity_tag, new_tag)
+                    modified = True
+        
+        with open(manifest_file, 'w') as f:
+            f.write(content)
+        
+        if modified:
+            print('✓ AndroidManifest.xml 已修改')
+        else:
+            print('✗ 无法修改 AndroidManifest.xml')
+            exit(1)
+        PYTHON_EOF
+        
+        python3 modify_manifest.py
+        
+        # 验证是否成功
+        if grep -q "com.tehui.offline.MainActivity" "$manifest_file"; then
+          echo "✓ AndroidManifest.xml MainActivity 配置完成"
+        else
+          echo "✗ 验证失败"
+          exit 1
+        fi
+        
+        # 添加 NativeTTS Foreground Service 所需权限和 service 声明
+        cat > patch_manifest_tts.py << 'TTS_EOF'
+        import re
+        
+        manifest_file = 'android/app/src/main/AndroidManifest.xml'
+        with open(manifest_file, 'r') as f:
+            content = f.read()
+        
+        # 添加 FOREGROUND_SERVICE 权限
+        if 'FOREGROUND_SERVICE"' not in content:
+            content = re.sub(
+                r'(<manifest[^>]*>)',
+                r'\1\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+                content
+            )
+            print('✓ 添加 FOREGROUND_SERVICE 权限')
+        
+        # 添加 FOREGROUND_SERVICE_MEDIA_PLAYBACK（Android 14+）
+        if 'FOREGROUND_SERVICE_MEDIA_PLAYBACK' not in content:
+            content = re.sub(
+                r'(<manifest[^>]*>)',
+                r'\1\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />',
+                content
+            )
+            print('✓ 添加 FOREGROUND_SERVICE_MEDIA_PLAYBACK 权限')
+        
+        # 添加 WAKE_LOCK 权限
+        if 'WAKE_LOCK' not in content:
+            content = re.sub(
+                r'(<manifest[^>]*>)',
+                r'\1\n    <uses-permission android:name="android.permission.WAKE_LOCK" />',
+                content
+            )
+            print('✓ 添加 WAKE_LOCK 权限')
+        
+        # 添加 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS（引导用户免除电池优化）
+        if 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS' not in content:
+            content = re.sub(
+                r'(<manifest[^>]*>)',
+                r'\1\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />',
+                content
+            )
+            print('✓ 添加 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 权限')
+        
+        # 添加 TTSForegroundService 声明（在 </application> 前）
+        if 'TTSForegroundService' not in content:
+            service_xml = (
+                '        <service\n'
+                '            android:name="com.tehui.offline.TTSForegroundService"\n'
+                '            android:foregroundServiceType="mediaPlayback"\n'
+                '            android:exported="false" />\n'
+            )
+            content = content.replace('</application>', service_xml + '    </application>')
+            print('✓ 添加 TTSForegroundService 声明')
+        
+        with open(manifest_file, 'w') as f:
+            f.write(content)
+        print('✓ NativeTTS Manifest 补丁完成')
+        TTS_EOF
+        
+        python3 patch_manifest_tts.py
+        
+        # 验证
+        grep -E "FOREGROUND_SERVICE|WAKE_LOCK|TTSForegroundService" "$manifest_file" | head -6 || echo "警告: TTS 权限检查"
+        echo "✓ NativeTTS AndroidManifest 配置完成"
+
+
+    - name: 配置网络安全策略
+      run: |
+        echo "=== 配置网络安全策略 ==="
+        mkdir -p android/app/src/main/res/xml
+        cat > android/app/src/main/res/xml/network_security_config.xml << 'EOF'
+        <?xml version="1.0" encoding="utf-8"?>
+        <network-security-config>
+            <base-config cleartextTrafficPermitted="true">
+                <trust-anchors>
+                    <certificates src="system" />
+                </trust-anchors>
+            </base-config>
+        </network-security-config>
+        EOF
+        
+        if ! grep -q "networkSecurityConfig" android/app/src/main/AndroidManifest.xml; then
+          sed -i 's/<application/<application android:networkSecurityConfig="@xml\/network_security_config"/' android/app/src/main/AndroidManifest.xml
+        fi
+        
+        echo "✓ 网络安全配置完成"
+        
+        echo ""
+        echo "=== 配置 APK 安装权限 ==="
+        
+        manifest_file="android/app/src/main/AndroidManifest.xml"
+        
+        # 添加 APK 安装权限（Android 8.0+）
+        if ! grep -q "REQUEST_INSTALL_PACKAGES" "$manifest_file"; then
+          # 在 <manifest> 标签后添加权限
+          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />' "$manifest_file"
+          echo "✓ 添加 REQUEST_INSTALL_PACKAGES 权限"
+        fi
+        
+        # 添加存储权限（Android 10 以下）
+        if ! grep -q "WRITE_EXTERNAL_STORAGE" "$manifest_file"; then
+          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$manifest_file"
+          echo "✓ 添加 WRITE_EXTERNAL_STORAGE 权限"
+        fi
+        
+        if ! grep -q "READ_EXTERNAL_STORAGE" "$manifest_file"; then
+          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' "$manifest_file"
+          echo "✓ 添加 READ_EXTERNAL_STORAGE 权限"
+        fi
+        
+        # 添加 FileProvider 配置
+        if ! grep -q "FileProvider" "$manifest_file"; then
+          # 创建 file_paths.xml
+          mkdir -p android/app/src/main/res/xml
+          cat > android/app/src/main/res/xml/file_paths.xml << 'FILEPATHS_EOF'
+        <?xml version="1.0" encoding="utf-8"?>
+        <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <cache-path name="cache" path="." />
+            <external-path name="external" path="." />
+            <external-cache-path name="external_cache" path="." />
+            <external-path name="downloads" path="Download/" />
+        </paths>
+        FILEPATHS_EOF
+          
+          # 在 </application> 前添加 FileProvider
+          sed -i 's|</application>|        <provider\n            android:name="androidx.core.content.FileProvider"\n            android:authorities="${applicationId}.fileprovider"\n            android:exported="false"\n            android:grantUriPermissions="true">\n            <meta-data\n                android:name="android.support.FILE_PROVIDER_PATHS"\n                android:resource="@xml/file_paths" />\n        </provider>\n    </application>|' "$manifest_file"
+          echo "✓ 添加 FileProvider 配置"
+        fi
+        
+        # 添加 queries 配置（Android 11+）
+        if ! grep -q "<queries>" "$manifest_file"; then
+          sed -i '/<manifest/a\    <queries>\n        <intent>\n            <action android:name="android.intent.action.VIEW" />\n            <data android:mimeType="application/vnd.android.package-archive" />\n        </intent>\n    </queries>' "$manifest_file"
+          echo "✓ 添加 queries 配置（Android 11+）"
+        fi
+        
+        echo ""
+        echo "=== 验证 AndroidManifest.xml ==="
+        echo "检查权限配置..."
+        grep -E "REQUEST_INSTALL_PACKAGES|WRITE_EXTERNAL_STORAGE|FileProvider|queries" "$manifest_file" || echo "警告：部分配置可能未添加"
+        
+        echo ""
+        echo "=== 验证应用配置 ==="
+        # 确保应用名称正确
+        if grep -q "android:label=" "$manifest_file"; then
+          sed -i 's/android:label="[^"]*"/android:label="晨读"/' "$manifest_file"
+          echo "✓ 应用名称已设置为 晨读"
+        fi
+        
+        # 显示 AndroidManifest.xml 的关键部分
+        echo ""
+        echo "AndroidManifest.xml 关键配置:"
+        grep -A 3 "<application" "$manifest_file" | head -5
+        
+        echo ""
+        echo "✓ AndroidManifest 配置完成"
+      
+    - name: 创建签名密钥
+      run: |
+        echo "=== 创建签名密钥 ==="
+        cat > offline-key.keystore.b64 << 'EOF'
+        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
+        7TAl8q3jYZG3mGs=
+        EOF
+        
+        base64 -d offline-key.keystore.b64 > offline-key.keystore
+        cp offline-key.keystore android/
+        echo "✓ 签名密钥已创建"
+      
+    - name: 配置签名
+      run: |
+        echo "=== 配置 APK 签名 ==="
+        
+        cat > insert_signing.py << 'PYTHON_EOF'
+        import re
+        import sys
+        
+        gradle_file = sys.argv[1]
+        keystore_file = sys.argv[2]
+        
+        with open(gradle_file, 'r') as f:
+            content = f.read()
+        
+        signing_config = f'''
+            signingConfigs {{
+                release {{
+                    storeFile file("../{keystore_file}")
+                    storePassword "tehui2024"
+                    keyAlias "tehui"
+                    keyPassword "tehui2024"
+                }}
+            }}
+        '''
+        content = re.sub(r'(android\s*\{)', r'\1' + signing_config, content, count=1)
+        content = re.sub(r'(buildTypes\s*\{[^}]*release\s*\{)', r'\1\n            signingConfig signingConfigs.release', content, count=1)
+        
+        with open(gradle_file, 'w') as f:
+            f.write(content)
+        
+        print(f"✓ {gradle_file} 签名配置已插入")
+        PYTHON_EOF
+        
+        python3 insert_signing.py android/app/build.gradle offline-key.keystore
+        echo "✓ 签名配置完成"
+        
+    - name: 启用资源压缩和代码优化
+      run: |
+        echo "=== 启用资源压缩和代码优化 ==="
+        
+        cat > enable_shrink.py << 'PYTHON_EOF'
+        import re
+        
+        gradle_file = 'android/app/build.gradle'
+        
+        with open(gradle_file, 'r') as f:
+            content = f.read()
+        
+        # 在 release buildType 中启用 minifyEnabled 和 shrinkResources
+        # 查找 release { 块并添加配置
+        release_pattern = r'(buildTypes\s*\{[^}]*release\s*\{)'
+        
+        if re.search(release_pattern, content):
+            # 检查是否已有 minifyEnabled
+            if 'minifyEnabled' not in content:
+                content = re.sub(
+                    release_pattern,
+                    r'\1\n            minifyEnabled true\n            shrinkResources true',
+                    content,
+                    count=1
+                )
+                print('✓ 已启用 minifyEnabled 和 shrinkResources')
+            else:
+                print('⚠️ minifyEnabled 已存在，跳过')
+        else:
+            print('⚠️ 未找到 release buildType')
+        
+        # 确保有 proguard 配置
+        if 'proguardFiles' not in content:
+            content = re.sub(
+                r'(minifyEnabled true)',
+                r'\1\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+                content,
+                count=1
+            )
+            print('✓ 已添加 proguard 配置')
+        
+        with open(gradle_file, 'w') as f:
+            f.write(content)
+        
+        print('✓ 资源压缩配置完成')
+        PYTHON_EOF
+        
+        python3 enable_shrink.py
+        
+        # 创建 proguard-rules.pro（保留 Capacitor 相关类）
+        cat > android/app/proguard-rules.pro << 'PROGUARD_EOF'
+        # Capacitor
+        -keep class com.getcapacitor.** { *; }
+        -keep class com.tehui.offline.** { *; }
+        -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+        -keep @com.getcapacitor.PluginMethod public class * { *; }
+        
+        # WebView
+        -keepclassmembers class * {
+            @android.webkit.JavascriptInterface <methods>;
+        }
+        
+        # Keep native methods
+        -keepclasseswithmembernames class * {
+            native <methods>;
+        }
+        
+        # FileProvider
+        -keep class androidx.core.content.FileProvider { *; }
+        
+        # 保留 R 文件
+        -keepclassmembers class **.R$* {
+            public static <fields>;
+        }
+        PROGUARD_EOF
+        
+        echo "✓ proguard-rules.pro 已创建"
+        
+        # 验证配置
+        echo ""
+        echo "=== 验证 build.gradle 压缩配置 ==="
+        grep -E "minifyEnabled|shrinkResources|proguardFiles" android/app/build.gradle || echo "警告：压缩配置可能未添加"
+      
+    - name: 授予 Gradle 执行权限
+      run: chmod +x android/gradlew
+        
+    - name: 构建 APK
+      run: |
+        echo "=== 构建 APK ==="
+        cd android
+        
+        mkdir -p ~/.gradle
+        cat > ~/.gradle/gradle.properties << 'EOF'
+        org.gradle.daemon=false
+        org.gradle.parallel=true
+        org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=512m
+        systemProp.http.connectionTimeout=60000
+        systemProp.http.socketTimeout=60000
+        EOF
+        
+        if ./gradlew clean assembleRelease --stacktrace --no-daemon; then
+          echo "✓ APK 构建成功"
+          cd ..
+        else
+          echo "✗ APK 构建失败"
+          cd ..
+          exit 1
+        fi
+        
+    - name: 验证和重命名 APK
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/v}
+        if [ -z "$VERSION" ]; then
+          VERSION=$(date +%Y%m%d-%H%M%S)
+        fi
+        
+        echo "=== 处理 APK ==="
+        cd android/app/build/outputs/apk/release/
+        for apk in *.apk; do
+          if [ -f "$apk" ]; then
+            APK_NAME="TeHui-v${VERSION}.apk"
+            cp "$apk" "../../../../../../$APK_NAME"
+            echo "✓ APK: $APK_NAME"
+            echo "  大小: $(du -h "$apk" | cut -f1)"
+            echo "  MD5: $(md5sum "$apk" | cut -d' ' -f1)"
+            break
+          fi
+        done
+        cd ../../../../../../
+        
+        echo ""
+        echo "=== 最终生成的 APK ==="
+        ls -lh TeHui-*.apk
+        
+    - name: 上传 APK 到 Artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: android-apk
+        path: TeHui-*.apk
+    
+    - name: 准备 Cloudflare Pages 部署
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        VERSION=${GITHUB_REF#refs/tags/v}
+        APK_NAME="TeHui-v${VERSION}.apk"
+        
+        echo "=== 准备 Cloudflare Pages 部署 ==="
+        
+        # 检查 APK 文件是否存在
+        if [ ! -f "$APK_NAME" ]; then
+          echo "✗ 错误: APK 文件不存在: $APK_NAME"
+          ls -la *.apk || echo "没有找到任何 APK 文件"
+          exit 1
+        fi
+        
+        echo "APK 文件信息:"
+        ls -lh "$APK_NAME"
+        
+        # 复制 APK 到 output 目录
+        cp "$APK_NAME" output/
+        echo "✓ APK 已复制到 output 目录"
+        
+        # 验证复制成功
+        if [ ! -f "output/$APK_NAME" ]; then
+          echo "✗ 错误: APK 复制失败"
+          exit 1
+        fi
+        
+        echo "output 目录中的 APK:"
+        ls -lh "output/$APK_NAME"
+        
+        # 更新 version.json 添加 APK 信息
+        python3 << PYTHON_EOF
+        import json
+        import os
+        
+        version_file = 'output/version.json'
+        version = '$VERSION'
+        apk_name = '$APK_NAME'
+        
+        # 读取现有的 version.json
+        if os.path.exists(version_file):
+            with open(version_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        else:
+            data = {}
+        
+        # 添加 APK 信息
+        data['apk_version'] = version
+        data['apk_file'] = apk_name
+        data['apk_size'] = os.path.getsize('output/' + apk_name)
+        
+        # 保存
+        with open(version_file, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        
+        print(f'✓ version.json 已更新')
+        print(f'  APK 版本: {version}')
+        print(f'  APK 文件: {apk_name}')
+        print(f'  APK 大小: {data["apk_size"]} bytes')
+        PYTHON_EOF
+        
+        # 显示 version.json 内容
+        echo ""
+        echo "=== version.json 内容 ==="
+        cat output/version.json
+        
+        # 显示 output 目录内容
+        echo ""
+        echo "=== output 目录 ==="
+        ls -lh output/*.apk output/version.json
+        
+    - name: 创建 Release
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@v2
+      with:
+        files: |
+          TeHui-*.apk
+        body: |
+          ## 📱 晨读信息 ${{ github.ref_name }}
+          
+          ### 📦 下载说明
+          
+          **离线版 APK** - 约 50-100 MB
+          - 文件名：`TeHui-${{ github.ref_name }}.apk`
+          - 特点：包含所有内容，完全离线使用
+          - 优势：
+            - 无需网络即可使用
+            - 所有内容预装，打开即用
+            - 适合网络不稳定或无网络环境
+          - 注意：内容更新需要重新下载安装新版本 APK
+          
+          ### 💡 在线版替代方案
+          
+          如果您想要轻量级的在线版本，推荐使用 **PWA（渐进式 Web 应用）**：
+          
+          1. 使用浏览器访问：https://cx.zhaozg.cloudns.org/
+          2. 点击浏览器菜单中的"添加到主屏幕"或"安装"
+          3. PWA 会像 APP 一样显示在主屏幕上
+          4. 优势：
+             - 轻量级（几 MB）
+             - 内容自动更新
+             - 支持离线浏览（Service Worker 缓存）
+             - 无需下载 APK
+          
+          ### ⚠️ 安装提示
+          
+          如果安装时提示"解析包出现问题"：
+          1. 确认下载完整（检查文件大小）
+          2. 清除旧版本后重新安装
+          3. 确保安卓版本 ≥ 5.1（API 22）
+          4. 尝试在设置中清除下载管理器的缓存
+          5. 检查是否启用了"未知来源"安装权限
+          
+          ### 📝 版本信息
+          - 版本号: ${{ github.ref_name }}
+          - 包名: com.tehui.offline
+          - 签名状态: ✅ 已签名（可覆盖安装）
+          - 构建时间: ${{ github.event.head_commit.timestamp }}
+          - 要求：安卓 5.1 或更高版本（API 22+）
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: 等待 Release APK 上传完成
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        echo "⏳ 等待 Release APK 上传完成..."
+        VERSION=${GITHUB_REF#refs/tags/v}
+        APK_NAME="TeHui-v${VERSION}.apk"
+        
+        # 最多等待 120 秒
+        for i in {1..12}; do
+          echo "检查 Release APK... (第 $i 次)"
+          
+          # 获取 Release 信息
+          RELEASE_INFO=$(curl -sf "https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ github.ref_name }}" || echo "{}")
+          
+          # 检查 APK 是否存在
+          APK_URL=$(echo "$RELEASE_INFO" | jq -r "(.assets // [])[] | select(.name == \"$APK_NAME\") | .browser_download_url // empty")
+          
+          if [ -n "$APK_URL" ] && [ "$APK_URL" != "null" ]; then
+            echo "✓ APK 已上传: $APK_URL"
+            break
+          fi
+          
+          if [ $i -eq 12 ]; then
+            echo "⚠️ 等待超时，继续触发部署"
+            break
+          fi
+          
+          echo "APK 尚未就绪，等待 10 秒..."
+          sleep 10
+        done
+    
+    - name: 触发网站重新部署（包含 APK）
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        echo "🔄 触发 deploy.yml 重新部署..."
+        
+        # 触发 workflow_dispatch
+        curl -X POST \
+          -H "Accept: application/vnd.github.v3+json" \
+          -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+          "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy.yml/dispatches" \
+          -d '{"ref":"main"}'
+        
+        echo "✓ 已触发网站重新部署"
