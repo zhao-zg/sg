@@ -491,19 +491,165 @@
         if(!_isNativeApp){
             navigator.serviceWorker.register('./sw.js').then(function(reg){
                 reg.update().catch(function(){});
-                reg.addEventListener('updatefound',function(){
-                    var nw=reg.installing;
-                    if(nw)nw.addEventListener('statechange',function(){
-                        if(nw.state==='installed'&&navigator.serviceWorker.controller)nw.postMessage({type:'SKIP_WAITING'});
-                    });
-                });
             }).catch(function(e){console.error('[SW]',e);});
-            var refreshing=false;
-            navigator.serviceWorker.addEventListener('controllerchange',function(){
-                if(refreshing)return;refreshing=true;window.location.reload();
-            });
         }
     }
+
+    // ── PWA 缓存管理（版本号控制）────────────────────────────────────────
+    window.CX.pwaCache = (function(){
+        var CACHE_NAME = 'cx-main';
+        var LS_VERSION = 'cx_pwa_version';
+        var root = './';
+
+        // 全量缓存文件列表（含 songs/ 所有 JSON）
+        function buildUrlList(){
+            var base = window.__cxCoreUrls ? window.__cxCoreUrls.slice() : [];
+            // 追加各诗歌本 JSON
+            var books = ['大本','补充本','唱诗人','儿童诗歌','青年诗歌','新歌颂咏'];
+            books.forEach(function(b){ base.push('./songs/'+encodeURIComponent(b)+'.json'); });
+            // 追加其余 JS
+            ['app-update.js','search.js','font-control.js','highlight.js'].forEach(function(f){
+                if(base.indexOf('./js/'+f)===-1) base.push('./js/'+f);
+            });
+            // 去重
+            return base.filter(function(u,i,a){ return a.indexOf(u)===i; });
+        }
+
+        // 缓存全部 URL，返回 Promise<{ok,total,failed}>
+        function cacheAll(onProgress) {
+            if(!('caches' in window)) return Promise.resolve({ok:0,total:0,failed:0});
+            var urls = buildUrlList();
+            var total = urls.length, done = 0, failed = 0;
+            return caches.open(CACHE_NAME).then(function(cache){
+                function next(i){
+                    if(i >= total) return Promise.resolve();
+                    var url = urls[i];
+                    return fetch(url, {cache:'no-cache'}).then(function(r){
+                        if(r && r.status===200) return cache.put(url, r);
+                    }).catch(function(){
+                        failed++;
+                    }).then(function(){
+                        done++;
+                        if(onProgress) onProgress(done/total, done, total);
+                        return next(i+1);
+                    });
+                }
+                return next(0);
+            }).then(function(){
+                return {ok: done - failed, total: total, failed: failed};
+            });
+        }
+
+        // 清除旧缓存（只清 cx-main）
+        function clearCache(){
+            if(!('caches' in window)) return Promise.resolve();
+            return caches.delete(CACHE_NAME);
+        }
+
+        // 读/写本地版本
+        function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';} }
+        function setLocalVersion(v){ try{localStorage.setItem(LS_VERSION,v);}catch(e){} }
+
+        // 检查远端版本
+        function fetchRemoteVersion(){
+            return fetch(root+'version.json?t='+Date.now(),{cache:'no-cache'})
+                .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+                .then(function(d){ return d.version||d.apk_version||''; });
+        }
+
+        // 对外：全量安装/更新（带进度回调）
+        // mode: 'install' | 'update'
+        // onProgress(ratio, done, total)
+        // 返回 Promise<void>
+        function install(mode, onProgress) {
+            return (mode==='update' ? clearCache() : Promise.resolve())
+                .then(function(){ return cacheAll(onProgress); })
+                .then(function(res){
+                    return fetchRemoteVersion().then(function(v){
+                        if(v) setLocalVersion(v);
+                        return res;
+                    }).catch(function(){ return res; });
+                });
+        }
+
+        // 对外：启动时检查（PWA standalone 环境）
+        // 首次或有新版本时弹安装/更新进度框
+        function checkOnStartup(){
+            var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
+            if(!isPwa) return;
+
+            fetchRemoteVersion().then(function(remote){
+                if(!remote) return;
+                var local = getLocalVersion();
+                var isFirst = !local;
+                var cmpResult = local ? _compareVer(remote, local) : 1;
+                if(cmpResult <= 0) return; // 已是最新，静默
+
+                // 弹进度框
+                _showInstallProgress(isFirst ? 'install' : 'update', remote, local);
+            }).catch(function(){});
+        }
+
+        function _compareVer(a, b){
+            var p1=a.replace('v','').split('.').map(Number);
+            var p2=b.replace('v','').split('.').map(Number);
+            for(var i=0;i<Math.max(p1.length,p2.length);i++){
+                var d=(p1[i]||0)-(p2[i]||0);
+                if(d!==0) return d>0?1:-1;
+            }
+            return 0;
+        }
+
+        function _showInstallProgress(mode, remoteVer, localVer){
+            if(!window.CX||!window.CX.openDialog) return;
+            var isInstall = mode==='install';
+            var title = isInstall ? '📦 首次安装资源' : '🔄 更新到 v'+remoteVer;
+            var dlg = window.CX.openDialog({
+                id: 'cxPwaCacheDlg',
+                html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+                    '<div style="font-size:15px;font-weight:600;margin-bottom:4px">'+title+'</div>' +
+                    (isInstall
+                        ? '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">首次使用需缓存资源以支持离线访问</div>'
+                        : '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">当前 v'+localVer+' → v'+remoteVer+'</div>'
+                    ) +
+                    '<progress id="cxPwaCacheProg" max="100" value="0" style="width:100%;margin-bottom:8px"></progress>' +
+                    '<div id="cxPwaCacheMsg" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">准备中…</div>' +
+                    '<button id="cxPwaCacheClose" class="action-btn primary" style="display:none">完成</button>' +
+                '</div>',
+            });
+            if(!dlg) return;
+
+            var progEl = dlg.mask.querySelector('#cxPwaCacheProg');
+            var msgEl  = dlg.mask.querySelector('#cxPwaCacheMsg');
+            var closeEl = dlg.mask.querySelector('#cxPwaCacheClose');
+            if(closeEl) closeEl.addEventListener('click', dlg.close);
+
+            install(mode, function(ratio, done, total){
+                if(progEl) progEl.value = Math.round(ratio*100);
+                if(msgEl) msgEl.textContent = '正在缓存资源 '+done+'/'+total+'…';
+            }).then(function(res){
+                if(progEl) progEl.value = 100;
+                if(msgEl) msgEl.textContent = '✅ 完成（'+res.ok+'/'+res.total+' 个文件'+(res.failed?' ⚠ '+res.failed+'个失败':'')+')';
+                if(closeEl) closeEl.style.display = '';
+            }).catch(function(e){
+                if(msgEl) msgEl.textContent = '❌ 失败: '+(e.message||'未知错误');
+                if(closeEl) closeEl.style.display = '';
+            });
+        }
+
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, clearCache: clearCache, fetchRemoteVersion: fetchRemoteVersion };
+    })();
+
+    // PWA 启动检查（延迟 1.5s，等 SW 完成注册、openDialog 就绪）
+    (function(){
+        if(document.readyState==='loading'){
+            document.addEventListener('DOMContentLoaded',function(){
+                setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1500);
+            });
+        } else {
+            setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1500);
+        }
+    })();
 
     // ── 清理数据委托（供 theme-toggle.js 调用）──────────────────────────
     window.CX.clearData=function(){

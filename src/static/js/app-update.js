@@ -1084,18 +1084,14 @@
                     statusEl.innerHTML = '✅ 已是最新版本<br>版本: v' + remoteVersion;
                     if (extStatusEl) { extStatusEl.textContent = '✓ 已是最新版本 v' + remoteVersion; extStatusEl.className = 'cache-status success'; }
                     btnEl.style.display = 'block';
-                    btnEl.textContent = '强制重新加载';
+                    btnEl.textContent = '重新缓存（当前已是最新）';
                     btnEl.onclick = function() {
                         closeDialog();
-                        var steps = [];
-                        if ('caches' in window) {
-                            steps.push(caches.keys().then(function(keys) {
-                                return Promise.all(keys.filter(function(k) { return k.indexOf('cx-') === 0; }).map(function(k) { return caches.delete(k); }));
-                            }));
+                        if (window.CX && window.CX.pwaCache) {
+                            window.CX.pwaCache.install('update', null);
+                        } else {
+                            window.location.replace(root + 'index.html');
                         }
-                        try { localStorage.removeItem('cx_pwa_version'); } catch(ex) {}
-                        try { localStorage.removeItem('cx_all_cached'); } catch(ex) {}
-                        Promise.all(steps).then(function() { window.location.replace(root + 'index.html'); });
                     };
                 } else {
                     // 有新版本
@@ -1117,25 +1113,13 @@
                     btnEl.textContent = '立即更新';
                     btnEl.onclick = function() {
                         closeDialog();
-                        window.__cxUpdateInProgress = true;
-                        // 激活等待中的新版 SW（若有），使其在重载后接管页面
-                        if (window.__cxSwWaiting) {
-                            try { window.__cxSwWaiting.postMessage({type:'SKIP_WAITING'}); } catch(ex){}
-                            window.__cxSwWaiting = null;
+                        if (window.CX && window.CX.pwaCache) {
+                            // 用 pwaCache 清缓存 + 重新缓存所有文件 + 写版本号
+                            window.CX.pwaCache.install('update', null);
+                        } else {
+                            try { localStorage.setItem('cx_pwa_version', remoteVersion); } catch(ex) {}
+                            window.location.replace(root + 'index.html');
                         }
-                        if (extStatusEl) { extStatusEl.textContent = '正在准备更新...'; extStatusEl.className = 'cache-status'; }
-                        var steps = [];
-                        if ('caches' in window) {
-                            // 只清除命名训练缓存（cx-YYYY-NN），保留 cx-main（历史合辑包数据）
-                            steps.push(caches.keys().then(function(keys) {
-                                return Promise.all(keys.filter(function(k) { return /^cx-\d{4}-\d{2}$/.test(k); }).map(function(k) { return caches.delete(k); }));
-                            }).catch(function() {}));
-                        }
-                        // 保存新版本号，使重载后 checkPwaStartupCache 进行完整性检查并触发增量缓存
-                        try { localStorage.setItem('cx_pwa_version', remoteVersion); } catch(ex) {}
-                        try { localStorage.removeItem('cx_all_cached'); } catch(ex) {}
-                        if (window.CX && window.CX.errorLog) window.CX.errorLog.clear();
-                        Promise.all(steps).then(function() { window.location.replace(root + 'index.html'); });
                     };
                 }
 
@@ -1186,14 +1170,19 @@
                 }).catch(function() {});
             }).catch(function() {});
         } else if (isStandalone) {
-            // PWA standalone：走 version.json
-            var root = window.CX_ROOT || './';
-            var currentPwa = '';
-            try { currentPwa = localStorage.getItem('cx_pwa_version') || ''; } catch(e) {}
-            fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
-                .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                .then(function(v) {
-                    var latest = v.version || v.apk_version || '';
+            // PWA standalone：用 pwaCache 模块检查（若未就绪则降级）
+            var currentPwa = window.CX && window.CX.pwaCache
+                ? window.CX.pwaCache.getLocalVersion()
+                : (function(){ try{ return localStorage.getItem('cx_pwa_version')||''; }catch(e){ return ''; } })();
+            var fetchFn = window.CX && window.CX.pwaCache
+                ? window.CX.pwaCache.fetchRemoteVersion()
+                : (function(){
+                    var root = window.CX_ROOT || './';
+                    return fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
+                        .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+                        .then(function(v){ return v.version || v.apk_version || ''; });
+                  })();
+            fetchFn.then(function(latest) {
                     if (!latest) return;
                     var cmp = currentPwa
                         ? AppUpdate.compareVersion(latest, currentPwa)
