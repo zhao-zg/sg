@@ -70,17 +70,17 @@ jobs:
           echo "🔍 从 GitHub Release 获取最新 APK..."
           
           # 获取最新 Release 信息
-          RELEASE_INFO=$(curl -sf "https://api.github.com/repos/zhao-zg/cx/releases/latest" || echo "{}")
+          RELEASE_INFO=$(curl -sf "https://api.github.com/repos/zhao-zg/sg/releases/latest" || echo "{}")
           
           if [ "$RELEASE_INFO" = "{}" ]; then
             echo "ℹ️ 没有找到 Release"
             exit 0
           fi
           
-          # 提取 APK 信息
-          APK_URL=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | endswith(".apk")) | .browser_download_url // empty')
-          APK_NAME=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | endswith(".apk")) | .name // empty')
-          APK_SIZE=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | endswith(".apk")) | .size // empty')
+          # 提取 APK 信息（只认 Hymn- 前缀，忽略旧版 TeHui- 文件）
+          APK_URL=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .browser_download_url // empty' | head -1)
+          APK_NAME=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .name // empty' | head -1)
+          APK_SIZE=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .size // empty' | head -1)
           APK_VERSION=$(echo "$RELEASE_INFO" | jq -r '.tag_name // empty' | sed 's/^v//')
           
           if [ -n "$APK_URL" ] && [ "$APK_URL" != "null" ]; then
@@ -175,7 +175,7 @@ jobs:
           user_name: 'github-actions[bot]'
           user_email: 'github-actions[bot]@users.noreply.github.com'
           commit_message: '部署到 GitHub Pages'
-          cname: cx.xzdjx.dynv6.net
+          cname: sg.xzdjx.dynv6.net
       
       - name: 上传全量资源包到 Artifacts
         uses: actions/upload-artifact@v4

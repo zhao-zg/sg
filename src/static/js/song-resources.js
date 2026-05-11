@@ -33,7 +33,8 @@
 
   var BOOK_NAMES = {
     d: '大本', b: '补充本', x: '新歌颂咏',
-    q: '青年诗歌', e: '儿童诗歌', c: '唱诗人', white: '白版合集',
+    q: '青年诗歌', e: '儿童诗歌', c: '唱诗人',
+    white: '白版合集', all: '蓝版PDF合集',
   };
 
   // ── IndexedDB ─────────────────────────────────────────────────────────────
@@ -389,6 +390,113 @@
     });
   }
 
+  function _showBackupExportDlg() {
+    if (!win.CX || !win.CX.openDialog) return;
+    var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
+    var dlg = win.CX.openDialog({
+      id: 'sgBackupExportDlg',
+      html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+        '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
+        '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取本地资源…</div>' +
+        '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+        '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
+      '</div>',
+    });
+    if (!dlg) return;
+    var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
+    var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
+    var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
+    if (closeEl) closeEl.addEventListener('click', dlg.close);
+    exportBackup(function (ratio) {
+      if (progEl) progEl.value = Math.round(ratio * 100);
+      if (msgEl) {
+        if (ratio < 0.6) msgEl.textContent = '正在打包文件… ' + Math.round(ratio / 0.6 * 100) + '%';
+        else msgEl.textContent = '正在生成 ZIP… ' + Math.round((ratio - 0.6) / 0.4 * 100) + '%';
+      }
+    }).then(function (blob) {
+      var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
+      if (isCapacitorEnv && win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem) {
+        var Filesystem = win.Capacitor.Plugins.Filesystem;
+        var reader = new FileReader();
+        reader.onload = function (e) {
+          var base64 = (e.target.result + '').split(',')[1] || e.target.result;
+          var dirs = [
+            { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
+            { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
+          ];
+          function tryDir(idx) {
+            if (idx >= dirs.length) {
+              if (msgEl) msgEl.textContent = '保存失败：无法写入外部存储';
+              if (closeEl) closeEl.style.display = '';
+              return;
+            }
+            var d = dirs[idx];
+            Filesystem.writeFile({ path: d.path, data: base64, directory: d.directory, recursive: true })
+              .then(function () {
+                if (progEl) progEl.value = 100;
+                if (msgEl) msgEl.innerHTML = '✅ 已保存到' + d.label + '<br><small style="word-break:break-all">' + d.path + '</small><br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>';
+                if (closeEl) closeEl.style.display = '';
+              })
+              .catch(function () { tryDir(idx + 1); });
+          }
+          tryDir(0);
+        };
+        reader.readAsDataURL(blob);
+      } else {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+        if (progEl) progEl.value = 100;
+        if (msgEl) msgEl.textContent = '✅ 备份文件已下载：' + filename;
+        if (closeEl) closeEl.style.display = '';
+      }
+    }).catch(function (err) {
+      if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
+      if (closeEl) closeEl.style.display = '';
+    });
+  }
+
+  function _showBackupImportDlg() {
+    if (!win.CX || !win.CX.openDialog) return;
+    var input = document.createElement('input');
+    input.type = 'file'; input.accept = '.zip';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      document.body.removeChild(input);
+      if (!file) return;
+      var dlg = win.CX.openDialog({
+        id: 'sgBackupImportDlg',
+        html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+          '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
+          '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
+          '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+          '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>' +
+        '</div>',
+      });
+      if (!dlg) return;
+      var msgEl   = dlg.mask.querySelector('#sgBackupImportMsg');
+      var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
+      var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
+      if (closeEl) closeEl.addEventListener('click', dlg.close);
+      importBackup(file, function (ratio) {
+        if (progEl) progEl.value = Math.round(ratio * 100);
+        if (msgEl) msgEl.textContent = '正在写入本地数据库… ' + Math.round(ratio * 100) + '%';
+      }).then(function (result) {
+        if (progEl) progEl.value = 100;
+        if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
+        if (closeEl) closeEl.style.display = '';
+      }).catch(function (err) {
+        if (msgEl) msgEl.textContent = '❌ ' + (err.message || '恢复失败');
+        if (closeEl) closeEl.style.display = '';
+      });
+    });
+    input.click();
+  }
+
   function showDialog() {
     if (!win.CX || !win.CX.openDialog) { console.warn('SongResources: CX.openDialog 不可用'); return; }
 
@@ -399,12 +507,18 @@
         '<div id="sgResDlgBody" style="padding:8px 16px;max-height:60vh;overflow-y:auto">' +
           '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>' +
         '</div>' +
-        '<div style="padding:6px 16px 8px"><button id="sgResDlgClose" class="action-btn">关闭</button></div>' +
+        '<div style="padding:8px 16px;display:flex;gap:8px;border-top:1px solid var(--border)">' +
+          '<button id="sgResDlgBackup" class="action-btn" style="flex:1">💾 备份</button>' +
+          '<button id="sgResDlgRestore" class="action-btn" style="flex:1">📂 恢复</button>' +
+          '<button id="sgResDlgClose" class="action-btn primary" style="flex:1">关闭</button>' +
+        '</div>' +
       '</div>',
     });
     if (!dlg) return;
 
     dlg.mask.querySelector('#sgResDlgClose').addEventListener('click', dlg.close);
+    dlg.mask.querySelector('#sgResDlgBackup').addEventListener('click', _showBackupExportDlg);
+    dlg.mask.querySelector('#sgResDlgRestore').addEventListener('click', _showBackupImportDlg);
 
     function _doLoad() {
       var body = dlg.mask.querySelector('#sgResDlgBody');
@@ -415,7 +529,6 @@
         var body  = dlg.mask.querySelector('#sgResDlgBody');
         if (!body) return;
 
-        // 按 bookLetter 分组，同一字母下再按 type 分（mp3 / pdf / pdf-white）
         var bookLetters = ['d','b','x','q','e','c'];
         var mp3Groups = {}, pdfGroups = {};
         packs.forEach(function (p) {
@@ -434,46 +547,38 @@
         var hasAny = false;
         var html = '';
 
-        // 为每本诗歌本生成一个卡片（只有存在对应包时才显示）
-        bookLetters.forEach(function (letter) {
-          var hasMp3 = !!mp3Groups[letter];
-          var hasPdf = !!pdfGroups[letter];
-          if (!hasMp3 && !hasPdf) return;
+        // ── 辅助：生成单行资源 ──
+        function _row(rowKey, label, typeBadge, isLast) {
           hasAny = true;
-          html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">';
-          html += '<div style="font-weight:600;margin-bottom:6px">' + (BOOK_NAMES[letter] || letter) + '</div>';
-          if (hasMp3) {
-            var rk = 'mp3-' + letter;
-            html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">' +
-              '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">MP3</span>' +
-              '<span id="sgResStatus-' + rk + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
-              '<span id="sgResActions-' + rk + '"></span>' +
-            '</div>';
-          }
-          if (hasPdf) {
-            var rk2 = 'pdf-' + letter;
-            html += '<div style="display:flex;align-items:center;gap:8px">' +
-              '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
-              '<span id="sgResStatus-' + rk2 + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
-              '<span id="sgResActions-' + rk2 + '"></span>' +
-            '</div>';
-          }
-          html += '</div>';
-        });
-
-        // 白版合集（PDF only）
-        if (pdfGroups['white']) {
-          hasAny = true;
-          var rkw = 'pdf-white';
-          html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
-            '<div style="font-weight:600;margin-bottom:6px">' + BOOK_NAMES['white'] + '</div>' +
+          return '<div style="padding:10px 0' + (isLast ? '' : ';border-bottom:1px solid var(--border)') + '">' +
             '<div style="display:flex;align-items:center;gap:8px">' +
-              '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
-              '<span id="sgResStatus-' + rkw + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
-              '<span id="sgResActions-' + rkw + '"></span>' +
+              '<span style="font-size:13px;font-weight:600;flex:1">' + label + '</span>' +
+              '<span style="font-size:11px;color:var(--text-secondary);background:var(--bg-card,#f0f0f0);padding:1px 6px;border-radius:10px">' + typeBadge + '</span>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;margin-top:4px">' +
+              '<span id="sgResStatus-' + rowKey + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+              '<span id="sgResActions-' + rowKey + '"></span>' +
             '</div>' +
           '</div>';
         }
+
+        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）──
+
+        // 1. 蓝版PDF合集（pdf-all）
+        if (pdfGroups['all']) {
+          html += _row('pdf-all', '📘 ' + BOOK_NAMES['all'], 'PDF');
+        }
+
+        // 2. 白版PDF合集
+        if (pdfGroups['white']) {
+          html += _row('pdf-white', '📄 ' + BOOK_NAMES['white'], 'PDF');
+        }
+
+        // 3. MP3（按诗歌本）
+        bookLetters.forEach(function (letter) {
+          if (!mp3Groups[letter]) return;
+          html += _row('mp3-' + letter, '🎵 ' + (BOOK_NAMES[letter] || letter), 'MP3');
+        });
 
         if (!hasAny) {
           body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
@@ -482,11 +587,11 @@
         body.innerHTML = html;
 
         // 异步刷新每行状态
+        if (pdfGroups['all'])   _renderPackRow(dlg, 'pdf-all',   pdfGroups['all']);
+        if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
         bookLetters.forEach(function (letter) {
           if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
-          if (pdfGroups[letter]) _renderPackRow(dlg, 'pdf-' + letter, pdfGroups[letter]);
         });
-        if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
 
       }).catch(function (err) {
         console.error('[SongResources] showDialog 加载失败:', err);
@@ -529,14 +634,15 @@
     });
   }
 
-  // rowKey 格式："mp3-d" | "pdf-d" | "pdf-white"
+  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white"
   function _resolvePacksForRow(rowKey, allPacks) {
-    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','d'] | ['pdf','white']
+    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white']
     var type   = parts[0];                  // 'mp3' | 'pdf'
-    var letter = parts.slice(1).join('-');  // 'd' | 'white'
+    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white'
     return allPacks.filter(function (p) {
       if (type === 'mp3')       return p.type === 'mp3'       && p.bookLetter === letter;
       if (letter === 'white')   return p.type === 'pdf-white';
+      if (letter === 'all')     return p.type === 'pdf'       && p.bookLetter === 'all';
       return p.type === 'pdf' && p.bookLetter === letter;
     });
   }
