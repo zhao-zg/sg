@@ -32,10 +32,10 @@ android/app/src/main/*
 android/app/src/main/java/*
 !android/app/src/main/java/com
 android/app/src/main/java/com/*
-!android/app/src/main/java/com/tehui
-android/app/src/main/java/com/tehui/*
-!android/app/src/main/java/com/tehui/offline
-!android/app/src/main/java/com/tehui/offline/**
+!android/app/src/main/java/com/Hymn
+android/app/src/main/java/com/Hymn/*
+!android/app/src/main/java/com/Hymn/offline
+!android/app/src/main/java/com/Hymn/offline/**
 ios/
 .capacitor/
 resource/bible2/

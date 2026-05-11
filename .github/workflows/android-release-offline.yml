@@ -180,8 +180,8 @@ jobs:
         
         # 确保有 namespace
         if not re.search(r'namespace\s+["\']', content):
-            content = re.sub(r'(android\s*\{)', r'\1\n    namespace "com.tehui.offline"', content)
-            print('✓ 插入 namespace: com.tehui.offline')
+            content = re.sub(r'(android\s*\{)', r'\1\n    namespace "com.hymn.offline"', content)
+            print('✓ 插入 namespace: com.hymn.offline')
         
         with open(gradle_file, 'w') as f:
             f.write(content)
@@ -239,19 +239,19 @@ jobs:
         echo "=== 配置自定义插件和 AndroidManifest ==="
         
         # 删除 Capacitor 生成的默认 MainActivity
-        rm -f android/app/src/main/java/com/tehui/offline/MainActivity.java
+        rm -f android/app/src/main/java/com/hymn/offline/MainActivity.java
         
         # 从 Git 恢复所有自定义插件文件（包含 NativeTTS Foreground Service）
-        mkdir -p android/app/src/main/java/com/tehui/offline
+        mkdir -p android/app/src/main/java/com/hymn/offline
         for f in MainActivity.java ApkInstallerPlugin.java ImageSaverPlugin.java \
                   NativeTTSPlugin.java TTSForegroundService.java \
                   CrashReporter.java CrashLogPlugin.java; do
-          git checkout HEAD -- android/app/src/main/java/com/tehui/offline/$f
+          git checkout HEAD -- android/app/src/main/java/com/hymn/offline/$f
         done
         
         # 验证插件文件
         for f in MainActivity.java ApkInstallerPlugin.java NativeTTSPlugin.java TTSForegroundService.java; do
-          if [ ! -f "android/app/src/main/java/com/tehui/offline/$f" ]; then
+          if [ ! -f "android/app/src/main/java/com/hymn/offline/$f" ]; then
             echo "✗ $f 恢复失败"
             exit 1
           fi
@@ -271,9 +271,9 @@ jobs:
         
         # 查找并替换 MainActivity 引用
         patterns = [
-            (r'android:name="\.MainActivity"', 'android:name="com.tehui.offline.MainActivity"'),
-            (r'android:name="MainActivity"', 'android:name="com.tehui.offline.MainActivity"'),
-            (r'android:name="(?!com\.tehui\.offline\.MainActivity)[^"]*MainActivity"', 'android:name="com.tehui.offline.MainActivity"'),
+            (r'android:name="\.MainActivity"', 'android:name="com.hymn.offline.MainActivity"'),
+            (r'android:name="MainActivity"', 'android:name="com.hymn.offline.MainActivity"'),
+            (r'android:name="(?!com\.hymn\.offline\.MainActivity)[^"]*MainActivity"', 'android:name="com.hymn.offline.MainActivity"'),
         ]
         
         modified = False
@@ -288,11 +288,11 @@ jobs:
             if activity_match:
                 activity_tag = activity_match.group(0)
                 if 'android:name=' in activity_tag:
-                    new_tag = re.sub(r'android:name="[^"]*"', 'android:name="com.tehui.offline.MainActivity"', activity_tag)
+                    new_tag = re.sub(r'android:name="[^"]*"', 'android:name="com.hymn.offline.MainActivity"', activity_tag)
                     content = content.replace(activity_tag, new_tag)
                     modified = True
                 else:
-                    new_tag = activity_tag.replace('<activity', '<activity android:name="com.tehui.offline.MainActivity"')
+                    new_tag = activity_tag.replace('<activity', '<activity android:name="com.hymn.offline.MainActivity"')
                     content = content.replace(activity_tag, new_tag)
                     modified = True
         
@@ -309,7 +309,7 @@ jobs:
         python3 modify_manifest.py
         
         # 验证是否成功
-        if grep -q "com.tehui.offline.MainActivity" "$manifest_file"; then
+        if grep -q "com.hymn.offline.MainActivity" "$manifest_file"; then
           echo "✓ AndroidManifest.xml MainActivity 配置完成"
         else
           echo "✗ 验证失败"
@@ -364,7 +364,7 @@ jobs:
         if 'TTSForegroundService' not in content:
             service_xml = (
                 '        <service\n'
-                '            android:name="com.tehui.offline.TTSForegroundService"\n'
+                '            android:name="com.hymn.offline.TTSForegroundService"\n'
                 '            android:foregroundServiceType="mediaPlayback"\n'
                 '            android:exported="false" />\n'
             )
@@ -612,7 +612,7 @@ jobs:
         cat > android/app/proguard-rules.pro << 'PROGUARD_EOF'
         # Capacitor
         -keep class com.getcapacitor.** { *; }
-        -keep class com.tehui.offline.** { *; }
+        -keep class com.hymn.offline.** { *; }
         -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
         -keep @com.getcapacitor.PluginMethod public class * { *; }
         
@@ -815,7 +815,7 @@ jobs:
           
           ### 📝 版本信息
           - 版本号: ${{ github.ref_name }}
-          - 包名: com.tehui.offline
+          - 包名: com.hymn.offline
           - 签名状态: ✅ 已签名（可覆盖安装）
           - 构建时间: ${{ github.event.head_commit.timestamp }}
           - 要求：安卓 5.1 或更高版本（API 22+）

@@ -33,7 +33,7 @@ def generate_version_file(output_dir='output', app_version=None, apk_file=None, 
     
     # 默认APK文件名
     if apk_file is None:
-        apk_file = f'TeHui-v{app_version}.apk'
+        apk_file = f'Hymn-v{app_version}.apk'
     
     # 生成版本信息（只保留实际使用的字段）
     version_info = {

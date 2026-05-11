@@ -1,4 +1,4 @@
-package com.tehui.offline;
+package com.hymn.offline;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;

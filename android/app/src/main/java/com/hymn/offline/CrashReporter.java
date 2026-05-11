@@ -1,4 +1,4 @@
-package com.tehui.offline;
+package com.hymn.offline;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;

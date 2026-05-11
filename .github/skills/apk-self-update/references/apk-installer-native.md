@@ -8,7 +8,7 @@ Create `ApkInstallerPlugin.java` under your app package path.
 
 Example path:
 
-`android/app/src/main/java/com/tehui/offline/ApkInstallerPlugin.java`
+`android/app/src/main/java/com/hymn/offline/ApkInstallerPlugin.java`
 
 Required annotation:
 

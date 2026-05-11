@@ -11,11 +11,11 @@ Capacitor 6 没有内置的 APK 安装功能，第三方插件也不兼容。And
 ## 已创建的文件
 
 1. **ApkInstallerPlugin.java** - 插件实现
-   - 路径：`android/app/src/main/java/com/tehui/offline/ApkInstallerPlugin.java`
+   - 路径：`android/app/src/main/java/com/Hymn/offline/ApkInstallerPlugin.java`
    - 功能：使用 Android Intent 和 FileProvider 打开 APK 安装程序
 
 2. **MainActivity.java** - 主活动
-   - 路径：`android/app/src/main/java/com/tehui/offline/MainActivity.java`
+   - 路径：`android/app/src/main/java/com/Hymn/offline/MainActivity.java`
    - 功能：注册自定义插件
 
 ## 插件功能
@@ -57,8 +57,8 @@ npx cap open android
 ### 3. 验证文件
 
 确保以下文件存在：
-- `android/app/src/main/java/com/tehui/offline/ApkInstallerPlugin.java`
-- `android/app/src/main/java/com/tehui/offline/MainActivity.java`
+- `android/app/src/main/java/com/Hymn/offline/ApkInstallerPlugin.java`
+- `android/app/src/main/java/com/Hymn/offline/MainActivity.java`
 
 ### 4. 构建 APK
 
@@ -189,8 +189,8 @@ if (window.Capacitor.Plugins.ApkInstaller) {
 
 ## 相关文件
 
-- `android/app/src/main/java/com/tehui/offline/ApkInstallerPlugin.java` - 插件实现
-- `android/app/src/main/java/com/tehui/offline/MainActivity.java` - 主活动
+- `android/app/src/main/java/com/Hymn/offline/ApkInstallerPlugin.java` - 插件实现
+- `android/app/src/main/java/com/Hymn/offline/MainActivity.java` - 主活动
 - `src/static/js/app-update.js` - JavaScript 调用代码
 - `android/app/src/main/AndroidManifest.xml` - 权限和 FileProvider 配置
 - `android/app/src/main/res/xml/file_paths.xml` - FileProvider 路径配置

@@ -48,7 +48,7 @@ This skill implements a complete in-app update flow:
 
 Before wiring `app-update.js`, confirm Android native plugin wiring is complete:
 
-1. `ApkInstallerPlugin.java` exists under your real package path, e.g. `android/app/src/main/java/com/tehui/offline/ApkInstallerPlugin.java`
+1. `ApkInstallerPlugin.java` exists under your real package path, e.g. `android/app/src/main/java/com/Hymn/offline/ApkInstallerPlugin.java`
 2. `MainActivity.java` registers plugin before `super.onCreate(...)`:
 
 ```java

@@ -114,7 +114,7 @@ def obfuscate_js():
             print(f'⚠ output/js/{fname} 不存在，跳过混淆')
             continue
         res = subprocess.run(
-            ['javascript-obfuscator', str(path), '--output', str(path)],
+            ['npx', 'javascript-obfuscator', str(path), '--output', str(path)],
             capture_output=True,
             text=True
         )

@@ -1,4 +1,4 @@
-package com.tehui.offline;
+package com.hymn.offline;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -46,11 +46,11 @@ import java.util.Set;
 public class TTSForegroundService extends Service {
 
     // ── Intent Actions ────────────────────────────────────────────────────
-    public static final String ACTION_SPEAK    = "com.tehui.tts.SPEAK";
-    public static final String ACTION_STOP     = "com.tehui.tts.STOP";
-    public static final String ACTION_PAUSE    = "com.tehui.tts.PAUSE";
-    public static final String ACTION_RESUME   = "com.tehui.tts.RESUME";
-    public static final String ACTION_SET_RATE = "com.tehui.tts.SET_RATE"; // 仅更新倍率，不重启播放
+    public static final String ACTION_SPEAK    = "com.Hymn.tts.SPEAK";
+    public static final String ACTION_STOP     = "com.Hymn.tts.STOP";
+    public static final String ACTION_PAUSE    = "com.Hymn.tts.PAUSE";
+    public static final String ACTION_RESUME   = "com.Hymn.tts.RESUME";
+    public static final String ACTION_SET_RATE = "com.Hymn.tts.SET_RATE"; // 仅更新倍率，不重启播放
 
     // ── Callback interface (set by NativeTTSPlugin) ───────────────────────
     public interface Listener {
