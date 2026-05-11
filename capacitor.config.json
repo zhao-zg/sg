@@ -1,6 +1,6 @@
 ﻿{
-  "appId": "com.tehui.offline",
-  "appName": "晨读",
+  "appId": "com.zzg.sg.app",
+  "appName": "诗歌",
   "webDir": "output",
   "android": {
     "allowMixedContent": true,

@@ -35,14 +35,7 @@ jobs:
           node-version: '20'
 
       - name: 安装 Node.js 依赖
-        run: |
-          npm install
-          echo "✓ Node.js 依赖安装完成"
-
-      - name: 安装混淆工具
-        run: |
-          npm install -g javascript-obfuscator
-          echo "✓ javascript-obfuscator 已安装"
+        run: npm install
 
       - name: 生成静态文件
         run: |
@@ -128,43 +121,6 @@ jobs:
             echo "ℹ️ Release 中没有 APK 文件"
           fi
       
-      - name: 检查并创建 Cloudflare Pages 项目
-        run: |
-          echo "🔍 检查项目是否存在..."
-          
-          # 检查项目是否存在
-          response=$(curl -s -X GET \
-            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects/cx" \
-            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
-            -H "Content-Type: application/json")
-          
-          success=$(echo "$response" | jq -r '.success')
-          
-          if [ "$success" = "true" ]; then
-            echo "✓ 项目 cx 已存在"
-          else
-            echo "📦 项目不存在，正在创建..."
-            
-            create_response=$(curl -s -X POST \
-              "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/pages/projects" \
-              -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
-              -H "Content-Type: application/json" \
-              -d '{
-                "name": "cx",
-                "production_branch": "main"
-              }')
-            
-            create_success=$(echo "$create_response" | jq -r '.success')
-            
-            if [ "$create_success" = "true" ]; then
-              echo "✓ 项目 cx 创建成功"
-            else
-              echo "❌ 项目创建失败"
-              echo "$create_response" | jq '.'
-              exit 1
-            fi
-          fi
-      
       - name: 部署到 Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -192,7 +148,7 @@ jobs:
             fi
             
             if wrangler pages deploy output \
-              --project-name=cx \
+              --project-name=sg \
               --branch=main \
               --commit-hash="$COMMIT_HASH" \
               --commit-message="$COMMIT_MSG"; then

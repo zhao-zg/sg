@@ -406,89 +406,116 @@
 
     dlg.mask.querySelector('#sgResDlgClose').addEventListener('click', dlg.close);
 
-    getManifest().then(function (manifest) {
-      var packs = manifest.packs || [];
-      var body  = dlg.mask.querySelector('#sgResDlgBody');
-      if (!body) return;
-
-      // 按 bookLetter 分组，同一字母下再按 type 分（mp3 / pdf / pdf-white）
-      var bookLetters = ['d','b','x','q','e','c'];
-      var mp3Groups = {}, pdfGroups = {};
-      packs.forEach(function (p) {
-        if (p.type === 'mp3') {
-          if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
-          mp3Groups[p.bookLetter].push(p);
-        } else if (p.type === 'pdf') {
-          if (!pdfGroups[p.bookLetter]) pdfGroups[p.bookLetter] = [];
-          pdfGroups[p.bookLetter].push(p);
-        } else if (p.type === 'pdf-white') {
-          if (!pdfGroups['white']) pdfGroups['white'] = [];
-          pdfGroups['white'].push(p);
-        }
-      });
-
-      var hasAny = false;
-      var html = '';
-
-      // 为每本诗歌本生成一个卡片（只有存在对应包时才显示）
-      bookLetters.forEach(function (letter) {
-        var hasMp3 = !!mp3Groups[letter];
-        var hasPdf = !!pdfGroups[letter];
-        if (!hasMp3 && !hasPdf) return;
-        hasAny = true;
-        html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">';
-        html += '<div style="font-weight:600;margin-bottom:6px">' + (BOOK_NAMES[letter] || letter) + '</div>';
-        if (hasMp3) {
-          var rk = 'mp3-' + letter;
-          html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">' +
-            '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">MP3</span>' +
-            '<span id="sgResStatus-' + rk + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
-            '<span id="sgResActions-' + rk + '"></span>' +
-          '</div>';
-        }
-        if (hasPdf) {
-          var rk2 = 'pdf-' + letter;
-          html += '<div style="display:flex;align-items:center;gap:8px">' +
-            '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
-            '<span id="sgResStatus-' + rk2 + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
-            '<span id="sgResActions-' + rk2 + '"></span>' +
-          '</div>';
-        }
-        html += '</div>';
-      });
-
-      // 白版合集（PDF only）
-      if (pdfGroups['white']) {
-        hasAny = true;
-        var rkw = 'pdf-white';
-        html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
-          '<div style="font-weight:600;margin-bottom:6px">' + BOOK_NAMES['white'] + '</div>' +
-          '<div style="display:flex;align-items:center;gap:8px">' +
-            '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
-            '<span id="sgResStatus-' + rkw + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
-            '<span id="sgResActions-' + rkw + '"></span>' +
-          '</div>' +
-        '</div>';
-      }
-
-      if (!hasAny) {
-        body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
-        return;
-      }
-      body.innerHTML = html;
-
-      // 异步刷新每行状态
-      bookLetters.forEach(function (letter) {
-        if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
-        if (pdfGroups[letter]) _renderPackRow(dlg, 'pdf-' + letter, pdfGroups[letter]);
-      });
-      if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
-
-    }).catch(function (err) {
-      console.error('[SongResources] showDialog 加载失败:', err);
+    function _doLoad() {
       var body = dlg.mask.querySelector('#sgResDlgBody');
-      if (body) body.innerHTML = '<div style="padding:16px;color:#e53e3e">加载失败：' + err.message + '</div>';
-    });
+      if (body) body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>';
+
+      getManifest().then(function (manifest) {
+        var packs = manifest.packs || [];
+        var body  = dlg.mask.querySelector('#sgResDlgBody');
+        if (!body) return;
+
+        // 按 bookLetter 分组，同一字母下再按 type 分（mp3 / pdf / pdf-white）
+        var bookLetters = ['d','b','x','q','e','c'];
+        var mp3Groups = {}, pdfGroups = {};
+        packs.forEach(function (p) {
+          if (p.type === 'mp3') {
+            if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
+            mp3Groups[p.bookLetter].push(p);
+          } else if (p.type === 'pdf') {
+            if (!pdfGroups[p.bookLetter]) pdfGroups[p.bookLetter] = [];
+            pdfGroups[p.bookLetter].push(p);
+          } else if (p.type === 'pdf-white') {
+            if (!pdfGroups['white']) pdfGroups['white'] = [];
+            pdfGroups['white'].push(p);
+          }
+        });
+
+        var hasAny = false;
+        var html = '';
+
+        // 为每本诗歌本生成一个卡片（只有存在对应包时才显示）
+        bookLetters.forEach(function (letter) {
+          var hasMp3 = !!mp3Groups[letter];
+          var hasPdf = !!pdfGroups[letter];
+          if (!hasMp3 && !hasPdf) return;
+          hasAny = true;
+          html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">';
+          html += '<div style="font-weight:600;margin-bottom:6px">' + (BOOK_NAMES[letter] || letter) + '</div>';
+          if (hasMp3) {
+            var rk = 'mp3-' + letter;
+            html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">' +
+              '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">MP3</span>' +
+              '<span id="sgResStatus-' + rk + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+              '<span id="sgResActions-' + rk + '"></span>' +
+            '</div>';
+          }
+          if (hasPdf) {
+            var rk2 = 'pdf-' + letter;
+            html += '<div style="display:flex;align-items:center;gap:8px">' +
+              '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
+              '<span id="sgResStatus-' + rk2 + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+              '<span id="sgResActions-' + rk2 + '"></span>' +
+            '</div>';
+          }
+          html += '</div>';
+        });
+
+        // 白版合集（PDF only）
+        if (pdfGroups['white']) {
+          hasAny = true;
+          var rkw = 'pdf-white';
+          html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
+            '<div style="font-weight:600;margin-bottom:6px">' + BOOK_NAMES['white'] + '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px">' +
+              '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
+              '<span id="sgResStatus-' + rkw + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+              '<span id="sgResActions-' + rkw + '"></span>' +
+            '</div>' +
+          '</div>';
+        }
+
+        if (!hasAny) {
+          body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
+          return;
+        }
+        body.innerHTML = html;
+
+        // 异步刷新每行状态
+        bookLetters.forEach(function (letter) {
+          if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
+          if (pdfGroups[letter]) _renderPackRow(dlg, 'pdf-' + letter, pdfGroups[letter]);
+        });
+        if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
+
+      }).catch(function (err) {
+        console.error('[SongResources] showDialog 加载失败:', err);
+        var body = dlg.mask.querySelector('#sgResDlgBody');
+        if (!body) return;
+        body.innerHTML =
+          '<div style="padding:10px 0 6px;color:#e53e3e;font-size:13px">加载失败：' + err.message + '</div>' +
+          '<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">所有服务器不可用，可手动输入地址重试：</div>' +
+          '<div style="display:flex;gap:6px;align-items:center">' +
+            '<input id="sgResCustomUrl" type="url" placeholder="https://pub-xxx.r2.dev"' +
+              ' style="flex:1;padding:5px 8px;border:1px solid var(--border);border-radius:6px;' +
+              'font-size:12px;background:var(--bg-card,var(--bg));color:var(--text);min-width:0;outline:none">' +
+            '<button id="sgResCustomUrlBtn" class="action-btn primary" style="white-space:nowrap">连接</button>' +
+          '</div>';
+        body.querySelector('#sgResCustomUrlBtn').addEventListener('click', function () {
+          var input = body.querySelector('#sgResCustomUrl');
+          var url = (input.value || '').trim().replace(/\/$/, '');
+          if (!url) { input.focus(); return; }
+          _r2BestCache = url;
+          _manifestCache = null;
+          _doLoad();
+        });
+        // 回车也触发
+        body.querySelector('#sgResCustomUrl').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') body.querySelector('#sgResCustomUrlBtn').click();
+        });
+      });
+    }
+    _doLoad();
 
     // 事件委托：下载 / 删除
     dlg.mask.addEventListener('click', function (e) {

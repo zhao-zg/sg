@@ -35,14 +35,6 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
         
-    - name: 安装 LibreOffice
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libreoffice
-        
-    - name: 安装 Python 依赖
-      run: pip install -r requirements.txt
-      
     - name: 提取并配置版本号
       run: |
         VERSION=${GITHUB_REF#refs/tags/v}
@@ -74,14 +66,7 @@ jobs:
         echo ""
       
     - name: 安装 Node.js 依赖
-      run: |
-        npm install
-        echo "✓ Node.js 依赖安装完成"
-        npm list --depth=0 | grep capacitor || echo "无"
-        
-        # 安装代码混淆工具（用于加密）
-        npm install -g javascript-obfuscator
-        echo "✓ javascript-obfuscator 已安装"
+      run: npm install
       
     - name: 生成完整静态网站
       run: |
@@ -130,59 +115,6 @@ jobs:
         echo "✓ Android 平台添加完成"
         du -sh android/app/src/main/assets/
     
-    - name: 恢复自定义 APK 安装插件文件
-      run: |
-        echo "=== 恢复自定义 APK 安装插件文件 ==="
-        
-        # 从 Git 恢复整个自定义插件目录（通配符方式，新增文件无需修改 workflow）
-        git checkout -- android/app/src/main/java/com/tehui/offline/
-        
-        echo ""
-        echo "=== 验证插件文件 ==="
-        PLUGIN_DIR="android/app/src/main/java/com/tehui/offline"
-        for f in MainActivity.java ApkInstallerPlugin.java ImageSaverPlugin.java \
-                  NativeTTSPlugin.java TTSForegroundService.java \
-                  CrashReporter.java CrashLogPlugin.java; do
-          if [ -f "$PLUGIN_DIR/$f" ]; then
-            echo "✓ $f 已恢复"
-          else
-            echo "✗ $f 恢复失败"
-            exit 1
-          fi
-        done
-        
-        echo ""
-        echo "✓ 所有自定义插件文件已恢复"
-    - name: 配置 Android 图标（使用预生成的 PNG）
-      run: |
-        echo "=== 配置 Android 图标 ==="
-        
-        # 检查预生成的图标目录
-        if [ ! -d "android_icons" ]; then
-          echo "✗ 错误: 找不到 android_icons 目录"
-          exit 1
-        fi
-        
-        # 复制预生成的图标到 Android 项目
-        echo "复制预生成的图标..."
-        cp -r android_icons/* android/app/src/main/res/
-        
-        # 验证图标
-        echo ""
-        echo "=== 验证图标 ==="
-        for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-          icon_file="android/app/src/main/res/mipmap-$density/ic_launcher.png"
-          if [ -f "$icon_file" ]; then
-            size=$(du -h "$icon_file" | cut -f1)
-            echo "✓ mipmap-$density/ic_launcher.png ($size)"
-          else
-            echo "✗ mipmap-$density/ic_launcher.png 不存在"
-          fi
-        done
-        
-        echo ""
-        echo "✓ Android 图标配置完成"
-      
     - name: 配置 Android 版本信息
       run: |
         echo "=== 配置 Android 版本信息 ==="
@@ -529,8 +461,8 @@ jobs:
         echo "=== 验证应用配置 ==="
         # 确保应用名称正确
         if grep -q "android:label=" "$manifest_file"; then
-          sed -i 's/android:label="[^"]*"/android:label="晨读"/' "$manifest_file"
-          echo "✓ 应用名称已设置为 晨读"
+          sed -i 's/android:label="[^"]*"/android:label="诗歌"/' "$manifest_file"
+          echo "✓ 应用名称已设置为 诗歌"
         fi
         
         # 显示 AndroidManifest.xml 的关键部分
@@ -747,7 +679,7 @@ jobs:
         cd android/app/build/outputs/apk/release/
         for apk in *.apk; do
           if [ -f "$apk" ]; then
-            APK_NAME="TeHui-v${VERSION}.apk"
+            APK_NAME="Hymn-v${VERSION}.apk"
             cp "$apk" "../../../../../../$APK_NAME"
             echo "✓ APK: $APK_NAME"
             echo "  大小: $(du -h "$apk" | cut -f1)"
@@ -759,19 +691,19 @@ jobs:
         
         echo ""
         echo "=== 最终生成的 APK ==="
-        ls -lh TeHui-*.apk
+        ls -lh Hymn-*.apk
         
     - name: 上传 APK 到 Artifacts
       uses: actions/upload-artifact@v4
       with:
         name: android-apk
-        path: TeHui-*.apk
+        path: Hymn-*.apk
     
     - name: 准备 Cloudflare Pages 部署
       if: startsWith(github.ref, 'refs/tags/')
       run: |
         VERSION=${GITHUB_REF#refs/tags/v}
-        APK_NAME="TeHui-v${VERSION}.apk"
+        APK_NAME="Hymn-v${VERSION}.apk"
         
         echo "=== 准备 Cloudflare Pages 部署 ==="
         
@@ -844,14 +776,14 @@ jobs:
       uses: softprops/action-gh-release@v2
       with:
         files: |
-          TeHui-*.apk
+          Hymn-*.apk
         body: |
-          ## 📱 晨读信息 ${{ github.ref_name }}
+          ## 📱 诗歌信息 ${{ github.ref_name }}
           
           ### 📦 下载说明
           
           **离线版 APK** - 约 50-100 MB
-          - 文件名：`TeHui-${{ github.ref_name }}.apk`
+          - 文件名：`Hymn-${{ github.ref_name }}.apk`
           - 特点：包含所有内容，完全离线使用
           - 优势：
             - 无需网络即可使用
@@ -895,14 +827,17 @@ jobs:
       run: |
         echo "⏳ 等待 Release APK 上传完成..."
         VERSION=${GITHUB_REF#refs/tags/v}
-        APK_NAME="TeHui-v${VERSION}.apk"
+        APK_NAME="Hymn-v${VERSION}.apk"
         
         # 最多等待 120 秒
         for i in {1..12}; do
           echo "检查 Release APK... (第 $i 次)"
           
-          # 获取 Release 信息
-          RELEASE_INFO=$(curl -sf "https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ github.ref_name }}" || echo "{}")
+          # 获取 Release 信息（私有仓库需要 Token 认证）
+          RELEASE_INFO=$(curl -sf \
+            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github.v3+json" \
+            "https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ github.ref_name }}" || echo "{}")
           
           # 检查 APK 是否存在
           APK_URL=$(echo "$RELEASE_INFO" | jq -r "(.assets // [])[] | select(.name == \"$APK_NAME\") | .browser_download_url // empty")
