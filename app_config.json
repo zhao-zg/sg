@@ -1,5 +1,16 @@
 {
   "app_name": "诗歌",
   "app_id": "com.hymn.offline",
-  "version": "0.0.1"
+  "version": "0.0.1",
+  "servers": {
+    "cloudflare": [
+      "https://sg.07170501.xyz",
+      "https://sg.bxg.dpdns.org"
+    ],
+    "r2": [
+      "https://sg-res.11891189.xyz",
+      "https://sg-res.zhf.dpdns.org"
+    ],
+    "githubMirrors": []
+  }
 }

@@ -8,6 +8,7 @@ on:
       - 'src/static/**'
       - 'src/templates/**'
       - 'main.py'
+      - 'app_config.json'
       - 'tools/scan-songs.js'
       - 'tools/merge-hymn-info.js'
       - 'resource/**'

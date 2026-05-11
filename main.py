@@ -105,7 +105,34 @@ def generate_version():
         print(f'⚠ generate_version 失败: {e}')
 
 
-def obfuscate_js():
+def inject_servers():
+    """将 app_config.json 中的 servers 配置注入到 output/index.html"""
+    import json
+    config_path = ROOT / 'app_config.json'
+    index_path = OUTPUT / 'index.html'
+    if not config_path.exists() or not index_path.exists():
+        return
+    with open(config_path, 'r', encoding='utf-8') as f:
+        config = json.load(f)
+    servers = config.get('servers', {})
+    # 生成 CX_SERVERS 赋值语句
+    lines = ['window.CX_SERVERS = window.CX_SERVERS || {};']
+    for key, val in servers.items():
+        lines.append('window.CX_SERVERS.%s = %s;' % (key, json.dumps(val, ensure_ascii=False)))
+    script_content = ' '.join(lines)
+    with open(index_path, 'r', encoding='utf-8') as f:
+        html = f.read()
+    placeholder = '/* CX_SERVERS_INJECT */'
+    if placeholder not in html:
+        print('⚠ index.html 中未找到 CX_SERVERS_INJECT 占位符，跳过注入')
+        return
+    html = html.replace(placeholder, script_content)
+    with open(index_path, 'w', encoding='utf-8') as f:
+        f.write(html)
+    print('✓ CX_SERVERS 已注入 index.html')
+
+
+
     """用 javascript-obfuscator 混淆指定 JS 文件"""
     targets = ['app-update.js', 'theme-toggle.js']
     for fname in targets:
@@ -131,5 +158,6 @@ if __name__ == '__main__':
     copy_templates()
     scan_songs()
     generate_version()
+    inject_servers()
     obfuscate_js()
     print('\n✅ 构建完成')
