@@ -3,7 +3,7 @@ name: 构建并部署到 Cloudflare Pages 和 GitHub Pages
 on:
   push:
     branches:
-      - main
+      - master
     paths:
       - 'src/static/**'
       - 'src/templates/**'

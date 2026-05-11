@@ -132,7 +132,7 @@ def inject_servers():
     print('✓ CX_SERVERS 已注入 index.html')
 
 
-
+def obfuscate_js():
     """用 javascript-obfuscator 混淆指定 JS 文件"""
     targets = ['app-update.js', 'theme-toggle.js']
     for fname in targets:
