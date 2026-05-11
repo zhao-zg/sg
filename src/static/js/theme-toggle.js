@@ -721,11 +721,18 @@
         })();
 
         // ── 安卓离线 APK（Android 浏览器，非 Capacitor，所有页面可用）──
+        var apkBtn = document.getElementById('androidApkBtn');
         if (isAndroid && !isCapacitor) {
             if (apkBtn) {
                 apkBtn.style.display = 'inline-flex';
                 apkBtn.addEventListener('click', function() {
                     if (window.CX.downloadApk) { window.CX.downloadApk(); return; }
+                    // 优先用更新对话框（含版本比较 + changelog）
+                    if (window.AppUpdate && window.AppUpdate.showCloudflareUpdateDialog) {
+                        window.AppUpdate.showCloudflareUpdateDialog();
+                        return;
+                    }
+                    // 降级：直接下载
                     var root = window.CX_ROOT || './';
                     if (statusEl) { statusEl.textContent = '正在获取最新版本...'; statusEl.className = 'cache-status'; }
                     fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })

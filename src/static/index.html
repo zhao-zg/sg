@@ -291,12 +291,13 @@
     <script src="js/song-player.js"></script>
     <script src="js/song-app.js"></script>
 
-    <!-- APK 更新（仅在 APP / PWA 中加载） -->
+    <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){
         var isCapacitor=window.Capacitor!==undefined;
         var isCapacitorScheme=window.location.protocol==='capacitor:'||window.location.hostname==='localhost';
         var isPwaStandalone=!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||!!navigator.standalone;
-        if(isCapacitor||isCapacitorScheme||isPwaStandalone){
+        var isAndroidBrowser=/Android/i.test(navigator.userAgent)&&!isCapacitor&&!isCapacitorScheme&&!isPwaStandalone;
+        if(isCapacitor||isCapacitorScheme||isPwaStandalone||isAndroidBrowser){
             var s=document.createElement('script');s.src='js/app-update.js';document.head.appendChild(s);
         }
     })();</script>

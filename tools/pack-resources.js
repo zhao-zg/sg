@@ -143,51 +143,57 @@ const CAT_LETTER = {
   '唱诗人':   'c',
 };
 
-async function packPdf(catName) {
-  var letter  = CAT_LETTER[catName] || catName;
-  var catDir  = path.join(RESOURCE, catName);
-  var files   = collectFiles(catDir);
-  if (files.length === 0) {
-    console.log('  [PDF/' + catName + '] 无文件，跳过');
+// ── PDF 打包（彩版合并为一包，白版单独一包）──────────────────────────────
+
+async function packColoredPdf() {
+  var allFiles = [];
+  var cats = Object.keys(CAT_LETTER);
+  cats.forEach(function (catName) {
+    var catDir = path.join(RESOURCE, catName);
+    if (!fs.existsSync(catDir)) return;
+    var files = collectFiles(catDir);
+    files.forEach(function (f) {
+      f.zipEntry = 'resource/' + catName + '/' + f.relPath;
+    });
+    allFiles = allFiles.concat(files);
+    console.log('  [PDF/' + catName + '] ' + files.length + ' 文件');
+  });
+  if (allFiles.length === 0) {
+    console.log('  [PDF/彩版] 无文件，跳过');
     return [];
   }
-  files.forEach(function (f) {
-    f.zipEntry = 'resource/' + catName + '/' + f.relPath;
-  });
-  var zipName = 'pdf-' + letter + '.zip';
+  var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
+  var zipName = 'pdf-all.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
-  var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
-  process.stdout.write('  打包 PDF/' + catName + ' (' + files.length + ' 文件, ~' + fmtMB(estSize) + ')...');
-  var info = await buildZip(zipPath, files);
+  process.stdout.write('  合并打包彩版 PDF (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+  var info = await buildZip(zipPath, allFiles);
   console.log(' → ' + fmtMB(info.sizeBytes));
   return [{
-    id: 'pdf-' + letter,
+    id: 'pdf-all',
     type: 'pdf',
-    book: catName,
-    bookLetter: letter,
+    book: '全本PDF（彩版）',
+    bookLetter: 'all',
     file: zipName,
-    fileCount: files.length,
+    fileCount: allFiles.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];
 }
 
-// ── White PDF 打包 ─────────────────────────────────────────────────
-
-async function packWhite() {
+async function packWhitePdf() {
   var whiteDir = path.join(RESOURCE, 'white');
   var files    = collectFiles(whiteDir);
   if (files.length === 0) {
-    console.log('  [white PDF] 无文件，跳过');
+    console.log('  [PDF/white] 无文件，跳过');
     return [];
   }
   files.forEach(function (f) {
     f.zipEntry = 'resource/white/' + f.relPath;
   });
-  var totalSz  = files.reduce(function (s, f) { return s + f.size; }, 0);
-  var zipName  = 'pdf-white.zip';
-  var zipPath  = path.join(R2_PACKS_DIR, zipName);
-  process.stdout.write('  打包 white PDFs (' + files.length + ' 文件, ~' + fmtMB(totalSz) + ')...');
+  var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
+  var zipName = 'pdf-white.zip';
+  var zipPath = path.join(R2_PACKS_DIR, zipName);
+  process.stdout.write('  打包白版 PDF (' + files.length + ' 文件, ~' + fmtMB(estSize) + ')...');
   var info = await buildZip(zipPath, files);
   console.log(' → ' + fmtMB(info.sizeBytes));
   return [{
@@ -195,8 +201,6 @@ async function packWhite() {
     type: 'pdf-white',
     book: '白版合集',
     bookLetter: 'white',
-    part: 1,
-    totalParts: 1,
     file: zipName,
     fileCount: files.length,
     sizeBytes: info.sizeBytes,
@@ -223,20 +227,11 @@ async function main() {
     allPacks = allPacks.concat(packs);
   }
 
-  // ── PDF ──
+  // ── PDF（彩版合并为一包，白版单独一包）──
   console.log('\n[PDF]');
-  var cats = Object.keys(CAT_LETTER);
-  for (var j = 0; j < cats.length; j++) {
-    // 只打包存在的目录
-    if (fs.existsSync(path.join(RESOURCE, cats[j]))) {
-      var pp = await packPdf(cats[j]);
-      allPacks = allPacks.concat(pp);
-    }
-  }
-
-  // ── White PDF ──
-  console.log('\n[White PDF]');
-  var wp = await packWhite();
+  var cp = await packColoredPdf();
+  allPacks = allPacks.concat(cp);
+  var wp = await packWhitePdf();
   allPacks = allPacks.concat(wp);
 
   // ── 生成清单 ──
