@@ -66,11 +66,14 @@ jobs:
           fi
       
       - name: 从 GitHub Release 下载 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "🔍 从 GitHub Release 获取最新 APK..."
           
-          # 获取最新 Release 信息
-          RELEASE_INFO=$(curl -sf "https://api.github.com/repos/zhao-zg/sg/releases/latest" || echo "{}")
+          # 获取最新 Release 信息（携带认证 token 避免 rate limit / private repo 403）
+          RELEASE_INFO=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/zhao-zg/sg/releases/latest" || echo "{}")
           
           if [ "$RELEASE_INFO" = "{}" ]; then
             echo "ℹ️ 没有找到 Release"
