@@ -242,7 +242,7 @@
     return getManifest().then(function (manifest) {
       return pickFastestR2(manifest);
     }).then(function (r2Base) {
-      var url = r2Base + '/packs/' + pack.file;
+      var url = r2Base + '/r2-packs/' + pack.file;
     return ensureJSZip()
       .then(function () { return fetch(url); })
       .then(function (r) {

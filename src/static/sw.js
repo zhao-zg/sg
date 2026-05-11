@@ -5,6 +5,8 @@ var CORE = [
     './manifest.json',
     './css/style.css',
     './songs/index.json',
+    './songs/authors.json',
+    './songs/verses.json',
     './js/song-app.js',
     './js/dev-console.js',
     './js/theme-toggle.js',

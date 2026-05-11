@@ -197,59 +197,32 @@ function cnToArabic(cn) {
   return s[cn] !== undefined ? s[cn] : 0;
 }
 
-// ── 解析相关经节引用 → 经文文本 ──────────────────────────────────
-function resolveScriptureTexts(scripture, bookMap, sortedKeys, verseMap) {
-  if (!scripture) return '';
-  var refs = scripture.split(/[；;]/);
-  var outLines = [];
-  refs.forEach(function(ref) {
-    ref = ref.trim();
-    if (!ref) return;
-    var matched = null;
-    for (var i = 0; i < sortedKeys.length; i++) {
-      if (ref.startsWith(sortedKeys[i])) { matched = sortedKeys[i]; break; }
-    }
-    if (!matched) { outLines.push(ref, ''); return; }
-    var fullName = bookMap[matched];
-    var rest = ref.slice(matched.length);
-    var cnEnd = rest.search(/\d/);
-    if (cnEnd === -1) { outLines.push(ref, ''); return; }
-    var chapter = cnToArabic(rest.slice(0, cnEnd));
-    if (!chapter) { outLines.push(ref, ''); return; }
-    var versePart = rest.slice(cnEnd);
-    var rm = versePart.match(/^(\d+)(?:[-—](\d+))?/);
-    if (!rm) { outLines.push(ref, ''); return; }
-    var vStart = parseInt(rm[1], 10);
-    var vEnd   = rm[2] ? parseInt(rm[2], 10) : vStart;
-    outLines.push(ref);
-    for (var v = vStart; v <= Math.min(vEnd, vStart + 20); v++) {
-      var text = verseMap[fullName + ':' + chapter + ':' + v];
-      if (text) outLines.push(chapter + ':' + v + '　' + text);
-    }
-    outLines.push('');
-  });
-  return outLines.join('\n').replace(/\n+$/, '');
-}
-
-// ── 查找作者简介 ──────────────────────────────────────────────────
-// 从 author 字段（如 "Lyric:达秘(J.N.Darby) Melody:xxx"）提取中文名并查档案
-function lookupAuthorBio(author, authorMap) {
-  if (!author) return '';
-  var results = [];
-  var seen = {};
-  var re = /[A-Za-z]+:([^\s(（/,，]+)/g;
-  var m;
-  while ((m = re.exec(author)) !== null) {
-    var cn = m[1].trim();
-    if (!cn || seen[cn]) continue;
-    seen[cn] = true;
-    var entry = authorMap[cn];
-    if (entry && entry.bio) {
-      var hdr = cn + (entry.age ? '（' + entry.age + '）' : '');
-      results.push(hdr + '\n' + entry.bio);
-    }
+// ── 解析单条经节引用 → 文本块（供构建 verses.json 使用）────────────
+function resolveSingleRef(ref, bookMap, sortedKeys, verseMap) {
+  ref = ref.trim();
+  if (!ref) return '';
+  var matched = null;
+  for (var i = 0; i < sortedKeys.length; i++) {
+    if (ref.startsWith(sortedKeys[i])) { matched = sortedKeys[i]; break; }
   }
-  return results.join('\n\n──────────\n\n');
+  if (!matched) return ref;
+  var fullName = bookMap[matched];
+  var rest = ref.slice(matched.length);
+  var cnEnd = rest.search(/\d/);
+  if (cnEnd === -1) return ref;
+  var chapter = cnToArabic(rest.slice(0, cnEnd));
+  if (!chapter) return ref;
+  var versePart = rest.slice(cnEnd);
+  var rm = versePart.match(/^(\d+)(?:[-—](\d+))?/);
+  if (!rm) return ref;
+  var vStart = parseInt(rm[1], 10);
+  var vEnd   = rm[2] ? parseInt(rm[2], 10) : vStart;
+  var outLines = [ref];
+  for (var v = vStart; v <= Math.min(vEnd, vStart + 20); v++) {
+    var text = verseMap[fullName + ':' + chapter + ':' + v];
+    if (text) outLines.push(chapter + ':' + v + '　' + text);
+  }
+  return outLines.join('\n');
 }
 
 // ── 主流程 ────────────────────────────────────────────────────────
@@ -290,8 +263,10 @@ function main() {
     console.log('解析 ' + f + ' → ' + Object.keys(jmap).length + ' 条简谱');
   });
 
-  // 3. 遍历各分类 JSON，合并字段
+  // 3. 遍历各分类 JSON，合并字段；同时收集 verses 和 author 引用
   var updated = 0, total = 0;
+  var versesMap = {}; // ref段 → 解析后文本
+
   Object.keys(PREFIX_MAP).forEach(function(prefix) {
     var info = PREFIX_MAP[prefix];
     var catFile = path.join(OUTPUT_DIR, info.cat + '.json');
@@ -305,6 +280,9 @@ function main() {
       // 删除旧的 PDF 提取文本（嘈杂，已被结构化字段替代）
       delete song.rawText;
       delete song.hasText;
+      // 删除已内联的公共数据（改由独立 JSON 提供）
+      delete song.authorBio;
+      delete song.scriptureTexts;
       var meta = allMeta[key];
       if (meta) {
         if (meta.title)      song.title      = meta.title;
@@ -322,20 +300,30 @@ function main() {
       }
       var jp = allJianpu[key];
       if (jp) song.jianpu = jp;
-      // 解析作者简介
-      var bio = lookupAuthorBio(song.author, authorMap);
-      if (bio) song.authorBio = bio; else delete song.authorBio;
-      // 解析相关经节原文
+
+      // 收集经节引用 → verses.json（按单条 ref 存储，去重）
       if (song.scripture) {
-        var st = resolveScriptureTexts(song.scripture, letterData.bookMap, letterData.sortedKeys, verseMap);
-        if (st) song.scriptureTexts = st; else delete song.scriptureTexts;
-      } else { delete song.scriptureTexts; }
+        song.scripture.split(/[；;]/).forEach(function(ref) {
+          ref = ref.trim();
+          if (ref && !versesMap[ref]) {
+            versesMap[ref] = resolveSingleRef(ref, letterData.bookMap, letterData.sortedKeys, verseMap);
+          }
+        });
+      }
       total++;
     });
-    fs.writeFileSync(catFile, JSON.stringify(catData, null, 2), 'utf8');
+    fs.writeFileSync(catFile, JSON.stringify(catData), 'utf8');
     console.log('✅ ' + info.cat + '.json 已合并');
   });
   console.log('\n合并完成：' + updated + '/' + total + ' 首匹配到元数据');
+
+  // 4. 输出 authors.json（全量，100 人，共享查表）
+  fs.writeFileSync(path.join(OUTPUT_DIR, 'authors.json'), JSON.stringify(authorMap), 'utf8');
+  console.log('✅ authors.json 已写出（' + Object.keys(authorMap).length + ' 人）');
+
+  // 5. 输出 verses.json（仅实际引用的经节，按单条 ref 索引）
+  fs.writeFileSync(path.join(OUTPUT_DIR, 'verses.json'), JSON.stringify(versesMap), 'utf8');
+  console.log('✅ verses.json 已写出（' + Object.keys(versesMap).length + ' 条引用）');
 }
 
 main();

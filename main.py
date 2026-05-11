@@ -15,6 +15,24 @@ SRC_STATIC = ROOT / 'src' / 'static'
 TEMPLATES = ROOT / 'src' / 'templates'
 OUTPUT = ROOT / 'output'
 
+# ── 从 app_config.json 读取版本号（唯一真实来源）──────────────────────────
+import json as _json
+_app_config_path = ROOT / 'app_config.json'
+APP_VERSION = _json.loads(_app_config_path.read_text('utf-8')).get('version', '0.0.0') if _app_config_path.exists() else '0.0.0'
+
+
+def sync_package_version():
+    """将 package.json 的 version 与 app_config.json 同步"""
+    pkg_path = ROOT / 'package.json'
+    if not pkg_path.exists():
+        return
+    pkg = _json.loads(pkg_path.read_text('utf-8'))
+    if pkg.get('version') == APP_VERSION:
+        return
+    pkg['version'] = APP_VERSION
+    pkg_path.write_text(_json.dumps(pkg, ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    print(f'✓ package.json version → {APP_VERSION}')
+
 
 def copy_static():
     """复制 src/static/ 到 output/（不删除 output/ 中已有的生成目录）"""
@@ -79,21 +97,59 @@ def copy_templates():
 
 
 def scan_songs():
-    """运行 scan-songs.js 生成 output/songs/ 索引"""
-    resource_dir = ROOT / 'resource'
-    if not resource_dir.exists():
-        print('⚠ resource/ 目录不存在，跳过诗歌扫描')
-        return
+    """扫描 PDF 资源 + 合并 raw/*.txt 富数据到 output/songs/
 
-    res = subprocess.run(
-        ['node', 'tools/scan-songs.js'],
+    资源 PDF 在运行时由用户远程下载，构建时通常不存在。
+    - 有 PDF 目录：完整 scan → merge → 同步回 src/static/songs/
+    - 无 PDF 目录：跳过 scan（保留 copy_static 已复制的预提交 JSON），仍合并 raw txt 新改动
+    """
+    resource_dir = ROOT / 'resource'
+    raw_dir = resource_dir / 'raw'
+
+    # 检测是否有诗歌 PDF 目录（排除 raw/）
+    pdf_cats = []
+    if resource_dir.exists():
+        for d in resource_dir.iterdir():
+            if d.is_dir() and d.name != 'raw' and d.name != 'white':
+                pdf_cats.append(d.name)
+
+    if pdf_cats:
+        # 有 PDF 资源 → 完整扫描
+        res = subprocess.run(
+            ['node', 'tools/scan-songs.js'],
+            cwd=str(ROOT),
+            capture_output=False
+        )
+        if res.returncode != 0:
+            print('⚠ scan-songs.js 失败（退出码 %d）' % res.returncode)
+            return
+        print('✓ 诗歌索引扫描完成')
+    else:
+        print('ℹ 无 PDF 资源目录，跳过 scan（使用 src/static/songs/ 预提交 JSON）')
+
+    # 合并 raw/*.txt 富数据（无论是否有 PDF 均执行，以便 raw txt 改动生效）
+    if not raw_dir.exists():
+        print('⚠ resource/raw/ 不存在，跳过富数据合并')
+        return
+    res2 = subprocess.run(
+        ['node', 'tools/merge-hymn-info.js'],
         cwd=str(ROOT),
         capture_output=False
     )
-    if res.returncode == 0:
-        print('✓ 诗歌索引扫描完成')
-    else:
-        print('⚠ scan-songs.js 失败（退出码 %d）' % res.returncode)
+    if res2.returncode != 0:
+        print('⚠ merge-hymn-info.js 失败（退出码 %d）' % res2.returncode)
+        return
+    print('✓ 富数据合并完成（作者/歌词/背景/经节/简谱）')
+
+    # 同步回 src/static/songs/（方便提交到仓库，供下次构建使用）
+    out_songs = OUTPUT / 'songs'
+    src_songs = ROOT / 'src' / 'static' / 'songs'
+    if out_songs.exists():
+        src_songs.mkdir(parents=True, exist_ok=True)
+        for f in out_songs.iterdir():
+            if f.suffix == '.json':
+                shutil.copy2(f, src_songs / f.name)
+        print('✓ output/songs/ → src/static/songs/ 已同步')
 
 
 def generate_version():
@@ -133,7 +189,14 @@ def inject_servers():
 
 
 def obfuscate_js():
-    """用 javascript-obfuscator 混淆指定 JS 文件"""
+    """用 javascript-obfuscator 混淆指定 JS 文件（仅本地已安装时执行）"""
+    # 只用本地安装版本，避免 npx 联网下载卡住
+    bin_name = 'javascript-obfuscator.cmd' if sys.platform == 'win32' else 'javascript-obfuscator'
+    obfuscator_bin = ROOT / 'node_modules' / '.bin' / bin_name
+    if not obfuscator_bin.exists():
+        print('⚠ javascript-obfuscator 未安装，跳过混淆（npm install javascript-obfuscator --save-dev）')
+        return
+
     targets = ['app-update.js', 'theme-toggle.js']
     for fname in targets:
         path = OUTPUT / 'js' / fname
@@ -141,9 +204,9 @@ def obfuscate_js():
             print(f'⚠ output/js/{fname} 不存在，跳过混淆')
             continue
         res = subprocess.run(
-            ['npx', 'javascript-obfuscator', str(path), '--output', str(path)],
+            [str(obfuscator_bin), str(path), '--output', str(path)],
             capture_output=True,
-            text=True
+            text=True,
         )
         if res.returncode == 0:
             print(f'✓ {fname} 混淆完成')
@@ -153,6 +216,7 @@ def obfuscate_js():
 
 if __name__ == '__main__':
     print('🔨 开始构建诗歌 App...')
+    sync_package_version()
     copy_static()
     copy_pdfjs()
     copy_templates()

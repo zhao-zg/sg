@@ -2,6 +2,9 @@
 const fs = require('fs');
 const path = require('path');
 
+const appConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'app_config.json'), 'utf8'));
+const APP_VERSION = appConfig.version || '1.0.0';
+
 let pdfParse;
 try { pdfParse = require('pdf-parse'); } catch(e) { pdfParse = null; }
 
@@ -72,14 +75,17 @@ async function main() {
     var cat = await scanCategory(catName);
     if (!cat || cat.total === 0) { console.log(' (空)'); continue; }
     // 写入分类文件
-    fs.writeFileSync(path.join(OUTPUT_DIR, catName + '.json'), JSON.stringify(cat, null, 2), 'utf8');
+    fs.writeFileSync(path.join(OUTPUT_DIR, catName + '.json'), JSON.stringify(cat), 'utf8');
     // 索引只保留不含 songs 数组的元信息
     categories.push({ id: cat.id, name: cat.name, total: cat.total });
     total += cat.total;
     console.log(' ' + cat.total + ' 首');
   }
-  var index = { version: '1.0.0', generated: new Date().toISOString().slice(0,10), total: total, categories: categories };
-  fs.writeFileSync(path.join(OUTPUT_DIR, 'index.json'), JSON.stringify(index, null, 2), 'utf8');
+  // 无任何分类时不覆盖已有 index.json（保留预提交数据）
+  if (total > 0) {
+    var index = { version: APP_VERSION, generated: new Date().toISOString().slice(0,10), total: total, categories: categories };
+    fs.writeFileSync(path.join(OUTPUT_DIR, 'index.json'), JSON.stringify(index), 'utf8');
+  }
   console.log('');
   console.log('共 ' + total + ' 首，' + categories.length + ' 个集');
   categories.forEach(function(c) { console.log('   ' + c.name + ': ' + c.total + ' 首'); });

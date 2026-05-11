@@ -17,6 +17,50 @@
   var _historyIdx = -1;     // 当前在历史中的位置
   var _pdfZoom = 1.0;       // PDF 缩放级别（捏合手势）
 
+  // ── 共享引用数据（作者档案 / 经节文本，懒加载）─────────────────────────
+  var _authorsData = null;   // songs/authors.json → { 中文名: {bio, age} }
+  var _versesData  = null;   // songs/verses.json  → { 经节引用: 解析文本 }
+  var _sharedDataPromise = null;
+
+  function loadSharedData() {
+    if (_authorsData && _versesData) return Promise.resolve();
+    if (_sharedDataPromise) return _sharedDataPromise;
+    _sharedDataPromise = Promise.all([
+      fetch('songs/authors.json').then(function(r) { return r.ok ? r.json() : {}; }).catch(function() { return {}; }),
+      fetch('songs/verses.json' ).then(function(r) { return r.ok ? r.json() : {}; }).catch(function() { return {}; }),
+    ]).then(function(results) {
+      _authorsData = results[0];
+      _versesData  = results[1];
+    });
+    return _sharedDataPromise;
+  }
+
+  /** 从 author 字段（如 "Lyric:达秘(J.N.Darby)"）查找并拼接作者简介 */
+  function resolveAuthorBio(author) {
+    if (!author || !_authorsData) return '';
+    var re = /[A-Za-z]+:([^\s(（/,，]+)/g, m;
+    var results = [], seen = {};
+    while ((m = re.exec(author)) !== null) {
+      var cn = m[1].trim();
+      if (!cn || seen[cn]) continue;
+      seen[cn] = true;
+      var entry = _authorsData[cn];
+      if (entry && entry.bio) {
+        results.push(cn + (entry.age ? '（' + entry.age + '）' : '') + '\n' + entry.bio);
+      }
+    }
+    return results.join('\n\n──────────\n\n');
+  }
+
+  /** 从 scripture 字段（"约翰三16；罗马八1"）查表拼接经节文本 */
+  function resolveScriptureTexts(scripture) {
+    if (!scripture || !_versesData) return '';
+    return scripture.split(/[；;]/).map(function(ref) {
+      ref = ref.trim();
+      return ref ? (_versesData[ref] || ref) : '';
+    }).filter(Boolean).join('\n\n');
+  }
+
   // ── 工具：分类前缀 ──────────────────────────────────────────────────────
   var CAT_PREFIX = {
     '大本': 'D', '补充本': 'B', '新歌颂咏': 'X',
@@ -243,9 +287,9 @@
         path: song.path, whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
         label: fNo + (t ? ' ' + t : ''),
         lyrics: song.lyrics || '',
-        author: song.author || '', authorBio: song.authorBio || '',
+        author: song.author || '',
         thought: song.thought || '', background: song.background || '',
-        scripture: song.scripture || '', scriptureTexts: song.scriptureTexts || '',
+        scripture: song.scripture || '',
         catName: cat.name
       });
     });
@@ -308,8 +352,8 @@
       openPdf(
         { path: path, whitePdf: card.getAttribute('data-white-pdf') || null, whitePage: parseInt(card.getAttribute('data-white-page'), 10) || 0,
           lyrics: s.lyrics || '',
-          author: s.author || '', authorBio: s.authorBio || '', thought: s.thought || '',
-          background: s.background || '', scripture: s.scripture || '', scriptureTexts: s.scriptureTexts || '', catName: cat.name },
+          author: s.author || '', thought: s.thought || '',
+          background: s.background || '', scripture: s.scripture || '', catName: cat.name },
         card.getAttribute('data-label')
       );
     });
@@ -480,40 +524,41 @@
   // ── 歌曲详情底部面板 ────────────────────────────────────────────────────
   function openSongDetail() {
     if (!currentSong) return;
-    var catName       = currentSong.catName       || '';
-    var label         = (document.getElementById('sgViewerTitle') || {}).textContent || '';
-    var author        = currentSong.author        || '';
-    var authorBio     = currentSong.authorBio     || '';
-    var lyrics        = currentSong.lyrics        || '';
-    var thought       = currentSong.thought       || '';
-    var background    = currentSong.background    || '';
-    var scriptureTexts = currentSong.scriptureTexts || '';
-    var scripture     = currentSong.scripture     || '';
+    var snap = currentSong; // 防止异步期间 currentSong 变化
+    loadSharedData().then(function() {
+      var catName   = snap.catName   || '';
+      var label     = (document.getElementById('sgViewerTitle') || {}).textContent || '';
+      var author    = snap.author    || '';
+      var authorBio = resolveAuthorBio(author);
+      var lyrics    = snap.lyrics    || '';
+      var thought   = snap.thought   || '';
+      var background = snap.background || '';
+      var scripture  = snap.scripture  || '';
+      var scriptureTexts = resolveScriptureTexts(scripture) || scripture;
 
-    // 格式化：在段落编号（一、二、（副）等）前加空行
-    function fmtText(text) {
-      if (!text) return text;
-      return text.replace(/\r\n/g, '\n')
-        .replace(/\n(?=[一二三四五六七八九十百]+[、．.])/g, '\n\n')
-        .replace(/\n(?=[\(（])/g, '\n\n')
-        .trim();
-    }
-    function secHtml(id, title, content) {
-      if (!content) return '';
-      return '<div class="sg-detail-section">' +
-        '<button class="sg-detail-sec-hd" data-target="' + id + '">' +
-          '<span>' + title + '</span><span class="sg-detail-chevron">▾</span>' +
-        '</button>' +
-        '<div class="sg-detail-sec-bd" id="' + id + '">' +
-          '<pre class="sg-detail-lyrics">' + escHtml(fmtText(content)) + '</pre>' +
-        '</div>' +
-      '</div>';
-    }
-    // 作者：展开显示简介（跟背景一样）
-    var authorContent = author + (authorBio ? '\n\n' + authorBio : '');
-    var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
-      id: 'sgDetailSheet',
-      className: 'cx-dialog-mask sg-detail-mask',
+      // 格式化：在段落编号（一、二、（副）等）前加空行
+      function fmtText(text) {
+        if (!text) return text;
+        return text.replace(/\r\n/g, '\n')
+          .replace(/\n(?=[一二三四五六七八九十百]+[、．.])/g, '\n\n')
+          .replace(/\n(?=[\(（])/g, '\n\n')
+          .trim();
+      }
+      function secHtml(id, title, content) {
+        if (!content) return '';
+        return '<div class="sg-detail-section">' +
+          '<button class="sg-detail-sec-hd" data-target="' + id + '">' +
+            '<span>' + title + '</span><span class="sg-detail-chevron">▾</span>' +
+          '</button>' +
+          '<div class="sg-detail-sec-bd" id="' + id + '">' +
+            '<pre class="sg-detail-lyrics">' + escHtml(fmtText(content)) + '</pre>' +
+          '</div>' +
+        '</div>';
+      }
+      var authorContent = author + (authorBio ? '\n\n' + authorBio : '');
+      var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
+        id: 'sgDetailSheet',
+        className: 'cx-dialog-mask sg-detail-mask',
       html:
         '<div class="sg-detail-panel">' +
           '<div class="sg-detail-header">' +
@@ -533,17 +578,18 @@
           '</div>' +
         '</div>'
     });
-    if (!dlg) return;
-    document.getElementById('sgDetailClose').addEventListener('click', dlg.close);
-    dlg.mask.addEventListener('click', function (e) {
-      var hd = e.target.closest('.sg-detail-sec-hd');
-      if (!hd) return;
-      var bd = document.getElementById(hd.getAttribute('data-target'));
-      if (!bd) return;
-      var isOpen = bd.classList.toggle('open');
-      var chv = hd.querySelector('.sg-detail-chevron');
-      if (chv) chv.style.transform = isOpen ? 'rotate(180deg)' : '';
-    });
+      if (!dlg) return;
+      document.getElementById('sgDetailClose').addEventListener('click', dlg.close);
+      dlg.mask.addEventListener('click', function (e) {
+        var hd = e.target.closest('.sg-detail-sec-hd');
+        if (!hd) return;
+        var bd = document.getElementById(hd.getAttribute('data-target'));
+        if (!bd) return;
+        var isOpen = bd.classList.toggle('open');
+        var chv = hd.querySelector('.sg-detail-chevron');
+        if (chv) chv.style.transform = isOpen ? 'rotate(180deg)' : '';
+      });
+    }); // loadSharedData
   }
 
   // ── 浏览历史（双指滑动用）──────────────────────────────────────────────
