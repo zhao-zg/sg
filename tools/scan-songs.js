@@ -24,7 +24,15 @@ async function extractText(filePath) {
   if (!pdfParse) return { hasText: false };
   try {
     var buf = fs.readFileSync(filePath);
+    // 临时屏蔽 pdf-parse/pdfjs 的字体警告（glyf table not found 等）
+    var _errWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = function(chunk) {
+      var s = typeof chunk === 'string' ? chunk : chunk.toString();
+      if (/glyf|font|recover|WARNING/i.test(s)) return true;
+      return _errWrite(chunk);
+    };
     var data = await pdfParse(buf, { max: 0 });
+    process.stderr.write = _errWrite;
     var text = (data.text || '').replace(/\s+/g, ' ').trim();
     return text.length >= 10 ? { hasText: true, rawText: text } : { hasText: false };
   } catch(e) { return { hasText: false }; }
