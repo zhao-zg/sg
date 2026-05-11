@@ -18,7 +18,7 @@
     "@capacitor/filesystem": "^6.0.0",
     "@capacitor/status-bar": "^6.0.3",
     "jszip": "^3.10.1",
-    "pdfjs-dist": "^5.7.284"
+    "pdfjs-dist": "^3.11.174"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1045.0",

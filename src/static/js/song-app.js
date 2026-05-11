@@ -959,10 +959,17 @@
   function loadPdfJs() {
     if (pdfjsLib) return Promise.resolve(pdfjsLib);
     var base = new URL('./vendor/pdfjs/', document.baseURI).href;
-    return import(base + 'pdf.min.mjs').then(function (mod) {
-      pdfjsLib = mod;
-      pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
-      return pdfjsLib;
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = base + 'pdf.min.js';
+      s.onload = function () {
+        pdfjsLib = window['pdfjs-dist/build/pdf'];
+        if (!pdfjsLib) { reject(new Error('pdfjsLib not found on window')); return; }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+        resolve(pdfjsLib);
+      };
+      s.onerror = function () { reject(new Error('PDF.js 脚本加载失败')); };
+      document.head.appendChild(s);
     });
   }
 
