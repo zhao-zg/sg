@@ -39,6 +39,16 @@ android/app/src/main/java/com/tehui/*
 ios/
 .capacitor/
 resource/bible2/
+
+resource/MP3/
+# PDF 资源大文件（本地保存，通过 R2 分发，不提交 git）
+resource/大本/
+resource/补充本/
+resource/新歌颂咏/
+resource/青年诗歌/
+resource/儿童诗歌/
+resource/唱诗人/
+resource/white/
 # 历史合辑大文件（本地保存，不提交 git）
 resource/历史合辑/97-25-特会合辑.txt
 # Output
@@ -46,6 +56,9 @@ output/
 
 # Temporary downloads
 tmp_downloads/
+
+# CDN 打包产物（本地部署，不提交 git）
+cdn-dist/
 
 # Security build artifacts
 *.dev.backup

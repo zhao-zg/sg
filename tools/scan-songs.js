@@ -1,0 +1,89 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+let pdfParse;
+try { pdfParse = require('pdf-parse'); } catch(e) { pdfParse = null; }
+
+const ROOT = path.resolve(__dirname, '..');
+const RESOURCE_DIR = path.join(ROOT, 'resource');
+const OUTPUT_DIR = path.join(ROOT, 'output', 'songs');
+const CATEGORY_ORDER = ['\u5927\u672c', '\u8865\u5145\u672c', '\u65b0\u6b4c\u9882\u548f', '\u9752\u5e74\u8bd7\u6b4c', '\u5150\u7ae5\u8bd7\u6b4c', '\u5531\u8bd7\u4eba', '\u7279\u4f1a\u6807\u8bed'];
+
+function parseSongNumber(filename) {
+  var base = path.basename(filename, '.pdf');
+  var m = base.match(/^(-?\d+)(?:-(\d+))?$/);
+  if (!m) return null;
+  return { no: parseInt(m[1], 10), noStr: m[1], variant: m[2] != null ? parseInt(m[2], 10) : null };
+}
+
+async function extractText(filePath) {
+  if (!pdfParse) return { hasText: false };
+  try {
+    var buf = fs.readFileSync(filePath);
+    var data = await pdfParse(buf, { max: 0 });
+    var text = (data.text || '').replace(/\s+/g, ' ').trim();
+    return text.length >= 10 ? { hasText: true, rawText: text } : { hasText: false };
+  } catch(e) { return { hasText: false }; }
+}
+
+async function scanCategory(catName) {
+  var catDir = path.join(RESOURCE_DIR, catName);
+  if (!fs.existsSync(catDir)) return null;
+  var songs = [];
+  var subDirs = fs.readdirSync(catDir).filter(function(d) {
+    return fs.statSync(path.join(catDir, d)).isDirectory();
+  });
+  for (var si = 0; si < subDirs.length; si++) {
+    var sub = subDirs[si];
+    var subDir = path.join(catDir, sub);
+    var files = fs.readdirSync(subDir).filter(function(f) { return /\.pdf$/i.test(f); });
+    for (var fi = 0; fi < files.length; fi++) {
+      var file = files[fi];
+      var parsed = parseSongNumber(file);
+      if (!parsed) { console.warn('  [\u8df3\u8fc7] ' + catName + '/' + sub + '/' + file); continue; }
+      var relPath = '../resource/' + catName + '/' + sub + '/' + file;
+      var fullPath = path.join(subDir, file);
+      var textInfo = await extractText(fullPath);
+      var song = { no: parsed.no, noStr: parsed.noStr, path: relPath, hasText: textInfo.hasText };
+      if (textInfo.rawText) song.rawText = textInfo.rawText;
+      if (parsed.variant !== null) song.variant = parsed.variant;
+      songs.push(song);
+    }
+  }
+  songs.sort(function(a, b) { return a.no !== b.no ? a.no - b.no : (a.variant||0) - (b.variant||0); });
+  return { id: catName, name: catName, total: songs.length, songs: songs };
+}
+
+async function main() {
+  if (!pdfParse) console.warn('[WARNING] pdf-parse \u672a\u5b89\u88c5\uff0c\u5c06\u8df3\u8fc7\u6587\u5b57\u63d0\u53d6\u3002\u8fd0\u884c: npm install pdf-parse');
+  var available = fs.readdirSync(RESOURCE_DIR).filter(function(d) {
+    return fs.statSync(path.join(RESOURCE_DIR, d)).isDirectory();
+  });
+  var ordered = [
+    ...CATEGORY_ORDER.filter(function(c) { return available.includes(c); }),
+    ...available.filter(function(c) { return !CATEGORY_ORDER.includes(c); }),
+  ];
+  var categories = []; var total = 0;
+  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  for (var i = 0; i < ordered.length; i++) {
+    var catName = ordered[i];
+    process.stdout.write('扫描 ' + catName + ' ...');
+    var cat = await scanCategory(catName);
+    if (!cat || cat.total === 0) { console.log(' (空)'); continue; }
+    // 写入分类文件
+    fs.writeFileSync(path.join(OUTPUT_DIR, catName + '.json'), JSON.stringify(cat, null, 2), 'utf8');
+    // 索引只保留不含 songs 数组的元信息
+    categories.push({ id: cat.id, name: cat.name, total: cat.total });
+    total += cat.total;
+    console.log(' ' + cat.total + ' 首');
+  }
+  var index = { version: '1.0.0', generated: new Date().toISOString().slice(0,10), total: total, categories: categories };
+  fs.writeFileSync(path.join(OUTPUT_DIR, 'index.json'), JSON.stringify(index, null, 2), 'utf8');
+  console.log('');
+  console.log('共 ' + total + ' 首，' + categories.length + ' 个集');
+  categories.forEach(function(c) { console.log('   ' + c.name + ': ' + c.total + ' 首'); });
+  console.log('已写入 output/songs/index.json + 各分类 JSON');
+}
+
+main().catch(function(e) { console.error(e); process.exit(1); });

@@ -44,6 +44,40 @@
     console.info  = _hook('info');
     console.debug = _hook('debug');
 
+    // 捕获未处理的运行时错误（浏览器不走 console.error）
+    window.addEventListener('error', function(e) {
+        var msg = e.message || String(e);
+        if (e.filename) msg += '\n  at ' + e.filename + ':' + e.lineno + ':' + e.colno;
+        var entry = { t: Date.now(), level: 'error', text: '[uncaught] ' + msg };
+        _devLogBuf.push(entry);
+        if (_devLogBuf.length > 500) _devLogBuf.shift();
+        var body = document.getElementById('cx-dev-console-body');
+        if (body) {
+            body.appendChild(_buildLogRow(entry));
+            var el = document.getElementById('cx-dev-console');
+            if (el && el.classList.contains('expanded')) body.scrollTop = body.scrollHeight;
+        }
+    }, true);
+
+    // 捕获未处理的 Promise rejection
+    window.addEventListener('unhandledrejection', function(e) {
+        var reason = e.reason;
+        var msg = reason instanceof Error
+            ? reason.message + (reason.stack ? '\n' + reason.stack : '')
+            : String(reason);
+        var entry = { t: Date.now(), level: 'error', text: '[unhandledrejection] ' + msg };
+        _devLogBuf.push(entry);
+        if (_devLogBuf.length > 500) _devLogBuf.shift();
+        var body = document.getElementById('cx-dev-console-body');
+        if (body) {
+            body.appendChild(_buildLogRow(entry));
+            var el = document.getElementById('cx-dev-console');
+            if (el && el.classList.contains('expanded')) body.scrollTop = body.scrollHeight;
+        }
+    });
+
+    // 控制台面板仅由开发者模式开关（cx_dev_mode）触发，不自动初始化
+
     function _buildLogRow(entry) {
         var d  = new Date(entry.t);
         var hh = String(d.getHours()).padStart(2, '0');

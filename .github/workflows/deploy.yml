@@ -5,29 +5,12 @@ on:
     branches:
       - main
     paths:
-      - 'resource/**'
-      - 'src/generator.py'
-      - 'src/models.py'
-      - 'src/parser.py'
-      - 'src/parser_improved.py'
-      - 'src/templates/base.html'
-      - 'src/templates/index.html'
-      - 'src/templates/main_*.html'
-      - 'src/templates/main_*.js'
-      - 'src/templates/main_*.json'
-      - 'src/templates/morning_revival.html'
-      - 'src/templates/outline.html'
-      - 'src/templates/scripture.html'
-      - 'src/templates/details.html'
-      - 'src/templates/hymn.html'
-      - 'src/templates/message.html'
-      - 'src/templates/ministry.html'
-      - 'src/templates/page_navigation.html'
-      - 'src/templates/motto.html'
-      - 'src/templates/motto_song.html'
       - 'src/static/**'
+      - 'src/templates/**'
       - 'main.py'
-      - 'config.yaml'
+      - 'tools/scan-songs.js'
+      - 'tools/merge-hymn-info.js'
+      - 'resource/**'
   workflow_dispatch:
 
 jobs:
@@ -51,23 +34,16 @@ jobs:
         with:
           node-version: '20'
 
+      - name: 安装 Node.js 依赖
+        run: |
+          npm install
+          echo "✓ Node.js 依赖安装完成"
+
       - name: 安装混淆工具
         run: |
           npm install -g javascript-obfuscator
           echo "✓ javascript-obfuscator 已安装"
 
-      - name: 安装 LibreOffice
-        run: |
-          echo "📦 安装 LibreOffice..."
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libreoffice-writer libreoffice-core --no-install-recommends
-          echo "✓ LibreOffice 已安装"
-      
-      - name: 安装 Python 依赖
-        run: |
-          echo "📦 安装 Python 依赖..."
-          pip install -r requirements.txt
-      
       - name: 生成静态文件
         run: |
           echo "🔨 生成静态文件..."

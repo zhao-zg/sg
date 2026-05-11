@@ -89,7 +89,7 @@ jobs:
         python main.py
         echo "✓ 静态网站生成完成"
         # 删除赞助二维码（APK 走远程获取，不需要打包）
-        rm -rf output/images/zanzhu-wx.png output/images/zanzhu-zfb.jpg
+        rm -f output/image/zanzhu-wx.png output/image/zanzhu-zfb.jpg
         echo "✓ 已移除赞助图片（APK 不打包）"
         du -sh output/
         find output/ -type f | wc -l
@@ -98,7 +98,7 @@ jobs:
     - name: 🔐 验证混淆结果（由 main.py 完成）
       run: |
         echo "=== 验证混淆结果 ==="
-        for f in remote-config.js app-update.js theme-toggle.js; do
+        for f in app-update.js theme-toggle.js; do
           if grep -q "_0x" output/js/$f; then
             echo "✅ $f 混淆验证通过"
             ls -lh output/js/$f
@@ -266,45 +266,16 @@ jobs:
         
         echo ""
       
-    - name: 裁剪历史训练（APK 仅保留最新 N 个）
+    - name: 清理不需要打包的资源
       run: |
-        echo "=== 裁剪历史训练，仅保留最新 N 个 ==="
-        python3 << 'PY'
-        import yaml, json, shutil, re, os
-
-        with open('config.yaml', encoding='utf-8') as f:
-            cfg = yaml.safe_load(f)
-        max_n = cfg.get('batch_processing', {}).get('max_latest_trainings', 7)
-
-        with open('output/trainings.json', encoding='utf-8') as f:
-            data = json.load(f)
-
-        # trainings.json 已按时间倒序排列，只保留转换训练（排除合辑）的最新 N 个
-        non_collection = [t for t in data['trainings'] if not t.get('is_collection')]
-        keep = {t['path'] for t in non_collection[:max_n]}
-        print(f'保留的训练 ({max_n}): {sorted(keep)}')
-
-        output_dir = 'output'
-        removed = 0
-        for entry in os.listdir(output_dir):
-            if not re.match(r'^\d{4}-\d{2}$', entry):
-                continue
-            if entry in keep:
-                continue
-            shutil.rmtree(os.path.join(output_dir, entry))
-            removed += 1
-
-        # 资源包不打入 APK，按需下载
-        rp_dir = os.path.join(output_dir, 'resource-packs')
-        if os.path.isdir(rp_dir):
-            shutil.rmtree(rp_dir)
-            print('已移除 resource-packs/（APK 不打包）')
-
-        print(f'已删除 {removed} 个历史训练目录')
-        PY
+        echo "=== 清理不需要打包的资源 ==="
+        # 资源包 zip 不打入 APK，按需从 R2 下载
+        rp_dir="output/resource-packs"
+        if [ -d "$rp_dir" ]; then
+          rm -rf "$rp_dir"
+          echo "✓ 已移除 resource-packs/（APK 不打包）"
+        fi
         echo ""
-        echo "=== 裁剪后 output/ 目录内容 ==="
-        ls output/ | grep -E '^[0-9]{4}-[0-9]{2}$' || echo "(无 YYYY-MM 目录)"
         du -sh output/
 
     - name: 同步 Capacitor

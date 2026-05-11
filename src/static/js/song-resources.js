@@ -1,0 +1,620 @@
+/*!
+ * song-resources.js — MP3 / PDF 离线资源管理
+ *
+ * 暴露：window.SongResources
+ *   .getManifest()                      → Promise<manifest>
+ *   .getBookStatus(bookLetter)          → Promise<{installed,total,parts,missingParts}>
+ *   .isPackInstalled(packId)            → Promise<bool>
+ *   .downloadPack(pack, onProgress)     → Promise<void>
+ *   .deletePack(packId)                 → Promise<void>
+ *   .resolveAudio(relPath)              → Promise<string|null>  (ObjectURL 或 null)
+ *   .resolvePdf(relPath)                → Promise<string|null>
+ *   .revokeUrl(url)                     → void
+ *   .showDialog()                       → void
+ *   .promptDownload(bookLetter)         → void
+ */
+(function (win) {
+  'use strict';
+
+  // ── 配置 ──────────────────────────────────────────────────────────────────
+
+  // R2 地址：支持单个字符串或数组，自动测速选最快
+  // 示例：CX_SERVERS.r2 = ['https://pub-xxx.r2.dev', 'https://mirror.example.com']
+  var R2_ORIGINS = (function() {
+    var r2 = win.CX_SERVERS && win.CX_SERVERS.r2;
+    if (!r2) return [];
+    return Array.isArray(r2) ? r2 : [r2];
+  })();
+  var PACKS_JSON_PATH = '/resource-packs.json';
+  var DB_NAME    = 'sg-resources';
+  var DB_VERSION = 1;
+  var STORE_FILES = 'files';   // key: relPath (string), value: ArrayBuffer
+  var STORE_PACKS = 'packs';   // key: packId,  value: { packId, installedAt }
+
+  var BOOK_NAMES = {
+    d: '大本', b: '补充本', x: '新歌颂咏',
+    q: '青年诗歌', e: '儿童诗歌', c: '唱诗人', white: '白版合集',
+  };
+
+  // ── IndexedDB ─────────────────────────────────────────────────────────────
+
+  var _dbPromise = null;
+
+  function openDb() {
+    if (_dbPromise) return _dbPromise;
+    _dbPromise = new Promise(function (resolve, reject) {
+      if (!win.indexedDB) { reject(new Error('不支持 IndexedDB')); return; }
+      var req = win.indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = function (e) {
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_FILES)) {
+          db.createObjectStore(STORE_FILES);
+        }
+        if (!db.objectStoreNames.contains(STORE_PACKS)) {
+          db.createObjectStore(STORE_PACKS);
+        }
+      };
+      req.onsuccess  = function (e) { resolve(e.target.result); };
+      req.onerror    = function (e) { reject(e.target.error); };
+    });
+    return _dbPromise;
+  }
+
+  function idbGet(store, key) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx  = db.transaction(store, 'readonly');
+        var req = tx.objectStore(store).get(key);
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror   = function () { reject(req.error); };
+      });
+    });
+  }
+
+  function idbPut(store, key, value) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx  = db.transaction(store, 'readwrite');
+        var req = tx.objectStore(store).put(value, key);
+        req.onsuccess = function () { resolve(); };
+        req.onerror   = function () { reject(req.error); };
+      });
+    });
+  }
+
+  function idbGetAllKeys(store) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx  = db.transaction(store, 'readonly');
+        var req = tx.objectStore(store).getAllKeys();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror   = function () { reject(req.error); };
+      });
+    });
+  }
+
+  /** 批量写入文件（同一事务，提升速度） */
+  function idbPutFiles(entries) {
+    // entries: [{key, buf}]
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_FILES, 'readwrite');
+        tx.oncomplete = resolve;
+        tx.onerror    = function () { reject(tx.error); };
+        var store = tx.objectStore(STORE_FILES);
+        entries.forEach(function (e) { store.put(e.buf, e.key); });
+      });
+    });
+  }
+
+  /** 删除 store 中所有匹配前缀的 key */
+  function idbDeleteByPrefix(store, prefix) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx  = db.transaction(store, 'readwrite');
+        var os  = tx.objectStore(store);
+        var req = os.getAllKeys();
+        tx.oncomplete = resolve;
+        tx.onerror    = function () { reject(tx.error); };
+        req.onsuccess = function () {
+          (req.result || []).forEach(function (k) {
+            if (String(k).startsWith(prefix)) os.delete(k);
+          });
+        };
+      });
+    });
+  }
+
+  // ── 清单获取 ──────────────────────────────────────────────────────────────
+
+  var _manifestCache = null;
+
+  // 清单和包文件同源均在 R2，先测速再拉取清单
+  function getManifest() {
+    if (_manifestCache) return Promise.resolve(_manifestCache);
+    return pickFastestR2(null).then(function (r2Base) {
+      return fetch(r2Base + PACKS_JSON_PATH + '?t=' + Date.now(), { cache: 'no-cache' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          _manifestCache = data;
+          return data;
+        });
+    }).catch(function (err) {
+      console.error('[SongResources] getManifest 失败:', err.message);
+      return Promise.reject(err);
+    });
+  }
+
+  // ── R2 最快地址选择 ───────────────────────────────────────────────────────
+
+  var _r2BestCache = null;
+
+  /**
+   * 并发 HEAD 测速所有 R2 地址，返回 Promise<string> 最快的根 URL。
+   * 首次拉清单前不有 manifest 时传入 null。
+   */
+  function pickFastestR2(manifest) {
+    if (_r2BestCache) return Promise.resolve(_r2BestCache);
+    // 收集候选：CX_SERVERS.r2 + manifest.r2BaseUrl（若不在列表中则追加）
+    var candidates = R2_ORIGINS.map(function (u) { return u.replace(/\/$/, ''); });
+    if (manifest && manifest.r2BaseUrl) {
+      var base = manifest.r2BaseUrl.replace(/\/$/, '');
+      if (base && candidates.indexOf(base) === -1) candidates.push(base);
+    }
+    if (candidates.length === 0) return Promise.reject(new Error('未配置 R2 访问地址（CX_SERVERS.r2）'));
+    if (candidates.length === 1) {
+      _r2BestCache = candidates[0];
+      return Promise.resolve(_r2BestCache);
+    }
+    // 并发测速：哪个 HEAD 请求先成功就用哪个
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var errors  = 0;
+      candidates.forEach(function (base) {
+        var probe = base + PACKS_JSON_PATH + '?_probe=' + Date.now();
+        var t0 = Date.now();
+        fetch(probe, { method: 'HEAD', cache: 'no-store' })
+          .then(function (r) {
+            if (settled) return;
+            if (r.ok || r.status === 304) {
+              settled = true;
+              _r2BestCache = base;
+              console.log('[SongResources] R2 最快地址: ' + base + ' (' + (Date.now() - t0) + 'ms)');
+              resolve(base);
+            } else {
+              throw new Error('HTTP ' + r.status);
+            }
+          })
+          .catch(function (e) {
+            console.warn('[SongResources] R2 地址不可用: ' + base, e.message);
+            errors++;
+            if (!settled && errors === candidates.length) {
+              reject(new Error('所有 R2 地址均不可达'));
+            }
+          });
+      });
+    });
+  }
+
+  // ── 状态查询 ──────────────────────────────────────────────────────────────
+
+  function isPackInstalled(packId) {
+    return idbGet(STORE_PACKS, packId).then(function (v) { return !!v; }).catch(function () { return false; });
+  }
+
+  function getBookStatus(bookLetter) {
+    return getManifest().then(function (manifest) {
+      var packs = manifest.packs || [];
+      var mp3Packs = packs.filter(function (p) { return p.type === 'mp3' && p.bookLetter === bookLetter; });
+      var pdfPacks = packs.filter(function (p) { return p.type === 'pdf' && p.bookLetter === bookLetter; });
+      function countInstalled(list) {
+        if (list.length === 0) return Promise.resolve({ installed: 0, totalParts: 0 });
+        return Promise.all(list.map(function (p) { return isPackInstalled(p.id); }))
+          .then(function (flags) {
+            var installed = flags.filter(Boolean).length;
+            return { installed: installed, totalParts: list.length };
+          });
+      }
+      return Promise.all([countInstalled(mp3Packs), countInstalled(pdfPacks)])
+        .then(function (res) { return { mp3: res[0], pdf: res[1] }; });
+    });
+  }
+
+  // ── 下载解压 ──────────────────────────────────────────────────────────────
+
+  function ensureJSZip() {
+    if (win.JSZip) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = (win.CX_ROOT || './') + 'vendor/jszip.min.js';
+      s.onload  = resolve;
+      s.onerror = function () { reject(new Error('JSZip 加载失败')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function downloadPack(pack, onProgress) {
+    if (onProgress) onProgress(0);
+    // 先测速选最快 R2 地址，再下载
+    return getManifest().then(function (manifest) {
+      return pickFastestR2(manifest);
+    }).then(function (r2Base) {
+      var url = r2Base + '/packs/' + pack.file;
+    return ensureJSZip()
+      .then(function () { return fetch(url); })
+      .then(function (r) {
+        if (!r.ok) throw new Error('下载失败 HTTP ' + r.status + ': ' + url);
+        var contentLength = parseInt(r.headers.get('content-length') || '0', 10);
+        if (!contentLength || !r.body) {
+          if (onProgress) onProgress(0.4);
+          return r.arrayBuffer();
+        }
+        var reader = r.body.getReader();
+        var chunks = [];
+        var received = 0;
+        function pump() {
+          return reader.read().then(function (result) {
+            if (result.done) {
+              var total = chunks.reduce(function (s, c) { return s + c.length; }, 0);
+              var merged = new Uint8Array(total);
+              var offset = 0;
+              chunks.forEach(function (c) { merged.set(c, offset); offset += c.length; });
+              return merged.buffer;
+            }
+            chunks.push(result.value);
+            received += result.value.length;
+            if (onProgress && contentLength) onProgress(0.4 * received / contentLength);
+            return pump();
+          });
+        }
+        return pump();
+      })
+      .then(function (arrayBuf) {
+        if (onProgress) onProgress(0.5);
+        return new win.JSZip().loadAsync(arrayBuf);
+      })
+      .then(function (zip) {
+        if (onProgress) onProgress(0.6);
+        var fileNames = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; });
+        var total = fileNames.length;
+        var done  = 0;
+        var entries = [];
+        function nextFile() {
+          if (done >= total) return Promise.resolve();
+          var name = fileNames[done++];
+          return zip.files[name].async('arraybuffer').then(function (buf) {
+            var key = name.replace(/^\/+/, '');
+            entries.push({ key: key, buf: buf });
+            if (onProgress) onProgress(0.6 + 0.35 * done / total);
+            return nextFile();
+          });
+        }
+        return nextFile().then(function () { return entries; });
+      })
+      .then(function (entries) {
+        return idbPutFiles(entries).then(function () {
+          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() });
+        });
+      })
+      .then(function () { if (onProgress) onProgress(1); });
+    }); // end pickFastestR2.then
+  }
+
+  function deletePack(packId) {
+    return getManifest().then(function (manifest) {
+      var pack = (manifest.packs || []).find(function (p) { return p.id === packId; });
+      if (!pack) return;
+      var prefix = pack.type === 'mp3'
+        ? 'resource/MP3/' + pack.bookLetter + '/'
+        : pack.type === 'pdf-white'
+          ? 'resource/white/'
+          : 'resource/' + pack.book + '/';
+      return idbDeleteByPrefix(STORE_FILES, prefix)
+        .then(function () {
+          return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+              var tx  = db.transaction(STORE_PACKS, 'readwrite');
+              tx.oncomplete = resolve;
+              tx.onerror    = function () { reject(tx.error); };
+              tx.objectStore(STORE_PACKS).delete(packId);
+            });
+          });
+        });
+    });
+  }
+
+  // ── 资源解析 ──────────────────────────────────────────────────────────────
+
+  function normalizeKey(relPath) {
+    return relPath.replace(/^(\.\.\/)+/, '');
+  }
+
+  var _objectUrls = {};
+
+  function resolveFromIdb(relPath) {
+    var key = normalizeKey(relPath);
+    if (_objectUrls[key]) return Promise.resolve(_objectUrls[key]);
+    return idbGet(STORE_FILES, key).then(function (buf) {
+      if (!buf) return null;
+      var ext  = key.split('.').pop().toLowerCase();
+      var mime = { mp3: 'audio/mpeg', pdf: 'application/pdf', m4a: 'audio/mp4' }[ext] || 'application/octet-stream';
+      var url  = URL.createObjectURL(new Blob([buf], { type: mime }));
+      _objectUrls[key] = url;
+      return url;
+    }).catch(function () { return null; });
+  }
+
+  function resolveAudio(relPath) { return resolveFromIdb(relPath); }
+  function resolvePdf(relPath)   { return resolveFromIdb(relPath); }
+
+  function revokeUrl(url) {
+    Object.keys(_objectUrls).forEach(function (k) {
+      if (_objectUrls[k] === url) { URL.revokeObjectURL(url); delete _objectUrls[k]; }
+    });
+  }
+
+  // ── 下载管理弹框 ──────────────────────────────────────────────────────────
+
+  // 渲染某个资源行的状态和按钮
+  // rowKey: 用于 DOM id 后缀，如 "mp3-d" / "pdf-d" / "pdf-white"
+  function _renderPackRow(dlg, rowKey, packs) {
+    Promise.all(packs.map(function (p) {
+      return isPackInstalled(p.id).then(function (ok) { return { pack: p, ok: ok }; });
+    })).then(function (states) {
+      var statusEl  = dlg.mask.querySelector('#sgResStatus-' + rowKey);
+      var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
+      if (!statusEl || !actionsEl) return;
+      var installedCount = states.filter(function (s) { return s.ok; }).length;
+      var total = states.length;
+      var totalMB = packs.reduce(function (s, p) { return s + (p.sizeBytes || 0); }, 0);
+      var sizeTxt = totalMB ? '约 ' + (totalMB / 1024 / 1024).toFixed(0) + ' MB' : '';
+      if (installedCount === total) {
+        statusEl.textContent = '已下载';
+        statusEl.style.color = 'var(--brand)';
+        actionsEl.innerHTML  = '<button class="action-btn danger" data-action="delete" data-rowkey="' + rowKey + '">删除</button>';
+      } else if (installedCount === 0) {
+        statusEl.textContent = '未下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
+        statusEl.style.color = 'var(--text-muted)';
+        actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">下载</button>';
+      } else {
+        statusEl.textContent = '部分下载（' + installedCount + '/' + total + ' 包）';
+        statusEl.style.color = 'var(--text-secondary)';
+        actionsEl.innerHTML  =
+          '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">继续</button>' +
+          '<button class="action-btn danger" data-action="delete" data-rowkey="' + rowKey + '">删除</button>';
+      }
+    });
+  }
+
+  function showDialog() {
+    if (!win.CX || !win.CX.openDialog) { console.warn('SongResources: CX.openDialog 不可用'); return; }
+
+    var dlg = win.CX.openDialog({
+      id: 'sgResourcesDlg',
+      html: '<div class="cx-dialog" style="max-width:440px;padding:0 0 8px">' +
+        '<div style="padding:14px 16px 0;font-size:16px;font-weight:600;color:var(--heading)">资源管理</div>' +
+        '<div id="sgResDlgBody" style="padding:8px 16px;max-height:60vh;overflow-y:auto">' +
+          '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>' +
+        '</div>' +
+        '<div style="padding:6px 16px 8px"><button id="sgResDlgClose" class="action-btn">关闭</button></div>' +
+      '</div>',
+    });
+    if (!dlg) return;
+
+    dlg.mask.querySelector('#sgResDlgClose').addEventListener('click', dlg.close);
+
+    getManifest().then(function (manifest) {
+      var packs = manifest.packs || [];
+      var body  = dlg.mask.querySelector('#sgResDlgBody');
+      if (!body) return;
+
+      // 按 bookLetter 分组，同一字母下再按 type 分（mp3 / pdf / pdf-white）
+      var bookLetters = ['d','b','x','q','e','c'];
+      var mp3Groups = {}, pdfGroups = {};
+      packs.forEach(function (p) {
+        if (p.type === 'mp3') {
+          if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
+          mp3Groups[p.bookLetter].push(p);
+        } else if (p.type === 'pdf') {
+          if (!pdfGroups[p.bookLetter]) pdfGroups[p.bookLetter] = [];
+          pdfGroups[p.bookLetter].push(p);
+        } else if (p.type === 'pdf-white') {
+          if (!pdfGroups['white']) pdfGroups['white'] = [];
+          pdfGroups['white'].push(p);
+        }
+      });
+
+      var hasAny = false;
+      var html = '';
+
+      // 为每本诗歌本生成一个卡片（只有存在对应包时才显示）
+      bookLetters.forEach(function (letter) {
+        var hasMp3 = !!mp3Groups[letter];
+        var hasPdf = !!pdfGroups[letter];
+        if (!hasMp3 && !hasPdf) return;
+        hasAny = true;
+        html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">';
+        html += '<div style="font-weight:600;margin-bottom:6px">' + (BOOK_NAMES[letter] || letter) + '</div>';
+        if (hasMp3) {
+          var rk = 'mp3-' + letter;
+          html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">' +
+            '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">MP3</span>' +
+            '<span id="sgResStatus-' + rk + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+            '<span id="sgResActions-' + rk + '"></span>' +
+          '</div>';
+        }
+        if (hasPdf) {
+          var rk2 = 'pdf-' + letter;
+          html += '<div style="display:flex;align-items:center;gap:8px">' +
+            '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
+            '<span id="sgResStatus-' + rk2 + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+            '<span id="sgResActions-' + rk2 + '"></span>' +
+          '</div>';
+        }
+        html += '</div>';
+      });
+
+      // 白版合集（PDF only）
+      if (pdfGroups['white']) {
+        hasAny = true;
+        var rkw = 'pdf-white';
+        html += '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
+          '<div style="font-weight:600;margin-bottom:6px">' + BOOK_NAMES['white'] + '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<span style="font-size:12px;color:var(--text-secondary);min-width:28px">PDF</span>' +
+            '<span id="sgResStatus-' + rkw + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
+            '<span id="sgResActions-' + rkw + '"></span>' +
+          '</div>' +
+        '</div>';
+      }
+
+      if (!hasAny) {
+        body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
+        return;
+      }
+      body.innerHTML = html;
+
+      // 异步刷新每行状态
+      bookLetters.forEach(function (letter) {
+        if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
+        if (pdfGroups[letter]) _renderPackRow(dlg, 'pdf-' + letter, pdfGroups[letter]);
+      });
+      if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
+
+    }).catch(function (err) {
+      console.error('[SongResources] showDialog 加载失败:', err);
+      var body = dlg.mask.querySelector('#sgResDlgBody');
+      if (body) body.innerHTML = '<div style="padding:16px;color:#e53e3e">加载失败：' + err.message + '</div>';
+    });
+
+    // 事件委托：下载 / 删除
+    dlg.mask.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      var action = btn.getAttribute('data-action');
+      var rowKey = btn.getAttribute('data-rowkey');
+      if (!rowKey) return;
+      if (action === 'download') _startPackOp(rowKey, dlg, false);
+      if (action === 'delete')   _startPackOp(rowKey, dlg, true);
+    });
+  }
+
+  // rowKey 格式："mp3-d" | "pdf-d" | "pdf-white"
+  function _resolvePacksForRow(rowKey, allPacks) {
+    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','d'] | ['pdf','white']
+    var type   = parts[0];                  // 'mp3' | 'pdf'
+    var letter = parts.slice(1).join('-');  // 'd' | 'white'
+    return allPacks.filter(function (p) {
+      if (type === 'mp3')       return p.type === 'mp3'       && p.bookLetter === letter;
+      if (letter === 'white')   return p.type === 'pdf-white';
+      return p.type === 'pdf' && p.bookLetter === letter;
+    });
+  }
+
+  function _startPackOp(rowKey, dlg, isDelete) {
+    getManifest().then(function (manifest) {
+      var packs     = _resolvePacksForRow(rowKey, manifest.packs || []);
+      var statusEl  = dlg.mask.querySelector('#sgResStatus-' + rowKey);
+      var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
+      if (!packs.length || !actionsEl) return;
+
+      if (isDelete) {
+        if (actionsEl) actionsEl.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">删除中…</span>';
+        Promise.all(packs.map(function (p) { return deletePack(p.id); })).then(function () {
+          // 回收 ObjectURL
+          packs.forEach(function (p) {
+            var prefix = p.type === 'mp3'
+              ? 'resource/MP3/' + p.bookLetter + '/'
+              : p.type === 'pdf-white'
+                ? 'resource/white/'
+                : 'resource/' + (p.book || p.bookLetter) + '/';
+            Object.keys(_objectUrls).forEach(function (k) {
+              if (k.startsWith(prefix)) { URL.revokeObjectURL(_objectUrls[k]); delete _objectUrls[k]; }
+            });
+          });
+          _renderPackRow(dlg, rowKey, packs);
+        }).catch(function (err) {
+          console.error('[SongResources] 删除失败:', err);
+          if (actionsEl) actionsEl.innerHTML = '<span style="color:#e53e3e;font-size:12px">删除失败</span>';
+        });
+        return;
+      }
+
+      // 下载：只下未安装的分包，顺序进行
+      actionsEl.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">下载中 ' +
+        '<progress id="sgResProg-' + rowKey + '" max="100" value="0" style="width:80px;vertical-align:middle"></progress></span>';
+
+      Promise.all(packs.map(function (p) {
+        return isPackInstalled(p.id).then(function (ok) { return ok ? null : p; });
+      })).then(function (arr) {
+        var needPacks = arr.filter(Boolean);
+        var idx = 0;
+        function next() {
+          if (idx >= needPacks.length) { _renderPackRow(dlg, rowKey, packs); return; }
+          var pack = needPacks[idx++];
+          var baseProgress = (idx - 1) / needPacks.length;
+          return downloadPack(pack, function (ratio) {
+            var prog = dlg.mask.querySelector('#sgResProg-' + rowKey);
+            if (prog) prog.value = Math.round((baseProgress + ratio / needPacks.length) * 100);
+          }).then(next).catch(function (err) {
+            console.error('[SongResources] 下载失败:', err);
+            if (actionsEl) actionsEl.innerHTML =
+              '<span style="color:#e53e3e;font-size:12px">失败: ' + err.message + '</span>' +
+              '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '" style="margin-left:6px">重试</button>';
+          });
+        }
+        return next();
+      });
+    });
+  }
+
+  // ── 按需提示下载 ──────────────────────────────────────────────────────────
+
+  var _promptShown = {};
+  function promptDownload(bookLetter) {
+    if (_promptShown[bookLetter]) return;
+    _promptShown[bookLetter] = true;
+    if (!win.CX || !win.CX.openDialog) return;
+
+    var bookName = BOOK_NAMES[bookLetter] || bookLetter;
+    var dlg = win.CX.openDialog({
+      id: 'sgResPrompt-' + bookLetter,
+      html: '<div class="cx-dialog" style="max-width:320px;padding:20px 20px 16px">' +
+        '<div style="font-size:15px;font-weight:600;margin-bottom:8px">下载 ' + bookName + ' MP3</div>' +
+        '<div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">此诗歌本的 MP3 尚未下载，<br>下载后可离线播放。</div>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+          '<button id="sgResPromptCancel" class="action-btn">稍后</button>' +
+          '<button id="sgResPromptOk" class="action-btn primary">立即下载</button>' +
+        '</div>' +
+      '</div>',
+    });
+    if (!dlg) return;
+    dlg.mask.querySelector('#sgResPromptCancel').addEventListener('click', function () {
+      _promptShown[bookLetter] = false;
+      dlg.close();
+    });
+    dlg.mask.querySelector('#sgResPromptOk').addEventListener('click', function () {
+      dlg.close();
+      showDialog();
+    });
+  }
+
+  // ── 暴露 ──────────────────────────────────────────────────────────────────
+
+  win.SongResources = {
+    getManifest:     getManifest,
+    getBookStatus:   getBookStatus,
+    isPackInstalled: isPackInstalled,
+    downloadPack:    downloadPack,
+    deletePack:      deletePack,
+    resolveAudio:    resolveAudio,
+    resolvePdf:      resolvePdf,
+    revokeUrl:       revokeUrl,
+    showDialog:      showDialog,
+    promptDownload:  promptDownload,
+  };
+
+}(window));

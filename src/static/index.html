@@ -15,7 +15,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <link rel="manifest" href="manifest.json">
-    <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png">
     <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
     <link rel="apple-touch-icon" sizes="120x120" href="icons/icon-120.png">
@@ -54,7 +54,105 @@
         .home-retry-btn{margin-top:20px;padding:10px 20px;background:var(--btn-primary-bg);color:var(--btn-primary-text);border:1px solid var(--btn-primary-border);border-radius:6px;cursor:pointer;font:inherit;font-weight:600;box-shadow:var(--shadow-sm)}
         .home-retry-btn:active{transform:scale(.98)}
         .footer{text-align:center;padding:16px;color:var(--text-muted);background:var(--surface-alt);border-top:1px solid var(--border)}
-        /* 清除数据对话框（cx-dialog-mask/cx-dialog/title/desc 已移入 style.css 统一管理）*/
+        /* 首页 */
+                .sg-home-top{padding:20px 16px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+                .sg-home-logo{margin:0 0 14px;font-size:22px;font-weight:700;color:var(--text);cursor:pointer;user-select:none}
+                .sg-home-search-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface-alt);border:1.5px solid var(--border);border-radius:24px;cursor:pointer;-webkit-tap-highlight-color:transparent;margin-bottom:0}
+                .sg-home-search-icon{font-size:16px;flex-shrink:0}
+                .sg-home-search-placeholder{flex:1;font-size:14px;color:var(--text-muted)}
+                .sg-home-search-note{font-size:18px;color:var(--brand);flex-shrink:0}
+                /* 分类卡片网格 */
+                .sg-cat-grid{display:flex;flex-direction:column;gap:1px;background:var(--group-divider-bg,var(--border));margin:0 0 16px}
+                .sg-cat-card{display:flex;align-items:center;gap:12px;padding:16px;background:var(--surface);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+                .sg-cat-card:active{background:var(--nav-hover)}
+                .sg-cat-icon{font-size:20px;flex-shrink:0}
+                .sg-cat-name{flex:1;font-size:17px;font-weight:500;color:var(--text)}
+                .sg-cat-count{font-size:12px;color:var(--text-muted);flex-shrink:0}
+                .sg-cat-arrow{color:var(--text-muted);font-size:20px;flex-shrink:0}
+                /* 分类目录视图（固定遮罩） */
+                #catView{position:fixed;inset:0;z-index:300;display:none;flex-direction:column;background:var(--surface)}
+                #catView.open{display:flex}
+                .sg-cat-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
+                .sg-cat-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
+                .sg-cat-badge{flex:1;text-align:center;padding:4px 10px;background:none;color:var(--text);border-radius:12px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 4px}
+                .sg-cat-search-btn{padding:6px 10px;background:none;border:none;font-size:20px;cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;line-height:1}
+                .sg-cat-body{display:flex;flex:1;min-height:0;overflow:hidden}
+                .sg-section-col{width:40px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--border);background:var(--surface-alt);display:flex;flex-direction:column;align-items:center;padding:4px 0}
+                .sg-section-btn{width:100%;padding:8px 0;background:none;border:none;font-size:13px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;font-weight:500}
+                .sg-section-btn.active{color:var(--brand);font-weight:700}
+                .sg-song-cards{flex:1;overflow-y:auto;min-width:0}
+                .sg-section{border-bottom:2px solid var(--border)}
+                .sg-song-card{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;gap:1px 8px;padding:12px 14px;border-bottom:1px solid var(--border);background:var(--surface);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+                .sg-song-card:active{background:var(--nav-hover)}
+                .sg-song-card-no{grid-row:1/3;font-size:13px;font-weight:700;color:var(--brand);align-self:center;min-width:36px;text-align:right;padding-right:4px}
+                .sg-song-card-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.3}
+                .sg-song-card-lyrics{font-size:12px;color:var(--text-muted);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+                /* PDF 查看器 */
+                #app{position:fixed;inset:0;overflow:hidden;display:none}
+                #app.visible{display:block}
+                .sg-viewer-bar{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm);opacity:0;pointer-events:none;transition:opacity .25s}
+                .sg-viewer-bar.visible{opacity:1;pointer-events:auto}
+                .sg-viewer-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
+                .sg-viewer-title{flex:1;font-size:14px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+                .sg-white-toggle{padding:5px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;background:var(--surface-alt);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0}
+                .sg-white-toggle.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+                .sg-action-bar{display:flex;justify-content:space-around;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+                .sg-action-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 16px;background:none;border:none;font:inherit;cursor:pointer;opacity:.4;-webkit-tap-highlight-color:transparent}
+                .sg-action-btn:disabled{cursor:default}
+                .sg-action-icon{font-size:22px;color:var(--text)}
+                .sg-action-label{font-size:11px;color:var(--text-muted)}
+                .sg-canvas-wrap{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;background:var(--page-bg,#e0e0e0)}
+                .sg-pdf-inner{min-height:100%;display:flex;flex-direction:column;justify-content:center}
+                .sg-pdf-page{display:block;width:100%;height:auto;border-bottom:0}
+                .sg-loading{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:14px}
+                .sg-loading.error{color:var(--danger-text,#c00)}
+                /* 播放条 */
+                .sg-player-bar{position:fixed;bottom:56px;left:0;right:0;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+                .sg-player-bar.visible{transform:translateY(0);opacity:1;pointer-events:auto}
+                .sg-player-controls{display:flex;align-items:center;gap:6px}
+                .sg-player-title{flex:1;font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;padding:0 2px}
+                .sg-player-btn{padding:2px 8px;background:none;border:none;font:inherit;font-size:20px;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--text);line-height:1;flex-shrink:0}
+                .sg-player-btn:active{opacity:.6}
+                .sg-player-mode-btn{padding:2px 8px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:11px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;white-space:nowrap;line-height:1.5}
+                .sg-player-mode-btn:active{opacity:.7}
+                .sg-player-progress{display:flex;align-items:center;gap:5px;margin-top:4px}
+                .sg-player-time{font-size:10px;color:var(--text-muted);flex-shrink:0;width:28px;line-height:1}
+                .sg-player-time.end{text-align:right}
+                .sg-player-seek{flex:1;height:3px;-webkit-appearance:none;appearance:none;outline:none;border:none;border-radius:2px;cursor:pointer;background:var(--border)}
+                .sg-player-seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--brand);margin-top:-6.5px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+                .sg-player-seek::-webkit-slider-runnable-track{height:3px;border-radius:2px}
+                .sg-player-seek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--brand);border:none;cursor:pointer}
+                .sg-player-seek::-moz-range-track{height:3px;border-radius:2px;background:var(--border)}
+                .sg-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;height:56px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .25s}
+                .sg-bottom-nav.visible{opacity:1;pointer-events:auto}
+                .sg-bottom-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:56px;padding:0;background:none;border:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--text-muted)}
+                .sg-bottom-btn:active{background:var(--nav-hover)}
+                .sg-bottom-btn:disabled{opacity:.3;cursor:default}
+                .sg-bottom-btn.active .sg-bottom-icon,.sg-bottom-btn.active .sg-bottom-label{color:var(--brand)}
+                .sg-bottom-icon{font-size:22px}
+                .sg-bottom-label{font-size:11px}
+                /* 搜索 overlay */
+                .sg-search-overlay{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.5);align-items:flex-start}
+                .sg-search-overlay.open{display:flex}
+                .sg-search-panel{width:100%;max-height:90vh;background:var(--surface);border-radius:0 0 16px 16px;display:flex;flex-direction:column;overflow:hidden}
+                .sg-search-bar{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border)}
+                .sg-search-icon{font-size:16px;flex-shrink:0;color:var(--text-muted)}
+                .sg-search-real-input{flex:1;border:none;background:none;font:inherit;font-size:16px;color:var(--text);outline:none;min-width:0}
+                .sg-search-close-btn{padding:4px 10px;background:var(--surface-alt);border:1px solid var(--border);border-radius:6px;font:inherit;font-size:13px;cursor:pointer;color:var(--text-muted);flex-shrink:0}
+                .sg-search-results{overflow-y:auto;flex:1}
+                .sg-search-hint{padding:30px 20px;text-align:center;color:var(--text-muted);font-size:14px}
+                .sg-search-count{padding:8px 16px;font-size:12px;color:var(--text-muted);background:var(--surface-alt);border-bottom:1px solid var(--border)}
+                .sg-search-result-item{display:block;padding:10px 16px;border-bottom:1px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-search-result-item:active{background:var(--nav-hover)}
+                .sg-search-result-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+                .sg-search-cat{font-size:11px;color:#fff;background:var(--brand);border-radius:10px;padding:1px 7px;flex-shrink:0}
+                .sg-search-no{font-size:14px;font-weight:600;color:var(--brand);flex-shrink:0}
+                .sg-search-title{flex:1;font-size:14px;color:var(--text);font-weight:500}
+                .sg-song-arrow{color:var(--text-muted);font-size:16px;flex-shrink:0}
+                .sg-search-snippet{margin-top:4px;font-size:12px;color:var(--text-soft,#888);line-height:1.5;word-break:break-all}
+                .sg-search-snippet mark{background:#fff17a;color:inherit;border-radius:2px;padding:0 1px}
+                
+        /* 伪装页 */
         .cx-dialog-opts{display:flex;flex-direction:column;gap:8px;padding:0 16px 14px}
         .cx-dialog-opt{display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:var(--surface-alt);transition:border-color .15s,background .15s;-webkit-tap-highlight-color:transparent}
         .cx-dialog-opt.selected{border-color:var(--brand);background:var(--interactive-soft-bg)}
@@ -70,6 +168,25 @@
         .cache-status.success{color:var(--success-text)}
         .cache-status.error{color:var(--danger-text)}
         .cache-status.warning{color:var(--warning-text)}
+        /* 详情底部面板 */
+        .sg-detail-mask{align-items:flex-end !important;padding:0 !important}
+        .sg-detail-panel{width:100%;max-height:85vh;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden}
+        .sg-detail-header{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);flex-shrink:0}
+        .sg-detail-header-title{flex:1;font-size:15px;font-weight:700;color:var(--text)}
+        .sg-detail-close-btn{padding:4px 10px;background:none;border:none;font-size:20px;line-height:1;cursor:pointer;color:var(--text-muted);-webkit-tap-highlight-color:transparent}
+        .sg-detail-body{flex:1;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom,0)}
+        .sg-detail-meta{padding:10px 16px 6px;border-bottom:1px solid var(--border)}
+        .sg-detail-row{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:14px}
+        .sg-detail-lbl{color:var(--text-muted);font-size:12px;min-width:36px;flex-shrink:0}
+        .sg-detail-val{color:var(--text);flex:1;word-break:break-word}
+        .sg-detail-muted{color:var(--text-muted) !important}
+        .sg-detail-section{border-bottom:1px solid var(--border)}
+        .sg-detail-sec-hd{width:100%;display:flex;align-items:center;justify-content:space-between;padding:13px 16px;background:none;border:none;font:inherit;font-size:14px;font-weight:600;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left}
+        .sg-detail-chevron{font-size:12px;color:var(--text-muted);flex-shrink:0;display:inline-block;transition:transform .2s ease}
+        .sg-detail-sec-bd{display:none}
+        .sg-detail-sec-bd.open{display:block}
+        .sg-detail-lyrics{margin:0;padding:14px 16px 20px;font:inherit;font-size:14px;color:var(--text);line-height:1.85;white-space:pre-wrap;word-break:break-word;background:var(--surface-alt)}
+        .sg-detail-none{padding:14px 16px;font-size:14px;color:var(--text-muted);font-style:italic}
         /* 伪装页 */
         html.cx-disguise .container,html.cx-disguise .footer,html.cx-disguise #app{display:none!important}
         #cxMaintenance{display:none;position:fixed;inset:0;z-index:9999;background:var(--surface,#fff);flex-direction:column;align-items:center;justify-content:center;padding:40px 24px;box-sizing:border-box}
@@ -121,53 +238,58 @@
         <button class="cx-banner-dismiss">知道了</button>
     </div>
 
-    <!-- ── 首页视图（静态，默认显示）──────────────────────────────── -->
+        <!-- ── 首页（分类卡片） -->
     <div id="homeView">
-        <div class="container">
-            <div class="header">
-                <h1 id="mainLogo" class="logo-trigger">🏠 特会信息合集</h1>
-                <p class="subtitle">Conference Information Collections</p>
-                <button type="button" id="cx-search-btn" style="margin-top:10px;padding:7px 18px;background:var(--surface-alt);color:var(--brand);border:1.5px solid var(--border);border-radius:20px;font:inherit;font-size:14px;cursor:pointer;-webkit-tap-highlight-color:transparent">🔍 搜索内容</button>
+        <div class="sg-home-top">
+            <h1 id="mainLogo" class="sg-home-logo">🎵 诗歌</h1>
+            <div class="sg-home-search-bar" id="sgHomeSearchBar">
+                <span class="sg-home-search-icon">🔍</span>
+                <span class="sg-home-search-placeholder">搜索诗歌名/歌词/序号</span>
+                <span class="sg-home-search-note">♪</span>
             </div>
-            <div class="content">
-                <div class="trainings-grid" id="trainingsGrid">
-                    <div class="skeleton-item"><div class="skeleton-line" style="width:60%"></div><div class="skeleton-line short"></div></div>
-                    <div class="skeleton-item"><div class="skeleton-line" style="width:70%"></div><div class="skeleton-line short"></div></div>
-                    <div class="skeleton-item"><div class="skeleton-line" style="width:55%"></div><div class="skeleton-line short"></div></div>
-                </div>
-            </div>
-            <div class="footer">
-                <p>本站内容仅供主内圣徒交通使用</p>
-                <p class="footer-meta" id="footerMeta"></p>
-            </div>
+        </div>
+        <div class="sg-cat-grid" id="sgCatGrid">
+            <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:60%"></div></div>
+            <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:50%"></div></div>
+        </div>
+        <div class="footer">
+            <p class="footer-meta" id="footerMeta"></p>
         </div>
     </div>
 
-    <!-- ── SPA 章节/批次视图容器（默认隐藏）──────────────────────── -->
-    <div id="app" style="display:none"></div>
+    <!-- ── 分类目录视图（默认隐藏） -->
+    <div id="catView"></div>
+
+    <!-- ── PDF 查看器（默认隐藏） -->
+    <div id="app"></div>
+    <!-- ── 播放条（常驻，有 MP3 时显示） -->
+    <div id="sgPlayerBar" class="sg-player-bar">
+      <div class="sg-player-controls">
+        <button id="sgPlayerMode" class="sg-player-mode-btn" title="单次">单次</button>
+        <button id="sgPlayerPrev" class="sg-player-btn" title="上一首">⏮</button>
+        <span class="sg-player-title" id="sgPlayerTitle"></span>
+        <button id="sgPlayerNext" class="sg-player-btn" title="下一首">⏭</button>
+      </div>
+      <div class="sg-player-progress">
+        <span class="sg-player-time" id="sgPlayerCurTime">0:00</span>
+        <input type="range" class="sg-player-seek" id="sgPlayerSeek" min="0" max="100" step="0.1" value="0">
+        <span class="sg-player-time end" id="sgPlayerDuration">-:--</span>
+      </div>
+    </div>
 
     <!-- 脚本 -->
     <script src="js/image-utils.js"></script>
-    <script src="js/remote-config.js"></script>
     <script src="vendor/localforage.min.js"></script>
     <script src="js/dev-console.js"></script>
     <script src="js/theme-toggle.js"></script>
-    <script src="js/search.js"></script>
     <script src="vendor/jszip.min.js"></script>
-    <script src="js/txt-importer.js"></script>
     <script src="js/resource-pack.js"></script>
-
-    <!-- SPA 核心 -->
-    <script src="js/ref-detector.js"></script>
-    <script src="js/training-enricher.js"></script>
-    <script src="js/router.js"></script>
-    <script src="js/renderer.js"></script>
     <script src="js/speech.js"></script>
-    <script src="js/outline.js"></script>
-    <script src="js/scripture-popup.js"></script>
-    <script src="js/bible-dict.js"></script>
-    <script src="js/highlight.js"></script>
     <script src="js/nav-stack.js"></script>
+    <script>window.CX_SERVERS = window.CX_SERVERS || {}; window.CX_SERVERS.r2 = ["https://sg-res.11891189.xyz","https://sg-res.zhf.dpdns.org"]; /* R2 地址列表，如 ['https://pub-xxx.r2.dev'] */</script>
+    <script src="js/song-resources.js"></script>
+    <script src="js/song-player.js"></script>
+    <script src="js/song-app.js"></script>
 
     <!-- APK 更新（仅在 APP / PWA 中加载） -->
     <script>(function(){
@@ -180,22 +302,19 @@
     })();</script>
 
     <script>
-    // ── 全局根路径 ────────────────────────────────────────────────────────
+    // ── 全局变量 ──────────────────────────────────────────────────────────
     window.CX_ROOT = './';
     window.CX = window.CX || {};
 
     // ── 核心资源 URL 列表（用于 PWA 缓存校验）────────────────────────────
     window.__cxCoreUrls = [
         './','./manifest.json','./sw.js',
-        './version.json','./trainings.json',
+        './version.json','./songs/index.json',
         './css/style.css',
-        './js/ref-detector.js','./js/training-enricher.js','./js/router.js','./js/renderer.js',
-        './js/dev-console.js','./js/theme-toggle.js','./js/search.js','./js/speech.js',
-        './js/outline.js','./js/scripture-popup.js','./js/image-utils.js',
-        './js/remote-config.js','./js/nav-stack.js',
-        './js/bible-dict.js','./js/highlight.js',
-        './js/txt-importer.js','./js/resource-pack.js',
+        './js/song-app.js','./js/dev-console.js','./js/theme-toggle.js','./js/speech.js',
+        './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js',
         './vendor/localforage.min.js','./vendor/jszip.min.js',
+        './vendor/pdfjs/pdf.min.mjs','./vendor/pdfjs/pdf.worker.min.mjs',
         './icons/icon-192.png','./icons/icon-512.png'
     ];
 
@@ -212,20 +331,6 @@
         };
     })();
 
-    // ── SPA 视图切换辅助 ──────────────────────────────────────────────────
-    // CXRouter 会调用 CXRenderer，renderer 内部调用 _showApp() / _showHome()
-    // 这两个函数注册到 CXRenderer 里；这里提前注册以便 renderer.js 可以访问
-    window._cxShowHome = function() {
-        document.getElementById('homeView').style.display = '';
-        document.getElementById('app').style.display = 'none';
-        document.title = '特会信息合集';
-        window.scrollTo(0, 0);
-    };
-    window._cxShowApp = function() {
-        document.getElementById('homeView').style.display = 'none';
-        document.getElementById('app').style.display = '';
-    };
-
     // ── Capacitor 版本获取 ────────────────────────────────────────────────
     (function(){
         var isCapacitor=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
@@ -233,141 +338,6 @@
             window.Capacitor.Plugins.App.getInfo().then(function(info){
                 if(info.version)localStorage.setItem('cx_apk_version',info.version);
             }).catch(function(){});
-        }
-    })();
-
-    // ── 动态加载训练列表 ──────────────────────────────────────────────────
-    (function(){
-        fetch('trainings.json?t='+Date.now())
-            .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-            .then(function(data){
-                window.__cxTrainings=data.trainings||[];
-                renderTrainings(data);
-                // 更新页脚时间
-                var fm=document.getElementById('footerMeta');
-                if(fm&&data.generation_time)fm.textContent='生成时间: '+data.generation_time;
-            })
-            .catch(function(err){
-                console.error('[训练列表]',err);
-                showLoadError();
-            });
-
-        function renderTrainings(data){
-            var grid=document.getElementById('trainingsGrid');
-            if(!grid)return;
-            var allTrainings=data.trainings||[];
-            // 只显示最新 7 个「转换训练」（排除合辑，合辑需下载后才显示）
-            var displayTrainings=allTrainings.filter(function(t){return!t.is_collection;}).slice(0,7);
-
-            function buildCard(t){
-                var yr=String(t.year||'');
-                var yearSeason=t.year+'-'+(t.season.split(' ')[0]||t.season);
-                var titleText=t.season.split(' ').slice(1).join(' ')||t.title||t.season;
-                var localBadge=t.is_local?'<span style="display:inline-block;font-size:10px;padding:1px 5px;background:var(--interactive-soft-bg,rgba(var(--brand-rgb,0,112,204),0.1));color:var(--brand);border:1px solid var(--brand);border-radius:4px;margin-left:4px;vertical-align:middle;line-height:1.4;white-space:nowrap">本地导入</span>':'';
-                var packBadge=t.is_pack?'<span style="display:inline-block;font-size:10px;padding:1px 5px;background:rgba(140,80,200,.1);color:#7a3aaa;border:1px solid #7a3aaa;border-radius:4px;margin-left:4px;vertical-align:middle;line-height:1.4;white-space:nowrap">历史合辑</span>':'';
-                return '<div class="training-card">'
-                    +'<div class="training-card-wrapper">'
-                    +'<div class="training-link" onclick="window.CXRouter&&CXRouter.navigate(\''+t.path+'\')" role="button" tabindex="0">'
-                    +'<div class="training-info">'
-                    +'<div class="training-header">'
-                    +'<div class="year-season">'+yearSeason+'</div>'
-                    +'<div class="info">共 '+t.chapter_count+' 篇</div>'
-                    +'</div>'
-                    +'<div class="training-title-row">'
-                    +'<div class="title">'+titleText+localBadge+packBadge+'</div>'
-                    +'<span class="arrow">→</span>'
-                    +'</div>'
-                    +'</div>'
-                    +'</div>'
-                    +'</div>'
-                    +'</div>';
-            }
-
-            function buildGridHtml(list){
-                if(!list.length)return'<div class="home-status">暂无训练内容</div>';
-                var html='',currentYear=null;
-                list.forEach(function(t){
-                    var yr=String(t.year||'');
-                    if(yr&&yr!==currentYear){currentYear=yr;html+='<div class="cx-year-header-row">'+yr+'</div>';}
-                    html+=buildCard(t);
-                });
-                return html;
-            }
-
-            // 构建训练页面列表（仅最新 7 个，供 PWA 缓存用）
-            var pages=[];
-            displayTrainings.forEach(function(t){
-                pages.push('./'+t.path+'/training.json');
-                (t.images||[]).forEach(function(img){pages.push('./'+t.path+'/'+img);});
-            });
-            window.__cxTrainingPages=pages;
-            // PWA 显示缓存按钮
-            if(CX_ENV.isStandalone){
-                var cBtn=document.getElementById('cacheAllBtn');
-                if(cBtn)cBtn.style.display='inline-flex';
-            }
-
-            // ── refreshHomeGrid：刷新主页 grid（每次导航回主页时调用）──
-            window.refreshHomeGrid=function(){
-                var g=document.getElementById('trainingsGrid');
-                if(!g)return;
-
-                function renderWithLocals(cachedList){
-                    // 读取历史合辑来源记录（cx_pack_sources），为历史包下载的训练打标
-                    var packSources={};
-                    try{packSources=JSON.parse(localStorage.getItem('cx_pack_sources')||'{}');}catch(e){}
-                    cachedList.forEach(function(t){if(packSources[t.path])t.is_pack=true;});
-                    if(window.CXLocalImport){
-                        window.CXLocalImport.listImports().then(function(localItems){
-                            // 本地导入优先：local-YYYY-NN 屏蔽同序号的网络缓存 YYYY-NN
-                            var localKeys={};
-                            localItems.forEach(function(li){localKeys[li.path.replace(/^local-/,'')]=true;});
-                            var netFiltered=cachedList.filter(function(t){return !localKeys[t.path];});
-                            var combined=localItems.concat(netFiltered);
-                            // 按 YYYY-NN 倒序（local- 前缀去掉后再比较）
-                            combined.sort(function(a,b){
-                                var ka=a.path.replace(/^local-/,'');
-                                var kb=b.path.replace(/^local-/,'');
-                                return kb.localeCompare(ka);
-                            });
-                            g.innerHTML=buildGridHtml(combined.length?combined:displayTrainings);
-                        }).catch(function(){
-                            g.innerHTML=buildGridHtml(cachedList.length?cachedList:displayTrainings);
-                        });
-                    } else {
-                        g.innerHTML=buildGridHtml(cachedList.length?cachedList:displayTrainings);
-                    }
-                }
-
-                if(!('caches' in window)){renderWithLocals(displayTrainings);return;}
-                // 检查全部训练是否已缓存：先用 caches.keys() 快速找到 cx-YYYY-NN 独立缓存，
-                // 再对剩余项做 caches.match（覆盖 cx-main 资源包下载的训练）
-                var all=allTrainings.length?allTrainings:displayTrainings;
-                caches.keys().then(function(keys){
-                    var keySet={};keys.forEach(function(k){keySet[k]=true;});
-                    var byKey=all.filter(function(t){return keySet['cx-'+t.path];});
-                    var rest=all.filter(function(t){return!keySet['cx-'+t.path];});
-                    if(!rest.length){
-                        renderWithLocals(byKey.length?byKey:displayTrainings);
-                        return;
-                    }
-                    return Promise.all(rest.map(function(t){
-                        return caches.match(window.location.origin+'/'+t.path+'/training.json')
-                            .then(function(r){return!!r;},function(){return false;});
-                    })).then(function(flags){
-                        var fromMatch=rest.filter(function(_,i){return flags[i];});
-                        var cached=byKey.concat(fromMatch);
-                        renderWithLocals(cached.length?cached:displayTrainings);
-                    });
-                }).catch(function(){renderWithLocals(displayTrainings);});
-            };
-
-            window.refreshHomeGrid();
-        }
-
-        function showLoadError(){
-            var grid=document.getElementById('trainingsGrid');
-            if(grid)grid.innerHTML='<div class="home-status error"><div class="home-status-icon">❌</div><div>加载训练列表失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
         }
     })();
 
@@ -395,8 +365,6 @@
             var isCapacitorApp=CX_ENV.isCapacitorApp;
             var isPwaStandalone=CX_ENV.isStandalone&&!isCapacitorApp&&('caches' in window);
             var canUpdate=isCapacitorApp||isPwaStandalone;
-            var devOn=false;
-            try{devOn=localStorage.getItem('cx_dev_mode')==='1';}catch(e){}
 
             var _ver='';try{_ver=localStorage.getItem('cx_pwa_version')||'';}catch(e){}
             var mask=document.createElement('div');
@@ -419,17 +387,6 @@
                     '    <button id="cxAdminUpdateBtn" class="action-btn feedback icon">检查</button>',
                     '  </div>',
                 ].join(''):'',
-                // 开发者模式行
-                '  <div class="pref-row" style="padding-top:8px">',
-                '    <div class="pref-label-wrap">',
-                '      <span class="pref-title">开发者模式</span>',
-                '      <span class="pref-desc">在页面底部显示调试日志</span>',
-                '    </div>',
-                '    <label class="pref-toggle">',
-                '      <input type="checkbox" id="cxAdminDevToggle"'+(devOn?' checked':'')+'>',
-                '      <span class="pref-toggle-slider"></span>',
-                '    </label>',
-                '  </div>',
                 '  </div>',
                 '  <div style="padding:4px 16px 14px">',
                 '    <button id="cxAdminClose" class="action-btn">关闭</button>',
@@ -461,16 +418,6 @@
                 });
             }
 
-            // 开发者模式开关
-            document.getElementById('cxAdminDevToggle').addEventListener('change',function(){
-                var on=this.checked;
-                try{localStorage.setItem('cx_dev_mode',on?'1':'0');}catch(e){}
-                if(on&&window.CXDevConsole)window.CXDevConsole.init();
-                else if(!on&&window.CXDevConsole)window.CXDevConsole.destroy();
-                // 同步设置面板"资源管理"按钮可见性
-                var _rmBtn=document.getElementById('resourceMgrBtn');
-                if(_rmBtn)_rmBtn.style.display=on?'inline-flex':'none';
-            });
         }
     })();
 
@@ -528,266 +475,58 @@
         }catch(e){console.error('[页面记忆]',e);}
     })();
 
-    // ── 搜索按钮（首页）──────────────────────────────────────────────────
+    // ── 离线横幅 dismiss ─────────────────────────────────────────────────
     document.addEventListener('DOMContentLoaded',function(){
-        var btn=document.getElementById('cx-search-btn');
-        if(btn){
-            btn.addEventListener('click',function(){
-                if(window.CXSearch&&window.CXSearch.open)window.CXSearch.open();
-            });
-        }
         var banner=document.getElementById('cxOfflineBanner');
         if(banner){
             var dismiss=banner.querySelector('.cx-banner-dismiss');
             if(dismiss)dismiss.addEventListener('click',function(){banner.classList.remove('show');});
         }
-        // 长按 Logo 清理数据
-        var logo=document.getElementById('mainLogo');
-        if(logo){
-            var lpt=null,isLp=false;
-            function startLp(){isLp=false;lpt=setTimeout(function(){isLp=true;if(window.CX&&window.CX.clearData)window.CX.clearData();},2000);}
-            function endLp(e){if(lpt)clearTimeout(lpt);if(isLp){e.preventDefault();e.stopPropagation();}}
-            function cancelLp(){if(lpt)clearTimeout(lpt);isLp=false;}
-            logo.addEventListener('touchstart',startLp);logo.addEventListener('touchend',endLp);logo.addEventListener('touchmove',cancelLp);
-            logo.addEventListener('mousedown',startLp);logo.addEventListener('mouseup',endLp);logo.addEventListener('mouseleave',cancelLp);
-        }
     });
 
-    // ── PWA 工具函数 ──────────────────────────────────────────────────────
-
-    function getTrainingResources(path,images){
-        var r=['./' +path+'/training.json'];
-        (images||[]).forEach(function(img){r.push('./'+path+'/'+img);});
-        return r;
-    }
-
-    function waitForTrainings(timeout){
-        return new Promise(function(resolve,reject){
-            if(window.__cxTrainings&&window.__cxTrainings.length){resolve(window.__cxTrainings);return;}
-            var e=0,iv=setInterval(function(){
-                if(window.__cxTrainings&&window.__cxTrainings.length){clearInterval(iv);resolve(window.__cxTrainings);}
-                else{e+=100;if(e>=timeout){clearInterval(iv);reject(new Error('超时'));}}
-            },100);
-        });
-    }
-
-    function verifyCacheIntegrity(trainings){
-        if(!('caches' in window))return Promise.resolve({ok:false,coverage:0,missingCore:0,missingTrainings:[]});
-        var coreUrls=window.__cxCoreUrls||[];
-        return caches.keys().then(function(keys){
-            var hasCoreCache=keys.some(function(k){return k==='cx-main'||k.indexOf('cx-main-')===0;});
-            if(!hasCoreCache)return{ok:false,coverage:0,missingCore:coreUrls.length,missingTrainings:(trainings||[]).map(function(t){return t.path;})};
-            var checkUrls=coreUrls.filter(function(u){return u!=='./';}); 
-            return caches.open('cx-main').then(function(cache){
-                return Promise.all(checkUrls.map(function(u){return cache.match(u).then(function(r){return r?null:u;});}));
-            }).then(function(results){
-                var missingUrls=results.filter(Boolean);
-                var hits=checkUrls.length-missingUrls.length;
-                var cov=checkUrls.length>0?hits/checkUrls.length:1;
-                if(cov<1)return{ok:false,coverage:cov,missingCore:missingUrls.length,missingCoreUrls:missingUrls,missingTrainings:[]};
-                if(!trainings||!trainings.length)return{ok:true,coverage:1,missingCore:0,missingTrainings:[]};
-                var missingT=trainings.filter(function(t){return!keys.some(function(k){return k==='cx-'+t.path;});});
-                var tCov=(trainings.length-missingT.length)/trainings.length;
-                return{ok:tCov>=1,coverage:tCov,missingCore:0,missingTrainings:missingT.map(function(t){return t.path;})};
-            });
-        }).catch(function(){return{ok:false,coverage:0,missingCore:0,missingTrainings:[]};});
-    }
-
-    function cacheAllTrainings(statusEl,onProgress){
-        if(!('caches' in window)){if(statusEl)statusEl.textContent='当前环境不支持缓存';return Promise.resolve();}
-        var trainings=(window.__cxTrainings||[]).filter(function(t){return!t.is_collection;});
-        if(!trainings.length){if(statusEl)statusEl.textContent='训练列表尚未加载';return Promise.resolve();}
-        var maxN=window.CX_MAX_LATEST_TRAININGS||trainings.length;trainings=trainings.slice(0,maxN);
-        var coreUrls=window.__cxCoreUrls||[];
-        var totalResources=coreUrls.length;var cachedResources=0;
-        trainings.forEach(function(t){totalResources+=getTrainingResources(t.path,t.images||[]).length;});
-        function rep(){var p=totalResources>0?Math.round(cachedResources/totalResources*100):0;if(onProgress)onProgress(p);return p;}
-        var cacheShared=caches.open('cx-main').then(function(cache){
-            return Promise.allSettled(coreUrls.map(function(url){
-                return fetch(url,{cache:'no-cache'}).then(function(r){cachedResources++;if(statusEl)statusEl.textContent='核心资源：'+cachedResources+'/'+coreUrls.length;if(r.ok)return cache.put(url,r.clone());}).catch(function(){cachedResources++;rep();});
-            }));
-        }).catch(function(){});
-        return cacheShared.then(function(){
-            return trainings.reduce(function(p,t){return p.then(function(){
-                var resources=getTrainingResources(t.path,t.images||[]);
-                if(statusEl)statusEl.textContent='缓存：'+t.title;
-                return caches.open('cx-'+t.path).then(function(cache){
-                    return Promise.all(resources.map(function(url){
-                        return fetch(url,{redirect:'follow',cache:'no-cache'}).then(function(r){
-                            if(r.ok){cachedResources++;rep();return cache.put(r.url,r.clone());}
-                        }).catch(function(){cachedResources++;rep();});
-                    }));
-                });
-            });},Promise.resolve());
-        }).then(function(){if(statusEl){statusEl.textContent='✓ 全部缓存完成';statusEl.className='cache-status success';}try{localStorage.setItem('cx_all_cached',Date.now().toString());}catch(e){}});
-    }
-
-    function showMandatoryInstallDialog(mode,targetVersion){
-        if(document.getElementById('cxInstallMask'))return;
-        var icons={install:'📦',update:'🔄'};
-        var titles={install:'首次安装缓存',update:'缓存更新中'};
-        var maxN_=window.CX_MAX_LATEST_TRAININGS||7;
-        var subs={install:'首次使用会缓存最近 '+maxN_+' 个训练，历史训练可在设置面板下载资源包，请保持网络连接...',update:'正在重新缓存最新资源，用户数据不受影响...'};
-        var mask=document.createElement('div');mask.id='cxInstallMask';mask.className='cx-install-mask';
-        mask.innerHTML='<div class="cx-install-box"><div class="cx-install-icon">'+icons[mode]+'</div><div class="cx-install-title">'+titles[mode]+'</div><div class="cx-install-sub">'+subs[mode]+'</div><div class="cx-install-progress"><div class="cx-install-progress-bar" id="cxInstallProgressBar"></div></div><div class="cx-install-status" id="cxInstallStatus">正在准备...</div><button class="cx-install-retry" id="cxInstallRetry">重试</button></div>';
-        mask.addEventListener('click',function(e){e.stopPropagation();});
-        document.body.appendChild(mask);
-        var statusEl=document.getElementById('cxInstallStatus');
-        var progressBar=document.getElementById('cxInstallProgressBar');
-        var retryBtn=document.getElementById('cxInstallRetry');
-        function doInstall(){
-            if(retryBtn)retryBtn.style.display='none';
-            if(progressBar)progressBar.style.width='0%';
-            if(statusEl)statusEl.textContent='正在等待训练列表...';
-            // 先获取训练列表，再按需清理——只清除本次将要重新下载的命名缓存
-            // 保留其他已安装的默认训练（命名缓存）和历史包数据（cx-main）
-            waitForTrainings(15000).then(function(trainings){
-                var toCache=trainings.filter(function(t){return!t.is_collection;}).slice(0,window.CX_MAX_LATEST_TRAININGS||trainings.length);
-                var refreshKeys=toCache.map(function(t){return'cx-'+t.path;});
-                if(statusEl)statusEl.textContent='正在清理旧缓存...';
-                var clearStep=('caches' in window)?caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return refreshKeys.indexOf(k)!==-1;}).map(function(k){return caches.delete(k);}));}).catch(function(){}):Promise.resolve();
-                return clearStep.then(function(){
-                    if(statusEl)statusEl.textContent='开始缓存资源...';
-                    return cacheAllTrainings(statusEl,function(percent){if(progressBar)progressBar.style.width=Math.min(percent,100)+'%';}).then(function(){
-                        if(progressBar)progressBar.style.width='100%';
-                        if(statusEl)statusEl.textContent='✓ 下载完成，正在验证...';
-                        return verifyCacheIntegrity(toCache);
-                    }).then(function(result){
-                        if(result.ok){try{localStorage.setItem('cx_pwa_version',targetVersion);}catch(e){}
-                            if(statusEl)statusEl.textContent='✅ 缓存完整，即将重载...';
-                            if(progressBar)progressBar.style.width='100%';
-                            setTimeout(function(){window.location.reload();},1200);
-                        }else{
-                            var msg='⚠ 部分资源未完整（'+Math.round((result.coverage||0)*100)+'%）';
-                            if(result.missingCore&&result.missingCore>0){
-                                msg+='\n缺少核心资源 '+result.missingCore+' 个';
-                                if(result.missingCoreUrls&&result.missingCoreUrls.length)msg+='：'+result.missingCoreUrls.slice(0,3).map(function(u){return u.split('/').pop();}).join('、')+(result.missingCoreUrls.length>3?'...':'');
-                            }
-                            if(result.missingTrainings&&result.missingTrainings.length)msg+='\n缺少训练：'+result.missingTrainings.join('、');
-                            msg+='\n请重试';
-                            if(statusEl){statusEl.textContent=msg;statusEl.style.whiteSpace='pre-line';}
-                            if(retryBtn)retryBtn.style.display='block';
-                        }
-                    });
-                });
-            }).catch(function(err){if(statusEl)statusEl.textContent='⚠ 出错：'+(err&&err.message||'未知')+'，请重试';if(retryBtn)retryBtn.style.display='block';});
-        }
-        if(retryBtn)retryBtn.addEventListener('click',doInstall);
-        doInstall();
-    }
-
-    function checkPwaStartupCache(){
-        if(!CX_ENV.isStandalone||CX_ENV.isCapacitorApp||!('caches' in window))return;
-        var storedVersion=null;try{storedVersion=localStorage.getItem('cx_pwa_version');}catch(e){}
-        fetch('./version.json?t='+Date.now(),{cache:'no-store'})
-            .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-            .then(function(v){
-                var remoteVersion=v.version||v.apk_version;
-                var targetVersion=remoteVersion||storedVersion;
-                var versionChanged=remoteVersion&&storedVersion!==remoteVersion;
-                if(versionChanged){
-                    if(storedVersion){
-                        // 已有旧版本，有新版本：弹提示，让用户决定是否更新
-                        _showPwaUpdateReady();
-                    } else {
-                        // 首次安装或清除数据后：强制缓存（无历史数据，必须安装）
-                        showMandatoryInstallDialog('install',targetVersion);
-                    }
-                    return;
-                }
-                waitForTrainings(5000).then(function(trainings){var n=window.CX_MAX_LATEST_TRAININGS||trainings.length;var converted=trainings.filter(function(t){return!t.is_collection;});return verifyCacheIntegrity(converted.slice(0,n));})
-                    .then(function(result){if(!result.ok){var m=storedVersion?'update':'install';showMandatoryInstallDialog(m,targetVersion);}})
-                    .catch(function(){});
-            })
-            .catch(function(err){
-                if(!storedVersion){var b=document.getElementById('cxOfflineBanner');if(b){b.classList.add('show');var d=b.querySelector('.cx-banner-dismiss');if(d)d.addEventListener('click',function(){b.classList.remove('show');});}}
-            });
-    }
-
-    // PWA 更新就绪通知（SW 更新或版本号变化时调用）
-    // 使用 toast 横幅提示而非直接弹出更新对话框
-    function _showPwaUpdateReady(){
-        try{sessionStorage.removeItem('cx_update_toast_shown');}catch(e){}
-        if(window.AppUpdate&&window.AppUpdate.silentCheckUpdate){
-            window.AppUpdate.silentCheckUpdate();
-        } else {
-            window.__cxPwaUpdateReady=true;
-        }
-    }
-
-    // 注册 Service Worker（非 Capacitor 原生环境）
+    // ── 注册 Service Worker ───────────────────────────────────────────────
     if('serviceWorker' in navigator){
         var _isNativeApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
-        if(_isNativeApp){
-            // Capacitor WebView 不支持 SW，跳过注册
-            // APK 所有资源已内置，首次启动在后台静默填充 Cache API，不阻塞用户；
-            // 完成后写 cx_pwa_version，后续启动直接跳过。
-            if('caches' in window){
-                var _capVer=null;try{_capVer=localStorage.getItem('cx_pwa_version');}catch(e){}
-                fetch('./version.json?t='+Date.now(),{cache:'no-store'})
-                    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-                    .then(function(v){
-                        var _ver=v.version||v.apk_version||'';
-                        // 版本未变则跳过，避免每次启动都重复填充
-                        if(_capVer&&_capVer===_ver)return;
-                        waitForTrainings(15000).then(function(){
-                            return cacheAllTrainings(null,null);
-                        }).then(function(){
-                            if(_ver)try{localStorage.setItem('cx_pwa_version',_ver);}catch(e){}
-                        }).catch(function(){});
-                    })
-                    .catch(function(){/* 离线时跳过 */});
-            }
-        } else {
-        navigator.serviceWorker.register('./sw.js').then(function(reg){
-            reg.update().catch(function(){});
-            reg.addEventListener('updatefound',function(){
-                var nw=reg.installing;
-                if(nw)nw.addEventListener('statechange',function(){
-                    if(nw.state==='installed'&&navigator.serviceWorker.controller)nw.postMessage({type:'SKIP_WAITING'});
+        if(!_isNativeApp){
+            navigator.serviceWorker.register('./sw.js').then(function(reg){
+                reg.update().catch(function(){});
+                reg.addEventListener('updatefound',function(){
+                    var nw=reg.installing;
+                    if(nw)nw.addEventListener('statechange',function(){
+                        if(nw.state==='installed'&&navigator.serviceWorker.controller)nw.postMessage({type:'SKIP_WAITING'});
+                    });
                 });
+            }).catch(function(e){console.error('[SW]',e);});
+            var refreshing=false;
+            navigator.serviceWorker.addEventListener('controllerchange',function(){
+                if(refreshing)return;refreshing=true;window.location.reload();
             });
-            return navigator.serviceWorker.ready;
-        }).then(function(){checkPwaStartupCache();}).catch(function(e){console.error('[SW]',e);});
-        var refreshing=false;
-        navigator.serviceWorker.addEventListener('controllerchange',function(){
-            if(refreshing)return;
-            var isNative=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
-            if(isNative)return;
-            refreshing=true;window.location.reload();
-        });
-        } // end else (non-native)
+        }
     }
 
-    // 主页 PWA/清理功能委托（供 theme-toggle.js 调用）
+    // ── 清理数据委托（供 theme-toggle.js 调用）──────────────────────────
     window.CX.clearData=function(){
         if(window.CX&&window.CX.showClearDialog){window.CX.showClearDialog(function(sel){clearAllCachesAndMemory({clearNotesOnly:sel==='notes'});});}
     };
 
     function clearAllCachesAndMemory(opts){
         opts=opts||{};
-        var goHome=function(){
-            try{window.history.replaceState(null,'',window.location.pathname);}catch(e){}
-            window.location.reload();
-        };
+        var goHome=function(){try{window.history.replaceState(null,'',window.location.pathname);}catch(e){}window.location.reload();};
         if(opts.clearNotesOnly){
-            try{localStorage.removeItem('cx_highlights');}catch(e){}
-            try{localStorage.removeItem('cx_highlights_bak');}catch(e){}
             var lf=(typeof localforage!=='undefined')?localforage.createInstance({name:'cx',storeName:'highlights'}):null;
             (lf?lf.clear():Promise.resolve()).then(goHome).catch(goHome);
             return;
         }
         var steps=[];
-        steps.push(new Promise(function(resolve){try{var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.startsWith('cx_')&&k!=='cx_first_use')keys.push(k);else if(k&&k.startsWith('cx-'))keys.push(k);if(k==='fontSize'||k==='globalFontSize'||k==='readingTheme'||k==='speechRate')keys.push(k);}keys.forEach(function(k){localStorage.removeItem(k);});resolve();}catch(e){resolve();}}));
+        steps.push(new Promise(function(resolve){try{var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&(k.startsWith('cx_')||k.startsWith('cx-')||k==='fontSize'||k==='readingTheme'||k==='speechRate'))keys.push(k);}keys.forEach(function(k){localStorage.removeItem(k);});resolve();}catch(e){resolve();}}));
         steps.push(new Promise(function(resolve){try{sessionStorage.clear();resolve();}catch(e){resolve();}}));
         if('serviceWorker' in navigator)steps.push(navigator.serviceWorker.getRegistrations().then(function(regs){return Promise.all(regs.map(function(r){return r.unregister();}));}).catch(function(){}));
         if('caches' in window)steps.push(caches.keys().then(function(keys){return Promise.all(keys.map(function(k){return caches.delete(k);}));}).catch(function(){}));
-        if('indexedDB' in window)steps.push(new Promise(function(resolve){try{var dbs=['cx-trainings','cx-cache','workbox-expiration','localforage'];Promise.all(dbs.map(function(n){return new Promise(function(r){var req=indexedDB.deleteDatabase(n);req.onsuccess=req.onerror=req.onblocked=r;});})).then(resolve);}catch(e){resolve();}}));
         if(typeof localforage!=='undefined')steps.push(localforage.clear().catch(function(){}));
         Promise.all(steps).then(goHome);
     }
 
-    // 主页 PWA 安装功能委托（供 theme-toggle.js 调用）
+    // ── PWA 安装（供 theme-toggle.js 调用）──────────────────────────────
     document.addEventListener('DOMContentLoaded',function(){
         window.CX.installPWA=function(){
             var p=window._pwaInstallPrompt;if(!p)return;
@@ -796,38 +535,6 @@
     });
     </script>
 
-    <!-- ── 启动 SPA 路由器 ────────────────────────────────────────────── -->
-    <script>
-    // renderer.js 的 renderHome/renderChapterView 需要知道如何切换视图
-    // 在 renderer.js 初始化完成后挂载切换函数
-    (function waitRenderer(){
-        if(window.CXRenderer){
-            // 覆盖 renderHome 以恢复 homeView 并刷新缓存 grid
-            var origRenderHome=window.CXRenderer.renderHome;
-            window.CXRenderer.renderHome=function(){
-                origRenderHome.call(window.CXRenderer);
-                // 重新检查缓存，更新主页 grid（用户下载训练后返回主页时触发）
-                if(window.refreshHomeGrid)window.refreshHomeGrid();
-            };
-            // 覆盖 renderChapterView / renderBatchIndex 以切换到 app 视图
-            ['renderChapterView','renderBatchIndex'].forEach(function(fn){
-                var orig=window.CXRenderer[fn];
-                window.CXRenderer[fn]=function(){
-                    window._cxShowApp();
-                    return orig.apply(window.CXRenderer,arguments);
-                };
-            });
-        }
-        if(window.CXRouter){
-            window.CXRouter.start();
-        } else {
-            // 等待 router.js 加载
-            document.addEventListener('DOMContentLoaded',function(){
-                if(window.CXRouter)window.CXRouter.start();
-            });
-        }
-    })();
-    </script>
     <!-- 阅读进度条 JS -->
     <script>
     (function(){
@@ -835,7 +542,6 @@
         if(prog){
             function updProg(){var s=window.scrollY||0;var d=document.documentElement.scrollHeight-window.innerHeight;prog.style.width=(d>0?Math.min(100,s/d*100):0)+'%';}
             window.addEventListener('scroll',updProg,{passive:true});
-            window.addEventListener('hashchange',function(){prog.style.width='0%';});
         }
     })();
     </script>

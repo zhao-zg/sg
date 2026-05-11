@@ -470,18 +470,6 @@
 
                 </div>
             </div>
-            
-            <div class="theme-section">
-                <div class="theme-section-title">字体大小</div>
-                <div class="font-size-slider-container">
-                    <span class="font-label-small">A</span>
-                    <input type="range" class="font-size-slider" id="fontSizeSlider" 
-                           min="0" max="7" step="1" value="2" 
-                           oninput="handleFontSliderChange(this.value)">
-                    <span class="font-label-large">A</span>
-                    <span class="font-size-value" id="fontSizeDisplay">18px</span>
-                </div>
-            </div>
 
             <div class="theme-section" id="settingsActionsSection" style="display:none">
                 <div class="theme-section-title">操作</div>
@@ -504,7 +492,7 @@
                     <button class="action-btn feedback" id="feedbackBtn">
                         <span class="cache-icon">💬</span><span class="cache-text">问题反馈</span>
                     </button>
-                    <button class="action-btn" id="resourceMgrBtn" style="display:none">
+                    <button class="action-btn" id="resourceMgrBtn">
                         <span class="cache-icon">📦</span><span class="cache-text">资源管理</span>
                     </button>
 
@@ -520,6 +508,19 @@
                     </div>
                     <label class="pref-toggle">
                         <input type="checkbox" id="autoCheckUpdateToggle">
+                        <span class="pref-toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="theme-section" id="devModeSection">
+                <div class="theme-section-title">开发者</div>
+                <div class="pref-row">
+                    <div class="pref-label-wrap">
+                        <span class="pref-title">开发者模式</span>
+                        <span class="pref-desc">在页面底部显示调试日志</span>
+                    </div>
+                    <label class="pref-toggle">
+                        <input type="checkbox" id="devModeToggle">
                         <span class="pref-toggle-slider"></span>
                     </label>
                 </div>
@@ -635,14 +636,13 @@
             }
         })();
 
-        // ── 资源管理（仅开发者模式可见）────────────────────────────────
+        // ── 资源管理 ───────────────────────────────────────────────
         (function() {
             var resMgrBtn = document.getElementById('resourceMgrBtn');
             if (!resMgrBtn) return;
-            try { if (localStorage.getItem('cx_dev_mode') === '1') resMgrBtn.style.display = 'inline-flex'; } catch(e) {}
             resMgrBtn.addEventListener('click', function() {
-                if (window.CXResourcePack && window.CXResourcePack.showCachedDialog)
-                    window.CXResourcePack.showCachedDialog();
+                if (window.SongResources && window.SongResources.showDialog)
+                    window.SongResources.showDialog();
             });
         })();
 
@@ -707,7 +707,18 @@
             }
         }
 
-
+        // ── 开发者模式开关（设置面板内）────────────────────────────────
+        (function() {
+            var devToggle = document.getElementById('devModeToggle');
+            if (!devToggle) return;
+            try { devToggle.checked = localStorage.getItem('cx_dev_mode') === '1'; } catch(e) {}
+            devToggle.addEventListener('change', function() {
+                var on = this.checked;
+                try { localStorage.setItem('cx_dev_mode', on ? '1' : '0'); } catch(e) {}
+                if (on && window.CXDevConsole) window.CXDevConsole.init();
+                else if (!on && window.CXDevConsole) window.CXDevConsole.destroy();
+            });
+        })();
 
         // ── 安卓离线 APK（Android 浏览器，非 Capacitor，所有页面可用）──
         if (isAndroid && !isCapacitor) {
@@ -774,23 +785,7 @@
             html: [
                 '<div class="cx-dialog">',
                 '  <div class="cx-dialog-title">清除数据</div>',
-                '  <div class="cx-dialog-desc">选择要清除的内容</div>',
-                '  <div class="cx-dialog-opts">',
-                '    <div class="cx-dialog-opt selected" data-val="regular">',
-                '      <div class="cx-dialog-opt-icon">🧾</div>',
-                '      <div class="cx-dialog-opt-body">',
-                '        <div class="cx-dialog-opt-title">常规数据</div>',
-                '        <div class="cx-dialog-opt-sub">离线缓存、阅读进度、字体语速设置<br>保留划线笔记</div>',
-                '      </div>',
-                '    </div>',
-                '    <div class="cx-dialog-opt" data-val="notes">',
-                '      <div class="cx-dialog-opt-icon">📝</div>',
-                '      <div class="cx-dialog-opt-body">',
-                '        <div class="cx-dialog-opt-title">划线笔记</div>',
-                '        <div class="cx-dialog-opt-sub">仅清除所有划线和高亮<br>保留其他设置</div>',
-                '      </div>',
-                '    </div>',
-                '  </div>',
+                '  <div class="cx-dialog-desc">将清除离线缓存及本地设置，下次打开需重新加载资源。</div>',
                 '  <div class="cx-dialog-actions">',
                 '    <button class="cx-dialog-cancel" data-action="cancel">取消</button>',
                 '    <button class="cx-dialog-confirm" data-action="confirm">确定清除</button>',
@@ -800,45 +795,18 @@
         });
         if (!dlg) return;
 
-        // 用事件委托代替多个 getElementById，避免时序问题
         dlg.mask.addEventListener('click', function(e) {
             var t = e.target;
-            // 选项卡片点击
-            var opt = t.closest ? t.closest('.cx-dialog-opt') : null;
-            if (opt && opt.getAttribute('data-val')) {
-                selected = opt.getAttribute('data-val');
-                var opts = dlg.mask.querySelectorAll('.cx-dialog-opt');
-                for (var i = 0; i < opts.length; i++) { opts[i].classList.remove('selected'); }
-                opt.classList.add('selected');
-                return;
-            }
-            // 取消按钮（t === mask 由 openDialog 统一处理）
             if (t.getAttribute('data-action') === 'cancel') {
                 dlg.close();
                 return;
             }
-            // 确定清除按钮
             if (t.getAttribute('data-action') === 'confirm') {
                 dlg.close();
                 var statusEl = document.getElementById('actionStatus');
                 if (statusEl) { statusEl.textContent = '🧹 正在清理中，请稍候...'; statusEl.className = 'cache-status'; }
                 if (onConfirm) { onConfirm(selected); return; }
-                // 内置实现（非主页）
-                if (selected === 'notes') {
-                    var doReload = function() {
-                        try { localStorage.removeItem('cx_highlights'); } catch(e) {}
-                        try { localStorage.removeItem('cx_highlights_bak'); } catch(e) {}
-                        try { localStorage.removeItem('cx_highlights_bak_ts'); } catch(e) {}
-                        try { localStorage.removeItem('cx_hl_migrated'); } catch(e) {}
-                        if (statusEl) { statusEl.textContent = '✓ 划线笔记已清除，即将刷新...'; statusEl.className = 'cache-status success'; }
-                        window.location.reload(true);
-                    };
-                    var clearP = (window.CXHighlight && window.CXHighlight.clearAllHighlightsForce)
-                        ? window.CXHighlight.clearAllHighlightsForce()
-                        : Promise.resolve();
-                    clearP.then(doReload).catch(doReload);
-                    return;
-                }
+                // 内置实现：清除全部数据
                 var steps = [];
                 if ('serviceWorker' in navigator) {
                     steps.push(navigator.serviceWorker.getRegistrations().then(function(regs) {

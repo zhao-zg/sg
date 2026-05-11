@@ -1,0 +1,395 @@
+/**
+ * song-player.js — 诗歌音频播放模块
+ * 暴露 window.SongPlayer
+ * 支持：单曲循环 / 顺序 / 随机
+ * 后台播放：通过 MediaSession API 提供锁屏控件（Capacitor Android WebView 天然支持后台音频）
+ */
+(function (win) {
+  'use strict';
+
+  // ── 分类字母映射 ────────────────────────────────────────────────────────
+  var CAT_LETTER = {
+    '大本': 'd',
+    '补充本': 'b',
+    '新歌颂咏': 'x',
+    '青年诗歌': 'q',
+    '儿童诗歌': 'e',
+    '唱诗人': 'c'
+  };
+
+  // ── 状态变量 ─────────────────────────────────────────────────────────────
+  var _audio = new Audio();
+  _audio.preload = 'auto';
+
+  var _mode = 'once'; // 'once' | 'seq' | 'loop' | 'random'
+  try {
+    var saved = localStorage.getItem('sg_play_mode');
+    if (saved === 'seq' || saved === 'loop' || saved === 'random' || saved === 'once') _mode = saved;
+  } catch (e) {}
+
+  var _onNavigate = null;   // function(delta) — 由外部注入，用于切歌
+  var _currentSong = null;  // 当前歌曲对象
+  var _currentMp3Rel = null; // 当前 MP3 相对路径（用于提示下载）
+  var _catSongListRef = null; // 外部 _catSongList 引用，用于随机播放
+  var _playerShown = false;   // 用户已点击播放，播放条已激活
+  var _autoPlayNext = false;  // 顺序/ended 后等下一首 canplay 自动播放
+
+  // ── DOM 引用（懒加载）────────────────────────────────────────────────────
+  function _barEl()   { return document.getElementById('sgPlayerBar'); }
+  function _playEl()  { return document.getElementById('sgPlayerPlay'); }
+  function _modeEl()  { return document.getElementById('sgPlayerMode'); }
+  function _titleEl() { return document.getElementById('sgPlayerTitle'); }
+  function _prevEl()  { return document.getElementById('sgPlayerPrev'); }
+  function _nextEl()  { return document.getElementById('sgPlayerNext'); }
+  function _seekEl()  { return document.getElementById('sgPlayerSeek'); }
+  function _curEl()   { return document.getElementById('sgPlayerCurTime'); }
+  function _durEl()   { return document.getElementById('sgPlayerDuration'); }
+
+  // 拖拽进度期间暂停 timeupdate 更新
+  var _seeking = false;
+
+  function _fmtTime(s) {
+    if (!isFinite(s) || s < 0) return '0:00';
+    var m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+
+  function _updateSeekFill() {
+    var seek = _seekEl();
+    if (!seek) return;
+    var pct = seek.max > 0 ? (seek.value / seek.max * 100) : 0;
+    seek.style.background = 'linear-gradient(to right,var(--brand) ' + pct + '%,var(--border) ' + pct + '%)';
+  }
+
+  // ── MP3 路径派生 ─────────────────────────────────────────────────────────
+  // pdf path: "../resource/大本/0/001.pdf"
+  // mp3 path: "../resource/MP3/d/0/001.mp3"
+  function _pdfToMp3(pdfPath) {
+    if (!pdfPath) return null;
+    var match = pdfPath.match(/^(\.\.\/resource\/)([^/]+)\/(.+)\.pdf$/);
+    if (!match) return null;
+    var catName = match[2];
+    var letter = CAT_LETTER[catName];
+    if (!letter) return null;
+    return match[1] + 'MP3/' + letter + '/' + match[3] + '.mp3';
+  }
+
+  // ── 播放模式循环 ─────────────────────────────────────────────────────────
+  var _MODES = ['once', 'seq', 'loop', 'random'];
+  var _MODE_ICONS  = { once: '单次', seq: '顺序', loop: '单循', random: '随机' };
+  var _MODE_LABELS = { once: '单次播放', seq: '顺序播放', loop: '单曲循环', random: '随机播放' };
+
+  function _saveMode() {
+    try { localStorage.setItem('sg_play_mode', _mode); } catch (e) {}
+  }
+
+  function _updateModeBtn() {
+    var el = _modeEl();
+    if (el) {
+      el.textContent = _MODE_ICONS[_mode];
+      el.title = _MODE_LABELS[_mode];
+    }
+  }
+
+  // ── 播放状态同步 ─────────────────────────────────────────────────────────
+  function _updatePlayBtn() {
+    var navBtn = document.getElementById('sgBtnPlay');
+    if (!navBtn) return;
+    var icon = navBtn.querySelector('.sg-bottom-icon');
+    var lbl  = navBtn.querySelector('.sg-bottom-label');
+    var paused = _audio.paused;
+    if (icon) icon.textContent = paused ? '♪' : '⏸';
+    if (lbl)  lbl.textContent  = paused ? '播放' : '暫停';
+  }
+
+  function _showBar() {
+    _playerShown = true;
+    var bar = _barEl();
+    if (bar) bar.style.display = 'flex';
+    // 每次显示都刷新标题（兜底：load 时 DOM 可能还未就绪，或 label 当时为空）
+    var t = _titleEl();
+    if (t && _currentSong) {
+      t.textContent = _currentSong.label || _currentSong.title || '';
+    }
+  }
+
+  function _hideBar() {
+    var bar = _barEl();
+    if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
+    _audio.pause();
+    _audio.src = '';
+    _playerShown = false;
+    var navPlay = document.getElementById('sgBtnPlay');
+    if (navPlay) navPlay.style.display = 'none';
+  }
+
+  // ── MediaSession ─────────────────────────────────────────────────────────
+  function _updateMediaSession(song) {
+    if (!('mediaSession' in navigator)) return;
+    if (!song) return;
+    var catName = song.catName || '';
+    var title = (song.label || song.title || '') + (catName ? ' — ' + catName : '');
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: title,
+      artist: song.author ? song.author.replace(/^Lyric:/, '').replace(/\(.*?\)/, '').trim() : '诗歌',
+      album: catName || '诗歌'
+    });
+    navigator.mediaSession.setActionHandler('play', function () {
+      _audio.play().catch(function () {});
+      _updatePlayBtn();
+    });
+    navigator.mediaSession.setActionHandler('pause', function () {
+      _audio.pause();
+      _updatePlayBtn();
+    });
+    navigator.mediaSession.setActionHandler('previoustrack', function () {
+      if (_onNavigate) _onNavigate(-1);
+    });
+    navigator.mediaSession.setActionHandler('nexttrack', function () {
+      if (_onNavigate) _onNavigate(1);
+    });
+  }
+
+  // ── Audio 事件 ────────────────────────────────────────────────────────────
+  _audio.addEventListener('canplay', function () {
+    // 标题已在 load/updateSong 中立即设置，此处只更新导航按钮和播放状态
+    var navPlay = document.getElementById('sgBtnPlay');
+    if (navPlay) navPlay.style.display = '';
+    _updatePlayBtn();
+  });
+
+  _audio.addEventListener('error', function () {
+    // 该曲没有 MP3，隐藏播放条
+    _hideBar();
+  });
+
+  // ── 按模式导航（prev/next 按鈕 + ended 共用）─────────────────────────
+  function _pickRandom() {
+    if (!_catSongListRef || _catSongListRef.length === 0) return null;
+    var curPath = _currentSong ? _currentSong.path : '';
+    var candidates = _catSongListRef.filter(function (s) { return s.path !== curPath; });
+    if (candidates.length === 0) candidates = _catSongListRef;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  // autoPlay: 切歌后是否自动播放
+  function _navigateByMode(fallbackDelta, autoPlay) {
+    if (_mode === 'random') {
+      var pick = _pickRandom();
+      if (pick) {
+        if (win.SongPlayer && win.SongPlayer._navigateTo) {
+          win.SongPlayer._navigateTo(pick, autoPlay);
+        }
+        return;
+      }
+    }
+    // seq / once / loop 均按顺序
+    if (_onNavigate) _onNavigate(fallbackDelta);
+    // autoPlay 时通知 updateSong 在下一个 canplay 自动播放
+    // (updateSong 由 song-app.navigateSong 内部调用，此处靠 _autoPlayNext 标记)
+    if (autoPlay) _autoPlayNext = true;
+  }
+
+  _audio.addEventListener('ended', function () {
+    if (_mode === 'once') {
+      _updatePlayBtn();
+    } else if (_mode === 'loop') {
+      _audio.currentTime = 0;
+      _audio.play().catch(function () {});
+    } else {
+      // seq 和 random 切歌后自动播放
+      _navigateByMode(1, true);
+    }
+  });
+
+  _audio.addEventListener('play', _updatePlayBtn);
+  _audio.addEventListener('pause', _updatePlayBtn);
+
+  _audio.addEventListener('timeupdate', function () {
+    if (_seeking) return;
+    var seek = _seekEl(), cur = _curEl();
+    if (seek) seek.value = _audio.currentTime;
+    if (cur)  cur.textContent = _fmtTime(_audio.currentTime);
+    _updateSeekFill();
+  });
+
+  _audio.addEventListener('loadedmetadata', function () {
+    var seek = _seekEl(), dur = _durEl();
+    if (seek) { seek.max = _audio.duration || 100; seek.value = 0; }
+    if (dur)  dur.textContent = _fmtTime(_audio.duration);
+    _updateSeekFill();
+  });
+
+  _audio.addEventListener('durationchange', function () {
+    var seek = _seekEl(), dur = _durEl();
+    if (seek) seek.max = _audio.duration || 100;
+    if (dur)  dur.textContent = _fmtTime(_audio.duration);
+  });
+
+  // ── 公开 API ──────────────────────────────────────────────────────────────
+
+  /**
+   * load(song, autoPlay, onNavigate, catSongList)
+   * song        — 歌曲对象 {path, label, title, author, catName, ...}
+   * autoPlay    — 是否自动播放
+   * onNavigate  — function(delta) 上/下首回调（单曲模式时 delta = ±1）
+   * catSongList — 当前分类列表引用（随机播放需要）
+   */
+  function _setAudioSrc(mp3RelPath, srcUrl) {
+    _audio.pause();
+    _audio.src = srcUrl;
+    _audio.load();
+    _currentMp3Rel = mp3RelPath;
+  }
+
+  function load(song, autoPlay, onNavigate, catSongList) {
+    _onNavigate = onNavigate || null;
+    _catSongListRef = catSongList || null;
+    var mp3 = _pdfToMp3(song && song.path);
+    if (!mp3) { _hideBar(); return; }
+    _currentSong = song;
+    var t = _titleEl();
+    if (t) t.textContent = song.label || song.title || '';
+    _playerShown = false;
+    var bar = _barEl();
+    if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
+    var seek = _seekEl(); if (seek) { seek.value = 0; }
+    var cur = _curEl(); if (cur) cur.textContent = '0:00';
+    var dur = _durEl(); if (dur) dur.textContent = '-:--';
+    _updateSeekFill();
+    _updateMediaSession(song);
+    var resolveP = (win.SongResources && win.SongResources.resolveAudio)
+      ? win.SongResources.resolveAudio(mp3)
+      : Promise.resolve(null);
+    resolveP.then(function (localUrl) {
+      _setAudioSrc(mp3, localUrl || mp3);
+      if (autoPlay) {
+        _showBar();
+        _audio.play().catch(function () {});
+      }
+    });
+  }
+
+  /**
+   * updateSong(song, catSongList, autoPlay)
+   * 切歌时更新 src。若 wasPlaying 或 autoPlay 则自动播放。
+   */
+  function updateSong(song, catSongList, autoPlay) {
+    if (catSongList) _catSongListRef = catSongList;
+    var mp3 = _pdfToMp3(song && song.path);
+    if (!mp3) { _hideBar(); return; }
+    var wasPlaying = !_audio.paused;
+    var shouldPlay = wasPlaying || !!autoPlay || _autoPlayNext;
+    _autoPlayNext = false;
+    _currentSong = song;
+    var t = _titleEl();
+    if (t) t.textContent = song.label || song.title || '';
+    if (!shouldPlay) {
+      _playerShown = false;
+      var bar = _barEl();
+      if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
+    } else {
+      _showBar();
+    }
+    _updateMediaSession(song);
+    var resolveP = (win.SongResources && win.SongResources.resolveAudio)
+      ? win.SongResources.resolveAudio(mp3)
+      : Promise.resolve(null);
+    resolveP.then(function (localUrl) {
+      _setAudioSrc(mp3, localUrl || mp3);
+      if (shouldPlay) {
+        _audio.addEventListener('canplay', function _once() {
+          _audio.removeEventListener('canplay', _once);
+          _audio.play().catch(function () {});
+        });
+      }
+    });
+  }
+
+  function togglePlay() {
+    if (_audio.paused) {
+      if (!_audio.src) return;
+      _showBar();
+      _audio.play().catch(function (err) {
+        if (_currentSong && win.SongResources && win.SongResources.promptDownload) {
+          var letter = _getCatLetter(_currentSong);
+          if (letter) win.SongResources.promptDownload(letter);
+        }
+      });
+    } else {
+      _audio.pause();
+    }
+  }
+
+  function _getCatLetter(song) {
+    if (!song || !song.path) return null;
+    var m = song.path.match(/\/resource\/([^\/]+)\//); 
+    if (!m) return null;
+    var CAT_LETTER_MAP = { '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c' };
+    return CAT_LETTER_MAP[m[1]] || null;
+  }
+
+  function toggleMode() {
+    var idx = _MODES.indexOf(_mode);
+    _mode = _MODES[(idx + 1) % _MODES.length];
+    _saveMode();
+    _updateModeBtn();
+  }
+
+  /** 由 song-app.js 调用，在 buildViewer 之后初始化按钮事件 */
+  function initControls() {
+    _updateModeBtn();
+    _updatePlayBtn();
+
+    var modeBtn = _modeEl();
+    if (modeBtn) modeBtn.addEventListener('click', toggleMode);
+
+    var prevBtn = _prevEl();
+    if (prevBtn) prevBtn.addEventListener('click', function () {
+      _navigateByMode(-1, false);
+    });
+
+    var nextBtn = _nextEl();
+    if (nextBtn) nextBtn.addEventListener('click', function () {
+      _navigateByMode(1, false);
+    });
+
+    // 进度条 seek
+    var seekEl = _seekEl();
+    if (seekEl) {
+      seekEl.addEventListener('touchstart', function () { _seeking = true; }, { passive: true });
+      seekEl.addEventListener('mousedown',  function () { _seeking = true; });
+      seekEl.addEventListener('input', function () {
+        var cur = _curEl();
+        if (cur) cur.textContent = _fmtTime(parseFloat(seekEl.value));
+        _updateSeekFill();
+      });
+      seekEl.addEventListener('change', function () {
+        _audio.currentTime = parseFloat(seekEl.value);
+        _seeking = false;
+        _updateSeekFill();
+      });
+      seekEl.addEventListener('touchend', function () {
+        _audio.currentTime = parseFloat(seekEl.value);
+        _seeking = false;
+        _updateSeekFill();
+      });
+    }
+  }
+
+  // ── 内部：随机导航到指定 song（song-app 注入）──────────────────────────
+  function _navigateTo(song) {
+    // 由外部覆盖：song-app.js 在初始化时设置此函数
+  }
+
+  win.SongPlayer = {
+    load: load,
+    updateSong: updateSong,
+    togglePlay: togglePlay,
+    toggleMode: toggleMode,
+    initControls: initControls,
+    isActive: function () { return _playerShown; },
+    _navigateTo: _navigateTo   // 由 song-app 覆盖
+  };
+
+})(window);
