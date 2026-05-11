@@ -92,7 +92,9 @@ jobs:
             echo "   大小: $APK_SIZE bytes"
             echo "   URL: $APK_URL"
             
-            if curl -sfL -o "output/$APK_NAME" "$APK_URL"; then
+            if curl -sfL -H "Authorization: Bearer $GH_TOKEN" \
+               -H "Accept: application/octet-stream" \
+               -o "output/$APK_NAME" "$APK_URL"; then
               DOWNLOADED_SIZE=$(stat -c%s "output/$APK_NAME" 2>/dev/null || echo "0")
               echo "✓ APK 下载成功: $APK_NAME ($DOWNLOADED_SIZE bytes)"
               
