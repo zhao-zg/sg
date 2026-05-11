@@ -178,8 +178,11 @@ jobs:
             content = re.sub(r'(defaultConfig\s*\{)', rf'\1\n        versionName "{version_name}"', content)
             print(f'✓ 插入 versionName: {version_name}')
         
-        # 确保有 namespace
-        if not re.search(r'namespace\s+["\']', content):
+        # 强制设置 namespace 为 com.hymn.offline（覆盖 Capacitor 生成的旧值）
+        if re.search(r'namespace\s+["\']', content):
+            content = re.sub(r'namespace\s+"[^"]*"', 'namespace "com.hymn.offline"', content)
+            print('✓ 替换 namespace: com.hymn.offline')
+        else:
             content = re.sub(r'(android\s*\{)', r'\1\n    namespace "com.hymn.offline"', content)
             print('✓ 插入 namespace: com.hymn.offline')
         
