@@ -851,7 +851,7 @@
         var srcToLoad = localUrl || pdfPath;
         loadPdfJs().then(function (lib) {
           if (token !== _renderToken) return;
-          lib.getDocument(srcToLoad).promise.then(function (pdf) {
+          lib.getDocument(_pdfDocParams(srcToLoad)).promise.then(function (pdf) {
             doRender(pdf);
           }).catch(function (err) {
             if (token !== _renderToken) return;
@@ -875,7 +875,7 @@
       if (_pdfDocCache[p]) return;
       loadPdfJs().then(function (lib) {
         if (_pdfDocCache[p]) return;
-        lib.getDocument(p).promise.then(function (pdf) {
+        lib.getDocument(_pdfDocParams(p)).promise.then(function (pdf) {
           _pdfDocCache[p] = pdf;
         }).catch(function () {});
       });
@@ -884,11 +884,17 @@
 
   function renderSinglePage(pdf, wrap, pageNo, token) {
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
+    var dpr = window.devicePixelRatio || 1;
     pdf.getPage(pageNo).then(function (page) {
       if (token !== _renderToken) return;
-      var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width });
+      var baseScale = vw / page.getViewport({ scale: 1 }).width;
+      var vp = page.getViewport({ scale: baseScale * dpr });
       var canvas = document.createElement('canvas');
-      canvas.className = 'sg-pdf-page'; canvas.width = vp.width; canvas.height = vp.height;
+      canvas.className = 'sg-pdf-page';
+      canvas.width = vp.width;
+      canvas.height = vp.height;
+      canvas.style.width  = (vp.width  / dpr) + 'px';
+      canvas.style.height = (vp.height / dpr) + 'px';
       if (wrap) wrap.appendChild(canvas);
       page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
     }).catch(function (e) {
@@ -902,12 +908,20 @@
     if (pdfjsLib) return Promise.resolve(pdfjsLib);
     var base = new URL('./vendor/pdfjs/', document.baseURI).href;
     return import(base + 'pdf.min.mjs').then(function (mod) {
-      pdfjsLib = mod; pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; return pdfjsLib;
+      pdfjsLib = mod;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+      return pdfjsLib;
     });
+  }
+
+  /** 构造 getDocument 参数，统一加上 useSystemFonts:false 消除字体警告 */
+  function _pdfDocParams(src) {
+    return { url: src, useSystemFonts: false };
   }
 
   function renderAllPages(pdf, wrap, token) {
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
+    var dpr = window.devicePixelRatio || 1;
     var chain = Promise.resolve();
     for (var i = 1; i <= pdf.numPages; i++) {
       (function (n) {
@@ -915,10 +929,14 @@
           if (token !== _renderToken) return; // 已取代，停止渲染后续页
           return pdf.getPage(n).then(function (page) {
             if (token !== _renderToken) return;
-            var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width });
+            var baseScale = vw / page.getViewport({ scale: 1 }).width;
+            var vp = page.getViewport({ scale: baseScale * dpr });
             var canvas = document.createElement('canvas');
             canvas.className = 'sg-pdf-page';
-            canvas.width = vp.width; canvas.height = vp.height;
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            canvas.style.width  = (vp.width  / dpr) + 'px';
+            canvas.style.height = (vp.height / dpr) + 'px';
             if (wrap) wrap.appendChild(canvas);
             return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
           });

@@ -263,10 +263,7 @@
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
       if (!localUrl) {
-        var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
-        if (letter && win.SongResources && win.SongResources.promptDownload)
-          win.SongResources.promptDownload(letter, 'mp3');
-        return;
+        return; // 无本地资源，等用户点播放时再提示
       }
       _setAudioSrc(mp3, localUrl);
       if (autoPlay) {
@@ -304,9 +301,11 @@
     resolveP.then(function (localUrl) {
       if (!localUrl) {
         _hideBar();
-        var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
-        if (letter && win.SongResources && win.SongResources.promptDownload)
-          win.SongResources.promptDownload(letter, 'mp3');
+        if (shouldPlay) {
+          var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
+          if (letter && win.SongResources && win.SongResources.promptDownload)
+            win.SongResources.promptDownload(letter, 'mp3');
+        }
         return;
       }
       _setAudioSrc(mp3, localUrl);
@@ -321,14 +320,18 @@
 
   function togglePlay() {
     if (_audio.paused) {
-      if (!_audio.src) return;
-      _showBar();
-      _audio.play().catch(function (err) {
-        if (_currentSong && win.SongResources && win.SongResources.promptDownload) {
-          var letter = _getCatLetter(_currentSong);
-          if (letter) win.SongResources.promptDownload(letter);
+      if (!_audio.src) {
+        if (_currentSong) {
+          var mp3 = _pdfToMp3(_currentSong.path);
+          var lm = mp3 ? mp3.match(/\/MP3\/([^/]+)\//) : null;
+          var letter = lm ? lm[1] : null;
+          if (letter && win.SongResources && win.SongResources.promptDownload)
+            win.SongResources.promptDownload(letter, 'mp3');
         }
-      });
+        return;
+      }
+      _showBar();
+      _audio.play().catch(function () {});
     } else {
       _audio.pause();
     }
