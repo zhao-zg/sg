@@ -479,7 +479,31 @@
 
   function openPdf(songOrPath, label) {
     var song = (typeof songOrPath === 'string') ? { path: songOrPath, whitePdf: null, whitePage: 0 } : songOrPath;
-    if (label && !song.label) song.label = label;   // 确保 song 对象带有 label 供播放器显示
+    if (label && !song.label) song.label = label;
+
+    // ── 先检查本地资源是否可用，无资源则弹框拦截，不进入阅读页 ──────────
+    if (window.SongResources && window.SongResources.resolvePdf) {
+      window.SongResources.resolvePdf(song.path).then(function (localUrl) {
+        if (!localUrl) {
+          var _bookLetters = { '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c' };
+          var _bm = song.path.match(/^\.\.\/resource\/([^/]+)\//);
+          var _letter = _bm ? (_bookLetters[_bm[1]] || '') : '';
+          if (_letter && window.SongResources.promptDownload) {
+            window.SongResources.promptDownload(_letter, 'pdf');
+          } else {
+            window.SongResources.showDialog();
+          }
+          return; // 拦截，不进入阅读页
+        }
+        _doOpenPdf(song, label);
+      });
+      return;
+    }
+    // SongResources 不可用（纯网络模式），直接进入
+    _doOpenPdf(song, label);
+  }
+
+  function _doOpenPdf(song, label) {
     currentSong = song; isWhiteMode = false;
     _catSongIdx = -1;
     for (var i = 0; i < _catSongList.length; i++) {
@@ -489,7 +513,7 @@
     if (titleEl) titleEl.textContent = label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.display = song.whitePage ? '' : 'none';
+      wBtn.style.display = 'none'; // 由 _updateWhiteBtn 异步决定
       wBtn.querySelector('.sg-bottom-label').textContent = '白版';
       wBtn.classList.remove('active');
     }
@@ -499,6 +523,7 @@
       window.CX.backStack.push(function () { showMain('homeView'); });
     }
     updateNavButtons();
+    _updateWhiteBtn(song);
     revealBars();
     renderPdf(song.path, null);
     if (window.SongPlayer) {
@@ -621,10 +646,11 @@
     if (titleEl) titleEl.textContent = entry.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.display = currentSong.whitePdf ? '' : 'none';
+      wBtn.style.display = 'none'; // 由 _updateWhiteBtn 异步决定
       wBtn.querySelector('.sg-bottom-label').textContent = '白版';
       wBtn.classList.remove('active');
     }
+    _updateWhiteBtn(currentSong);
     updateNavButtons();
     resetPdfZoom();
     if (window.SongPlayer) window.SongPlayer.updateSong(currentSong, _catSongList);
@@ -645,18 +671,44 @@
     if (titleEl) titleEl.textContent = s.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.display = s.whitePdf ? '' : 'none';
+      wBtn.style.display = 'none'; // 由 _updateWhiteBtn 异步决定
       var lbl = wBtn.querySelector('.sg-bottom-label');
       if (lbl) lbl.textContent = isWhiteMode ? '彩版' : '白版';
       wBtn.classList.toggle('active', isWhiteMode);
     }
+    _updateWhiteBtn(s);
     updateNavButtons();
     resetPdfZoom();
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
     var pdfPath   = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-    var singlePage = isWhiteMode && s.whitePdf ? s.whitePage : null;
+    var singlePage = isWhiteMode && s.whitePdf ? s.whitePdf ? s.whitePage : null : null;
     renderPdf(pdfPath, singlePage, delta > 0 ? 'left' : 'right');
+  }
+
+  /**
+   * 异步检查白版资源是否本地可用，再决定是否显示白版按钮。
+   * 若 SongResources 不可用（网络模式），只要有 whitePdf 字段就显示。
+   */
+  function _updateWhiteBtn(song) {
+    var wBtn = document.getElementById('sgBtnWhite');
+    if (!wBtn) return;
+    if (!song || !song.whitePdf || !song.whitePage) {
+      wBtn.style.display = 'none';
+      return;
+    }
+    // 先隐藏，异步检查后再决定
+    wBtn.style.display = 'none';
+    if (window.SongResources && window.SongResources.resolvePdf) {
+      window.SongResources.resolvePdf(song.whitePdf).then(function (localUrl) {
+        var btn = document.getElementById('sgBtnWhite');
+        if (btn && currentSong && currentSong.path === song.path) {
+          btn.style.display = localUrl ? '' : 'none';
+        }
+      });
+    } else {
+      wBtn.style.display = '';
+    }
   }
 
   function updateNavButtons() {
