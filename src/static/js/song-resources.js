@@ -598,29 +598,149 @@
     });
   }
 
+  // ── 备份导出 ──────────────────────────────────────────────────────────────
+
+  /**
+   * 将 IndexedDB 中所有已下载资源打包成 zip blob
+   * onProgress(0~1) 进度回调
+   */
+  function exportBackup(onProgress) {
+    return ensureJSZip().then(function () {
+      return openDb();
+    }).then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction([STORE_FILES, STORE_PACKS], 'readonly');
+        var fileKeys = [];
+        var packMeta = {};
+        var allPackVals = [];
+        var allPackKeys = [];
+        var pending = 2;
+        function done() { if (--pending === 0) resolve({ fileKeys: fileKeys, packMeta: packMeta }); }
+
+        var fkReq = tx.objectStore(STORE_FILES).getAllKeys();
+        fkReq.onsuccess = function () { fileKeys = fkReq.result || []; done(); };
+        fkReq.onerror   = function () { reject(fkReq.error); };
+
+        // 读取 packs store：getAllKeys + getAll 不能保证顺序，改用 cursor
+        var packCursor = tx.objectStore(STORE_PACKS).openCursor();
+        packCursor.onsuccess = function (e) {
+          var cursor = e.target.result;
+          if (cursor) { packMeta[cursor.key] = cursor.value; cursor.continue(); }
+          else { done(); }
+        };
+        packCursor.onerror = function () { reject(packCursor.error); };
+
+        tx.onerror = function () { reject(tx.error); };
+      });
+    }).then(function (data) {
+      if (data.fileKeys.length === 0) return Promise.reject(new Error('没有已下载的资源，无需备份'));
+      var zip = new win.JSZip();
+      zip.file('sg-backup-meta.json', JSON.stringify(data.packMeta));
+
+      var total = data.fileKeys.length;
+      var done  = 0;
+      function readNext() {
+        if (done >= total) return Promise.resolve();
+        var key = data.fileKeys[done];
+        return idbGet(STORE_FILES, key).then(function (buf) {
+          if (buf) zip.file(key, buf);
+          done++;
+          if (onProgress) onProgress(done / total * 0.6);
+          return readNext();
+        });
+      }
+      return readNext().then(function () {
+        // 不压缩（MP3/PDF 已经是压缩格式）
+        return zip.generateAsync({ type: 'blob', compression: 'STORE' }, function (meta) {
+          if (onProgress) onProgress(0.6 + meta.percent / 100 * 0.35);
+        });
+      });
+    });
+  }
+
+  // ── 备份导入 ──────────────────────────────────────────────────────────────
+
+  /**
+   * 从 zip 文件恢复资源到 IndexedDB
+   * file — File 对象
+   * onProgress(0~1) 进度回调
+   * 返回 Promise<{fileCount, packCount}>
+   */
+  function importBackup(file, onProgress) {
+    return ensureJSZip().then(function () {
+      if (file.arrayBuffer) return file.arrayBuffer();
+      return new Promise(function (resolve, reject) {
+        var fr = new FileReader();
+        fr.onload  = function (e) { resolve(e.target.result); };
+        fr.onerror = reject;
+        fr.readAsArrayBuffer(file);
+      });
+    }).then(function (buf) {
+      return new win.JSZip().loadAsync(buf);
+    }).then(function (zip) {
+      var metaFile = zip.file('sg-backup-meta.json');
+      return (metaFile ? metaFile.async('string') : Promise.resolve('{}')).then(function (metaStr) {
+        var packMeta = {};
+        try { packMeta = JSON.parse(metaStr || '{}'); } catch (e) {}
+        var fileNames = Object.keys(zip.files).filter(function (n) {
+          return !zip.files[n].dir && n !== 'sg-backup-meta.json';
+        });
+        var total = fileNames.length;
+        var done  = 0;
+        var entries = [];
+        function nextFile() {
+          if (done >= total) return Promise.resolve();
+          var name = fileNames[done++];
+          return zip.files[name].async('arraybuffer').then(function (buf) {
+            entries.push({ key: name.replace(/^\/+/, ''), buf: buf });
+            if (onProgress) onProgress(done / total * 0.85);
+            return nextFile();
+          });
+        }
+        return nextFile().then(function () {
+          return idbPutFiles(entries);
+        }).then(function () {
+          var promises = Object.keys(packMeta).map(function (packId) {
+            return idbPut(STORE_PACKS, packId, packMeta[packId]);
+          });
+          return Promise.all(promises);
+        }).then(function () {
+          // 清空 ObjectURL 缓存，让下次访问重建
+          Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
+          _objectUrls = {};
+          if (onProgress) onProgress(1);
+          return { fileCount: entries.length, packCount: Object.keys(packMeta).length };
+        });
+      });
+    });
+  }
+
   // ── 按需提示下载 ──────────────────────────────────────────────────────────
 
   var _promptShown = {};
-  function promptDownload(bookLetter) {
-    if (_promptShown[bookLetter]) return;
-    _promptShown[bookLetter] = true;
-    if (!win.CX || !win.CX.openDialog) return;
+  // type: 'mp3' | 'pdf'（默认 'mp3'）
+  function promptDownload(bookLetter, type) {
+    var key = bookLetter + '-' + (type || 'mp3');
+    if (_promptShown[key]) return;
+    _promptShown[key] = true;
+    if (!win.CX || !win.CX.openDialog) { showDialog(); return; }
 
     var bookName = BOOK_NAMES[bookLetter] || bookLetter;
+    var typeName = (type === 'pdf') ? 'PDF 乐谱' : 'MP3 音频';
     var dlg = win.CX.openDialog({
-      id: 'sgResPrompt-' + bookLetter,
+      id: 'sgResPrompt-' + key,
       html: '<div class="cx-dialog" style="max-width:320px;padding:20px 20px 16px">' +
-        '<div style="font-size:15px;font-weight:600;margin-bottom:8px">下载 ' + bookName + ' MP3</div>' +
-        '<div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">此诗歌本的 MP3 尚未下载，<br>下载后可离线播放。</div>' +
+        '<div style="font-size:15px;font-weight:600;margin-bottom:8px">📥 ' + bookName + ' ' + typeName + ' 未下载</div>' +
+        '<div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">此诗歌本的 ' + typeName + ' 尚未下载，<br>前往资源管理下载后可离线使用。</div>' +
         '<div style="display:flex;gap:8px;justify-content:flex-end">' +
           '<button id="sgResPromptCancel" class="action-btn">稍后</button>' +
-          '<button id="sgResPromptOk" class="action-btn primary">立即下载</button>' +
+          '<button id="sgResPromptOk" class="action-btn primary">前往下载</button>' +
         '</div>' +
       '</div>',
     });
     if (!dlg) return;
     dlg.mask.querySelector('#sgResPromptCancel').addEventListener('click', function () {
-      _promptShown[bookLetter] = false;
+      _promptShown[key] = false;
       dlg.close();
     });
     dlg.mask.querySelector('#sgResPromptOk').addEventListener('click', function () {
@@ -642,6 +762,8 @@
     revokeUrl:       revokeUrl,
     showDialog:      showDialog,
     promptDownload:  promptDownload,
+    exportBackup:    exportBackup,
+    importBackup:    importBackup,
   };
 
 }(window));

@@ -262,7 +262,13 @@
       ? win.SongResources.resolveAudio(mp3)
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
-      _setAudioSrc(mp3, localUrl || mp3);
+      if (!localUrl) {
+        var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
+        if (letter && win.SongResources && win.SongResources.promptDownload)
+          win.SongResources.promptDownload(letter, 'mp3');
+        return;
+      }
+      _setAudioSrc(mp3, localUrl);
       if (autoPlay) {
         _showBar();
         _audio.play().catch(function () {});
@@ -296,7 +302,14 @@
       ? win.SongResources.resolveAudio(mp3)
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
-      _setAudioSrc(mp3, localUrl || mp3);
+      if (!localUrl) {
+        _hideBar();
+        var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
+        if (letter && win.SongResources && win.SongResources.promptDownload)
+          win.SongResources.promptDownload(letter, 'mp3');
+        return;
+      }
+      _setAudioSrc(mp3, localUrl);
       if (shouldPlay) {
         _audio.addEventListener('canplay', function _once() {
           _audio.removeEventListener('canplay', _once);

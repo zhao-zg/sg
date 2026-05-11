@@ -215,6 +215,16 @@ async function main() {
 
   if (!DRY_RUN) {
     fs.mkdirSync(R2_PACKS_DIR, { recursive: true });
+
+    // 清理旧的按诗歌本分包的 PDF 文件（已合并为 pdf-all.zip + pdf-white.zip）
+    var oldPdfLetters = ['d', 'b', 'x', 'q', 'e', 'c'];
+    oldPdfLetters.forEach(function (l) {
+      var old = path.join(R2_PACKS_DIR, 'pdf-' + l + '.zip');
+      if (fs.existsSync(old)) {
+        fs.unlinkSync(old);
+        console.log('  [清理] 删除旧包: pdf-' + l + '.zip');
+      }
+    });
   }
 
   var allPacks = [];

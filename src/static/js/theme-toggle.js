@@ -442,7 +442,7 @@
                 <div class="theme-panel-title">设置</div>
                 <button class="theme-panel-close" onclick="toggleThemePanel()" title="关闭">×</button>
             </div>
-            
+            <!--
             <div class="theme-section">
                 <div class="theme-section-title">阅读模式</div>
                 <div class="theme-options">
@@ -470,7 +470,20 @@
 
                 </div>
             </div>
-
+            -->
+            <div class="theme-section" id="autoCheckSection" style="display:none">
+                <div class="theme-section-title">偏好设置</div>
+                <div class="pref-row">
+                    <div class="pref-label-wrap">
+                        <span class="pref-title">自动检查更新</span>
+                        <span class="pref-desc">启动时自动检查是否有新版本</span>
+                    </div>
+                    <label class="pref-toggle">
+                        <input type="checkbox" id="autoCheckUpdateToggle">
+                        <span class="pref-toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
             <div class="theme-section" id="settingsActionsSection" style="display:none">
                 <div class="theme-section-title">操作</div>
                 <div class="actions-grid">
@@ -495,23 +508,17 @@
                     <button class="action-btn" id="resourceMgrBtn">
                         <span class="cache-icon">📦</span><span class="cache-text">资源管理</span>
                     </button>
+                    <button class="action-btn" id="backupExportBtn" style="display:none">
+                        <span class="cache-icon">💾</span><span class="cache-text">备份资源</span>
+                    </button>
+                    <button class="action-btn" id="backupImportBtn" style="display:none">
+                        <span class="cache-icon">📂</span><span class="cache-text">恢复资源</span>
+                    </button>
 
                 </div>
                 <div class="cache-status" id="actionStatus"></div>
             </div>
-            <div class="theme-section" id="autoCheckSection" style="display:none">
-                <div class="theme-section-title">偏好设置</div>
-                <div class="pref-row">
-                    <div class="pref-label-wrap">
-                        <span class="pref-title">自动检查更新</span>
-                        <span class="pref-desc">启动时自动检查是否有新版本</span>
-                    </div>
-                    <label class="pref-toggle">
-                        <input type="checkbox" id="autoCheckUpdateToggle">
-                        <span class="pref-toggle-slider"></span>
-                    </label>
-                </div>
-            </div>
+            
             <div class="theme-section" id="devModeSection">
                 <div class="theme-section-title">开发者</div>
                 <div class="pref-row">
@@ -643,6 +650,136 @@
             resMgrBtn.addEventListener('click', function() {
                 if (window.SongResources && window.SongResources.showDialog)
                     window.SongResources.showDialog();
+            });
+        })();
+
+        // ── 备份 / 恢复资源 ────────────────────────────────────────
+        (function() {
+            var exportBtn = document.getElementById('backupExportBtn');
+            var importBtn = document.getElementById('backupImportBtn');
+            if (!exportBtn || !importBtn) return;
+
+            // 所有已安装 IDB 资源的环境都显示（Capacitor + PWA + 浏览器）
+            exportBtn.style.display = 'inline-flex';
+            importBtn.style.display = 'inline-flex';
+
+            // ── 导出 ──
+            exportBtn.addEventListener('click', function() {
+                if (!window.SongResources || !window.SongResources.exportBackup) return;
+
+                var isCapacitorEnv = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+                // 进度对话框
+                var dlg = window.CX.openDialog({
+                    id: 'sgBackupExportDlg',
+                    html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+                        '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
+                        '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取本地资源…</div>' +
+                        '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+                        '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
+                    '</div>',
+                });
+                if (!dlg) return;
+
+                var msgEl  = document.getElementById('sgBackupExportMsg');
+                var progEl = document.getElementById('sgBackupExportProg');
+                var closeEl = document.getElementById('sgBackupExportClose');
+                if (closeEl) closeEl.addEventListener('click', dlg.close);
+
+                window.SongResources.exportBackup(function(ratio) {
+                    if (progEl) progEl.value = Math.round(ratio * 100);
+                    if (msgEl) {
+                        if (ratio < 0.6) msgEl.textContent = '正在打包文件… ' + Math.round(ratio / 0.6 * 100) + '%';
+                        else msgEl.textContent = '正在生成 ZIP… ' + Math.round((ratio - 0.6) / 0.4 * 100) + '%';
+                    }
+                }).then(function(blob) {
+                    var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
+                    if (isCapacitorEnv && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+                        // Capacitor：保存到 app 外部目录（文件管理器可访问）
+                        var Filesystem = window.Capacitor.Plugins.Filesystem;
+                        var reader = new FileReader();
+                        reader.onload = function(e) {
+                            var base64 = (e.target.result + '').split(',')[1] || e.target.result;
+                            var dirs = [
+                                { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
+                                { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
+                            ];
+                            function tryDir(idx) {
+                                if (idx >= dirs.length) {
+                                    if (msgEl) msgEl.textContent = '保存失败：无法写入外部存储';
+                                    if (closeEl) closeEl.style.display = '';
+                                    return;
+                                }
+                                var d = dirs[idx];
+                                Filesystem.writeFile({ path: d.path, data: base64, directory: d.directory, recursive: true })
+                                    .then(function() {
+                                        if (progEl) progEl.value = 100;
+                                        if (msgEl) msgEl.innerHTML = '✅ 已保存到' + d.label + '<br><small style="word-break:break-all">' + d.path + '</small><br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>';
+                                        if (closeEl) closeEl.style.display = '';
+                                    })
+                                    .catch(function() { tryDir(idx + 1); });
+                            }
+                            tryDir(0);
+                        };
+                        reader.readAsDataURL(blob);
+                    } else {
+                        // 浏览器：触发下载
+                        var url = URL.createObjectURL(blob);
+                        var a = document.createElement('a');
+                        a.href = url; a.download = filename;
+                        document.body.appendChild(a); a.click();
+                        setTimeout(function() { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+                        if (progEl) progEl.value = 100;
+                        if (msgEl) msgEl.textContent = '✅ 备份文件已下载：' + filename;
+                        if (closeEl) closeEl.style.display = '';
+                    }
+                }).catch(function(err) {
+                    if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
+                    if (closeEl) closeEl.style.display = '';
+                });
+            });
+
+            // ── 导入 ──
+            importBtn.addEventListener('click', function() {
+                if (!window.SongResources || !window.SongResources.importBackup) return;
+                var input = document.createElement('input');
+                input.type = 'file'; input.accept = '.zip';
+                input.style.display = 'none';
+                document.body.appendChild(input);
+                input.addEventListener('change', function() {
+                    var file = input.files && input.files[0];
+                    document.body.removeChild(input);
+                    if (!file) return;
+
+                    var dlg = window.CX.openDialog({
+                        id: 'sgBackupImportDlg',
+                        html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+                            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
+                            '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
+                            '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+                            '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>' +
+                        '</div>',
+                    });
+                    if (!dlg) return;
+
+                    var msgEl  = document.getElementById('sgBackupImportMsg');
+                    var progEl = document.getElementById('sgBackupImportProg');
+                    var closeEl = document.getElementById('sgBackupImportClose');
+                    if (closeEl) closeEl.addEventListener('click', dlg.close);
+
+                    window.SongResources.importBackup(file, function(ratio) {
+                        if (progEl) progEl.value = Math.round(ratio * 100);
+                        if (msgEl) msgEl.textContent = '正在写入本地数据库… ' + Math.round(ratio * 100) + '%';
+                    }).then(function(result) {
+                        if (progEl) progEl.value = 100;
+                        if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
+                        if (closeEl) closeEl.style.display = '';
+                    }).catch(function(err) {
+                        if (msgEl) msgEl.textContent = '❌ ' + (err.message || '恢复失败');
+                        if (closeEl) closeEl.style.display = '';
+                    });
+                });
+                input.click();
             });
         })();
 

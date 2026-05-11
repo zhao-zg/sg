@@ -836,6 +836,18 @@
         ? window.SongResources.resolvePdf(pdfPath)
         : Promise.resolve(null);
       resolveP.then(function (localUrl) {
+        if (!localUrl && window.SongResources) {
+          // PDF 未下载到本地，提示去资源管理下载
+          var _bookLetters = {'大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c','white':'white'};
+          var _bm = pdfPath.match(/^\.\.\/resource\/([^/]+)\//);
+          var _letter = _bm ? (_bookLetters[_bm[1]] || '') : '';
+          if (_letter && window.SongResources.promptDownload) {
+            window.SongResources.promptDownload(_letter, 'pdf');
+          } else if (window.SongResources.showDialog) {
+            window.SongResources.showDialog();
+          }
+          return;
+        }
         var srcToLoad = localUrl || pdfPath;
         loadPdfJs().then(function (lib) {
           if (token !== _renderToken) return;
