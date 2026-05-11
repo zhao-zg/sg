@@ -70,49 +70,49 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "🔍 从 GitHub Release 获取最新 APK..."
-          
-          # 获取最新 Release 信息（携带认证 token 避免 rate limit / private repo 403）
-          RELEASE_INFO=$(curl -sf -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/zhao-zg/sg/releases/latest" || echo "{}")
-          
+
+          # 获取最新 Release 信息
+          RELEASE_INFO=$(gh api repos/zhao-zg/sg/releases/latest 2>/dev/null || echo "{}")
+
           if [ "$RELEASE_INFO" = "{}" ]; then
             echo "ℹ️ 没有找到 Release"
             exit 0
           fi
-          
-          # 提取 APK 信息（只认 Hymn- 前缀，忽略旧版 TeHui- 文件）
-          APK_URL=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .browser_download_url // empty' | head -1)
+
           APK_NAME=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .name // empty' | head -1)
           APK_SIZE=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .size // empty' | head -1)
           APK_VERSION=$(echo "$RELEASE_INFO" | jq -r '.tag_name // empty' | sed 's/^v//')
-          
-          if [ -n "$APK_URL" ] && [ "$APK_URL" != "null" ]; then
+          TAG_NAME=$(echo "$RELEASE_INFO" | jq -r '.tag_name // empty')
+
+          if [ -n "$APK_NAME" ] && [ "$APK_NAME" != "null" ]; then
             echo "📥 下载 APK: $APK_NAME"
             echo "   版本: $APK_VERSION"
             echo "   大小: $APK_SIZE bytes"
-            echo "   URL: $APK_URL"
-            
-            if curl -sfL -H "Authorization: Bearer $GH_TOKEN" \
-               -H "Accept: application/octet-stream" \
-               -o "output/$APK_NAME" "$APK_URL"; then
+
+            # 用 gh release download，自动处理认证和重定向
+            if gh release download "$TAG_NAME" \
+                 --repo zhao-zg/sg \
+                 --pattern "Hymn-*.apk" \
+                 --dir output/ \
+                 --clobber; then
               DOWNLOADED_SIZE=$(stat -c%s "output/$APK_NAME" 2>/dev/null || echo "0")
               echo "✓ APK 下载成功: $APK_NAME ($DOWNLOADED_SIZE bytes)"
-              
+
               # 更新 version.json 添加 APK 信息
               if [ -f output/version.json ]; then
                 python3 << PYTHON_EOF
           import json
-          
+
           with open('output/version.json', 'r', encoding='utf-8') as f:
               data = json.load(f)
-          
+
           data['apk_file'] = '$APK_NAME'
           data['apk_version'] = '$APK_VERSION'
           data['apk_size'] = $DOWNLOADED_SIZE
-          
+
           with open('output/version.json', 'w', encoding='utf-8') as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
-          
+
           print('✓ version.json 已更新')
           print(f'  APK: $APK_NAME')
           print(f'  版本: $APK_VERSION')
