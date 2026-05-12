@@ -675,17 +675,6 @@
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
     var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
 
-    // ── 优先 File System Access API，必须在用户手势中立即发起（不能在 async 后）──
-    var pickerPromise = null;
-    if (win.showSaveFilePicker && !isCapacitorEnv) {
-      try {
-        pickerPromise = win.showSaveFilePicker({
-          suggestedName: filename,
-          types: [{ description: 'ZIP 备份', accept: { 'application/zip': ['.zip'] } }],
-        });
-      } catch (e) { /* API 不支持时降级 */ }
-    }
-
     // ── 先加载已安装的 pack 列表，显示选择对话框 ──
     Promise.all([getManifest(), openDb()]).then(function (results) {
       var manifest = results[0];
@@ -698,7 +687,6 @@
         req.onerror = function () { reject(req.error); };
       }).then(function (installedIds) {
         if (installedIds.length === 0) {
-          if (pickerPromise) pickerPromise.catch(function () {});
           alert('没有已下载的资源，无需备份。');
           return;
         }
@@ -734,17 +722,23 @@
               '<button id="sgBackupSelOk" class="action-btn primary" style="flex:1">开始备份</button>' +
             '</div>' +
           '</div>',
-          onClose: function () {
-            // 用户关闭选择框时，同时取消 picker（若有）
-            if (pickerPromise) pickerPromise.catch(function () {});
-          },
         });
-        if (!dlgSel) { if (pickerPromise) pickerPromise.catch(function () {}); return; }
+        if (!dlgSel) return;
         dlgSel.mask.querySelector('#sgBackupSelCancel').addEventListener('click', dlgSel.close);
         dlgSel.mask.querySelector('#sgBackupSelOk').addEventListener('click', function () {
           var checked = Array.prototype.slice.call(dlgSel.mask.querySelectorAll('.sg-backup-chk:checked'));
           var selectedIds = checked.map(function (el) { return el.value; });
           if (selectedIds.length === 0) { alert('请至少选择一项。'); return; }
+          // ── File System Access API，在用户点击手势中立即发起（不能在 async 后）──
+          var pickerPromise = null;
+          if (win.showSaveFilePicker && !isCapacitorEnv) {
+            try {
+              pickerPromise = win.showSaveFilePicker({
+                suggestedName: filename,
+                types: [{ description: 'ZIP 备份', accept: { 'application/zip': ['.zip'] } }],
+              });
+            } catch (e) { /* API 不支持时降级 */ }
+          }
           dlgSel.close();
           // 计算文件前缀
           var filePrefixes = selectedIds.map(function (id) {
@@ -754,15 +748,14 @@
             if (p.type === 'pdf-white') return 'resource/white/';
             return 'resource/' + (p.book || p.bookLetter) + '/';
           });
-          _doExport(selectedIds, filePrefixes);
+          _doExport(selectedIds, filePrefixes, pickerPromise);
         });
       });
     }).catch(function (err) {
-      if (pickerPromise) pickerPromise.catch(function () {});
       console.error('[SongResources] 读取已安装资源失败:', err);
     });
 
-    function _doExport(selectedIds, filePrefixes) {
+    function _doExport(selectedIds, filePrefixes, pickerPromise) {
       var dlg = win.CX.openDialog({
         id: 'sgBackupExportDlg',
         html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
@@ -772,7 +765,7 @@
           '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
         '</div>',
       });
-      if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; }
+      if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; } // 若用户在此前关闭了 picker 也静默取消
       var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
       var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
       var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
