@@ -164,7 +164,11 @@ def generate_version():
 def inject_servers():
     """将 config.yaml 中的 servers 配置注入到 output/index.html"""
     import json
-    import yaml
+    try:
+        import yaml
+    except ImportError:
+        print('⚠ 缺少 pyyaml，请执行 pip install pyyaml')
+        return
     config_path = ROOT / 'config.yaml'
     index_path = OUTPUT / 'index.html'
     if not config_path.exists() or not index_path.exists():
