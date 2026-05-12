@@ -133,11 +133,14 @@
     var el = document.getElementById('catView');
     if (!el || el.classList.contains('open')) return;
     el.classList.add('open');
+    var homeEl = document.getElementById('homeView');
+    if (homeEl) homeEl.classList.add('cat-open');
     if (window.CX && window.CX.backStack) {
       window.CX.backStack.push(function () {
-        // 系统返回键：直接隐藏，不再 pop
         var cv = document.getElementById('catView');
         if (cv) cv.classList.remove('open');
+        var hv = document.getElementById('homeView');
+        if (hv) hv.classList.remove('cat-open');
       });
     }
   }
@@ -146,6 +149,8 @@
     var el = document.getElementById('catView');
     if (!el) return;
     el.classList.remove('open');
+    var homeEl = document.getElementById('homeView');
+    if (homeEl) homeEl.classList.remove('cat-open');
     if (window.CX && window.CX.backStack) window.CX.backStack.pop();
   }
 
@@ -265,7 +270,7 @@
       '</div>';
 
     document.getElementById('sgCatBackBtn').addEventListener('click', function () {
-      closeCatOverlay(); showMain('homeView');
+      closeCatOverlay();
     });
     document.getElementById('sgCatSearchBtn').addEventListener('click', openSearchOverlay);
   }
@@ -346,7 +351,6 @@
     songCards.addEventListener('click', function (e) {
       var card = e.target.closest('.sg-song-card');
       if (!card) return;
-      closeCatOverlay();
       var path = card.getAttribute('data-path');
       var s = songByPath[path] || {};
       openPdf(
@@ -383,20 +387,19 @@
     if (!app) return;
     app.innerHTML =
       '<div class="sg-viewer-bar" id="sgViewerBar">' +
-        '<button class="sg-viewer-back-btn" id="sgViewerBackBtn">← 目录</button>' +
+        '<button class="sg-white-toggle" id="sgBtnWhite" style="visibility:hidden">白版</button>' +
         '<span class="sg-viewer-title" id="sgViewerTitle"></span>' +
-        '<button class="sg-cat-search-btn" id="sgViewerSearchBtn">🔍</button>' +
+        '<button class="sg-cat-search-btn" id="sgBtnSettings">⚙</button>' +
       '</div>' +
       '<div class="sg-canvas-wrap" id="sgCanvasWrap"><div class="sg-loading">请选择诗歌</div></div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
-        '<button class="sg-bottom-btn" id="sgBtnWhite" style="display:none"><span class="sg-bottom-icon" style="font-size:20px;font-weight:700">白</span><span class="sg-bottom-label">白版</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnPlay" style="display:none"><span class="sg-bottom-icon">♪</span><span class="sg-bottom-label">播放</span></button>' +
-        '<button class="sg-bottom-btn" id="sgBtnSettings"><span class="sg-bottom-icon">⚙</span><span class="sg-bottom-label">设置</span></button>' +
       '</div>';
 
-    document.getElementById('sgViewerBackBtn').addEventListener('click', function () {
-      if (currentCat) openCategory(currentCat); else showMain('homeView');
+    document.getElementById('sgBtnToc').addEventListener('click', function () {
+      showMain('homeView');
       if (window.CX && window.CX.backStack) window.CX.backStack.pop();
     });
     document.getElementById('sgBtnWhite').addEventListener('click', toggleWhiteMode);
@@ -411,7 +414,6 @@
       e.stopPropagation(); // 防止冰泡触发 theme-toggle 全局监听器将面板立即关闭
       if (window.toggleThemePanel) window.toggleThemePanel();
     });
-    document.getElementById('sgViewerSearchBtn').addEventListener('click', openSearchOverlay);
     // 单击画布：若工具栏已显示则立即隐藏，否则显示
     document.getElementById('sgCanvasWrap').addEventListener('click', function () {
       var nav = document.getElementById('sgBottomNav');
@@ -513,8 +515,8 @@
     if (titleEl) titleEl.textContent = label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.display = 'none'; // 由 _updateWhiteBtn 异步决定
-      wBtn.querySelector('.sg-bottom-label').textContent = '白版';
+      wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
+      wBtn.textContent = '白版';
       wBtn.classList.remove('active');
     }
     showMain('app');
@@ -536,12 +538,12 @@
     var wBtn = document.getElementById('sgBtnWhite');
     if (isWhiteMode) {
       isWhiteMode = false;
-      if (wBtn) { wBtn.querySelector('.sg-bottom-label').textContent = '白版'; wBtn.classList.remove('active'); }
+      if (wBtn) { wBtn.textContent = '白版'; wBtn.classList.remove('active'); }
       renderPdf(currentSong.path, null);
     } else {
       if (!currentSong.whitePdf || !currentSong.whitePage) return;
       isWhiteMode = true;
-      if (wBtn) { wBtn.querySelector('.sg-bottom-label').textContent = '彩版'; wBtn.classList.add('active'); }
+      if (wBtn) { wBtn.textContent = '彩版'; wBtn.classList.add('active'); }
       renderPdf(currentSong.whitePdf, currentSong.whitePage);
     }
   }
@@ -646,8 +648,8 @@
     if (titleEl) titleEl.textContent = entry.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.display = 'none'; // 由 _updateWhiteBtn 异步决定
-      wBtn.querySelector('.sg-bottom-label').textContent = '白版';
+      wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
+      wBtn.textContent = '白版';
       wBtn.classList.remove('active');
     }
     _updateWhiteBtn(currentSong);
@@ -671,9 +673,8 @@
     if (titleEl) titleEl.textContent = s.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.display = 'none'; // 由 _updateWhiteBtn 异步决定
-      var lbl = wBtn.querySelector('.sg-bottom-label');
-      if (lbl) lbl.textContent = isWhiteMode ? '彩版' : '白版';
+      wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
+      wBtn.textContent = isWhiteMode ? '彩版' : '白版';
       wBtn.classList.toggle('active', isWhiteMode);
     }
     _updateWhiteBtn(s);
@@ -694,20 +695,20 @@
     var wBtn = document.getElementById('sgBtnWhite');
     if (!wBtn) return;
     if (!song || !song.whitePdf || !song.whitePage) {
-      wBtn.style.display = 'none';
+      wBtn.style.visibility = 'hidden';
       return;
     }
     // 先隐藏，异步检查后再决定
-    wBtn.style.display = 'none';
+    wBtn.style.visibility = 'hidden';
     if (window.SongResources && window.SongResources.resolvePdf) {
       window.SongResources.resolvePdf(song.whitePdf).then(function (localUrl) {
         var btn = document.getElementById('sgBtnWhite');
         if (btn && currentSong && currentSong.path === song.path) {
-          btn.style.display = localUrl ? '' : 'none';
+          btn.style.visibility = localUrl ? 'visible' : 'hidden';
         }
       });
     } else {
-      wBtn.style.display = '';
+      wBtn.style.visibility = 'visible';
     }
   }
 

@@ -69,9 +69,11 @@
                 .sg-cat-name{flex:1;font-size:17px;font-weight:500;color:var(--text)}
                 .sg-cat-count{font-size:12px;color:var(--text-muted);flex-shrink:0}
                 .sg-cat-arrow{color:var(--text-muted);font-size:20px;flex-shrink:0}
-                /* 分类目录视图（固定遮罩） */
-                #catView{position:fixed;inset:0;z-index:300;display:none;flex-direction:column;background:var(--surface)}
-                #catView.open{display:flex}
+                /* 分类目录视图（内嵌在首页） */
+                #homeView.cat-open{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)}
+                #homeView.cat-open>#homePanel{display:none}
+                #catView{display:none;flex:1;flex-direction:column;min-height:0}
+                #homeView.cat-open>#catView{display:flex}
                 .sg-cat-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
                 .sg-cat-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
                 .sg-cat-badge{flex:1;text-align:center;padding:4px 10px;background:none;color:var(--text);border-radius:12px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 4px}
@@ -240,25 +242,26 @@
 
         <!-- ── 首页（分类卡片） -->
     <div id="homeView">
-        <div class="sg-home-top">
-            <h1 id="mainLogo" class="sg-home-logo">🎵 诗歌</h1>
-            <div class="sg-home-search-bar" id="sgHomeSearchBar">
-                <span class="sg-home-search-icon">🔍</span>
-                <span class="sg-home-search-placeholder">搜索诗歌名/歌词/序号</span>
-                <span class="sg-home-search-note">♪</span>
+        <div id="homePanel">
+            <div class="sg-home-top">
+                <h1 id="mainLogo" class="sg-home-logo">🎵 诗歌</h1>
+                <div class="sg-home-search-bar" id="sgHomeSearchBar">
+                    <span class="sg-home-search-icon">🔍</span>
+                    <span class="sg-home-search-placeholder">搜索诗歌名/歌词/序号</span>
+                    <span class="sg-home-search-note">♪</span>
+                </div>
+            </div>
+            <div class="sg-cat-grid" id="sgCatGrid">
+                <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:60%"></div></div>
+                <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:50%"></div></div>
+            </div>
+            <div class="footer">
+                <p class="footer-meta" id="footerMeta"></p>
             </div>
         </div>
-        <div class="sg-cat-grid" id="sgCatGrid">
-            <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:60%"></div></div>
-            <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:50%"></div></div>
-        </div>
-        <div class="footer">
-            <p class="footer-meta" id="footerMeta"></p>
-        </div>
+        <!-- ── 分类目录视图（内嵌，点击诗歌本后展开） -->
+        <div id="catView"></div>
     </div>
-
-    <!-- ── 分类目录视图（默认隐藏） -->
-    <div id="catView"></div>
 
     <!-- ── PDF 查看器（默认隐藏） -->
     <div id="app"></div>
