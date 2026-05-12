@@ -987,8 +987,18 @@
       if (token !== _renderToken) return;
       _pdfDocCache[pdfPath] = pdf;
       inner.innerHTML = '';
-      if (singlePage) { renderSinglePage(pdf, inner, singlePage, token); }
-      else { renderAllPages(pdf, inner, token); }
+      if (singlePage) {
+        renderSinglePage(pdf, inner, singlePage, token);
+      } else {
+        // 若有离屏预渲染的第1页，立即 append 触发首帧回调（动画零延迟启动）
+        var cached1 = _pdfPageCache[pdfPath] || null;
+        if (cached1) {
+          inner.appendChild(cached1.canvas);
+          _revealApp();
+          if (inner._onFirstCanvas) { var cb = inner._onFirstCanvas; inner._onFirstCanvas = null; cb(); }
+        }
+        renderAllPages(pdf, inner, token, cached1);
+      }
       _preloadAdjacentPdfs();
     }
 
@@ -1211,7 +1221,8 @@
     return { url: src, useSystemFonts: false };
   }
 
-  function renderAllPages(pdf, wrap, token) {
+  // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
+  function renderAllPages(pdf, wrap, token, cachedPage1) {
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
     var dpr = window.devicePixelRatio || 1;
     var chain = Promise.resolve();
@@ -1229,6 +1240,15 @@
             canvas.height = vp.height;
             canvas.style.width  = (vp.width  / dpr) + 'px';
             canvas.style.height = (vp.height / dpr) + 'px';
+            if (n === 1 && cachedPage1) {
+              // 第1页已用预渲染 canvas 占位，渲染完后无感替换（精确尺寸）
+              return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+                if (token !== _renderToken) return;
+                if (wrap && cachedPage1.canvas.parentNode === wrap) {
+                  wrap.replaceChild(canvas, cachedPage1.canvas);
+                }
+              });
+            }
             if (wrap) wrap.appendChild(canvas);
             if (n === 1) {
               _revealApp();

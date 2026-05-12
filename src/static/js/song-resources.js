@@ -344,9 +344,21 @@
           return reader.read().then(function (result) {
             if (result.done) {
               var total = chunks.reduce(function (s, c) { return s + c.length; }, 0);
-              var merged = new Uint8Array(total);
+              var merged;
+              try {
+                merged = new Uint8Array(total);
+              } catch (allocErr) {
+                chunks = []; // 释放 chunks
+                var mb = Math.round(total / 1024 / 1024);
+                return Promise.reject(new Error('内存不足（需约 ' + mb + ' MB），请关闭其他应用后重试'));
+              }
               var offset = 0;
-              chunks.forEach(function (c) { merged.set(c, offset); offset += c.length; });
+              // 边 shift 边复制，逐步释放旧 chunk 引用，降低峰値内存
+              while (chunks.length) {
+                var c = chunks.shift();
+                merged.set(c, offset);
+                offset += c.length;
+              }
               return merged.buffer;
             }
             chunks.push(result.value);
@@ -397,7 +409,14 @@
       })
       .then(function (arrayBuf) {
         if (onProgress) onProgress(0.5, 0, 'unzip');
-        return new win.JSZip().loadAsync(arrayBuf);
+        return new win.JSZip().loadAsync(arrayBuf).catch(function (e) {
+          // JSZip 内部分配失败（内存不足）
+          if (e && (e.message || '').toLowerCase().indexOf('allocat') !== -1) {
+            var mb = Math.round(arrayBuf.byteLength / 1024 / 1024);
+            throw new Error('解压失败：内存不足（' + mb + ' MB），请关闭其他应用后重试');
+          }
+          throw e;
+        });
       })
       .then(function (zip) {
         if (onProgress) onProgress(0.6, 0, 'extract');
@@ -1199,7 +1218,18 @@
         if (done >= total) return Promise.resolve();
         var key = data.fileKeys[done];
         return idbGet(STORE_FILES, key).then(function (buf) {
-          if (buf) zip.file(key, buf);
+          if (buf) {
+            try {
+              zip.file(key, buf);
+            } catch (allocErr) {
+              zip = null; // 释放已积累内存，帮助 GC
+              var msg = (allocErr.message || '').toLowerCase();
+              if (msg.indexOf('allocat') !== -1 || msg.indexOf('memory') !== -1) {
+                throw new Error('内存不足，无法打包备份（共 ' + total + ' 个文件），请关闭其他应用后重试');
+              }
+              throw allocErr;
+            }
+          }
           done++;
           if (onProgress) onProgress(done / total * 0.6);
           return readNext();
@@ -1209,6 +1239,11 @@
         // 不压缩（MP3/PDF 已经是压缩格式）
         return zip.generateAsync({ type: 'blob', compression: 'STORE' }, function (meta) {
           if (onProgress) onProgress(0.6 + meta.percent / 100 * 0.35);
+        }).catch(function (e) {
+          if (e && (e.message || '').toLowerCase().indexOf('allocat') !== -1) {
+            throw new Error('内存不足，无法生成备份 ZIP，请关闭其他应用后重试');
+          }
+          throw e;
         });
       });
     });
