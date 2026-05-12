@@ -627,8 +627,8 @@
       var CHUNK_SIZE = 512 * 1024; // 512 KB per chunk
       var totalChunks = Math.ceil(blob.size / CHUNK_SIZE);
       var dirs = [
-        { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
-        { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
+        { directory: 'EXTERNAL_STORAGE', path: 'Download/' + filename, label: '下载文件夹' },
+        { directory: 'EXTERNAL', path: 'Download/' + filename, label: 'App 外部目录' },
       ];
       var chosenDir = null;
 
@@ -709,6 +709,13 @@
           if (!installedPacks.some(function (p) { return p.id === id; })) {
             installedPacks.push({ id: id, name: id });
           }
+        });
+        // 排序：PDF 类（pdf-all / pdf / pdf-white）在前，MP3 在后
+        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3 };
+        installedPacks.sort(function (a, b) {
+          var oa = (_typeOrder[a.type] !== undefined ? _typeOrder[a.type] : 4);
+          var ob = (_typeOrder[b.type] !== undefined ? _typeOrder[b.type] : 4);
+          return oa !== ob ? oa - ob : (a.id < b.id ? -1 : 1);
         });
 
         function _packLabel(p) {
@@ -894,14 +901,55 @@
 
   function _showBackupImportDlg() {
     if (!win.CX || !win.CX.openDialog) return;
-    var input = document.createElement('input');
-    input.type = 'file'; input.accept = '.zip';
-    input.style.display = 'none';
-    document.body.appendChild(input);
-    input.addEventListener('change', function () {
-      var file = input.files && input.files[0];
-      document.body.removeChild(input);
-      if (!file) return;
+    var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
+
+    // Capacitor 环境：检查上次备份记录，提供直接恢复选项（绕过文件选择器路径限制）
+    var lastBackupInfo = null;
+    if (isCapacitorEnv) {
+      try {
+        var _raw = localStorage.getItem('cx_last_backup_info');
+        if (_raw) {
+          var _info = JSON.parse(_raw);
+          // 仅使用 30 天内的备份记录
+          if (_info && _info.path && _info.directory && _info.ts && (Date.now() - _info.ts) < 30 * 86400000) {
+            lastBackupInfo = _info;
+          }
+        }
+      } catch(e) {}
+    }
+
+    if (isCapacitorEnv && lastBackupInfo) {
+      // 显示两个选项：直接恢复（Filesystem API）+ 文件选择器
+      var _date = new Date(lastBackupInfo.ts).toLocaleDateString('zh-CN');
+      var dlgChoice = win.CX.openDialog({
+        id: 'sgBackupImportChoiceDlg',
+        html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+          '<div style="font-size:15px;font-weight:600;margin-bottom:14px">📂 恢复资源</div>' +
+          '<button id="sgImportDirect" class="action-btn primary" style="width:100%;margin-bottom:10px;line-height:1.5">' +
+            '⚡ 直接恢复上次备份<br>' +
+            '<small style="font-weight:400;opacity:.8">' + _date + '  ' + (lastBackupInfo.filename || '') + '</small>' +
+          '</button>' +
+          '<button id="sgImportPicker" class="action-btn" style="width:100%;margin-bottom:10px">📁 从文件选择备份文件</button>' +
+          '<button id="sgImportCancel" class="action-btn" style="width:100%">取消</button>' +
+        '</div>',
+      });
+      if (!dlgChoice) return;
+      dlgChoice.mask.querySelector('#sgImportCancel').addEventListener('click', dlgChoice.close);
+      dlgChoice.mask.querySelector('#sgImportDirect').addEventListener('click', function () {
+        dlgChoice.close();
+        _importFromCapacitorPath(lastBackupInfo);
+      });
+      dlgChoice.mask.querySelector('#sgImportPicker').addEventListener('click', function () {
+        dlgChoice.close();
+        _openFilePicker();
+      });
+    } else {
+      _openFilePicker();
+    }
+
+    function _importFromCapacitorPath(info) {
+      var Filesystem = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem;
+      if (!Filesystem) { _openFilePicker(); return; }
       var dlg = win.CX.openDialog({
         id: 'sgBackupImportDlg',
         html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
@@ -916,20 +964,74 @@
       var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
       var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
       if (closeEl) closeEl.addEventListener('click', dlg.close);
+
+      // 通过 Capacitor Filesystem 直接读取文件，绕过 Android 文件选择器的路径限制
+      Filesystem.readFile({ path: info.path, directory: info.directory })
+        .then(function (res) {
+          if (msgEl) msgEl.textContent = '正在解码备份数据…';
+          var b64 = res.data;
+          var bStr = atob(b64);
+          var bytes = new Uint8Array(bStr.length);
+          for (var i = 0; i < bStr.length; i++) bytes[i] = bStr.charCodeAt(i);
+          var file = new File([bytes], info.filename || 'backup.zip', { type: 'application/zip' });
+          _runImport(dlg, msgEl, progEl, closeEl, file);
+        })
+        .catch(function () {
+          // 文件已删除或路径变化，提示用手动选择
+          if (msgEl) msgEl.textContent = '⚠️ 未找到上次备份文件，请手动选择';
+          if (closeEl) {
+            closeEl.textContent = '手动选择文件';
+            closeEl.style.display = '';
+            closeEl.addEventListener('click', function () { dlg.close(); _openFilePicker(); });
+          }
+        });
+    }
+
+    function _openFilePicker() {
+      var input = document.createElement('input');
+      input.type = 'file'; input.accept = '.zip';
+      input.style.display = 'none';
+      document.body.appendChild(input);
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        document.body.removeChild(input);
+        if (!file) return;
+        var dlg = win.CX.openDialog({
+          id: 'sgBackupImportDlg',
+          html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
+            '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
+            '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+            '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>' +
+          '</div>',
+        });
+        if (!dlg) return;
+        var msgEl   = dlg.mask.querySelector('#sgBackupImportMsg');
+        var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
+        var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
+        if (closeEl) closeEl.addEventListener('click', dlg.close);
+        _runImport(dlg, msgEl, progEl, closeEl, file);
+      });
+      input.click();
+    }
+
+    function _runImport(dlg, msgEl, progEl, closeEl, file) {
       importBackup(file, function (ratio) {
         if (progEl) progEl.value = Math.round(ratio * 100);
         if (msgEl) msgEl.textContent = '正在恢复资源… ' + Math.round(ratio * 100) + '%';
       }).then(function (result) {
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
-        _needsReload = true; // 恢复完成，关闭时刷新
+        _needsReload = true;
         if (closeEl) closeEl.style.display = '';
       }).catch(function (err) {
-        if (msgEl) msgEl.textContent = '❌ ' + (err.message || '恢复失败');
+        var errMsg = (err && err.message) ? String(err.message) : '恢复失败';
+        // 防止错误消息中含乱码字节：截断至合理长度
+        if (errMsg.length > 120) errMsg = errMsg.slice(0, 120) + '…';
+        if (msgEl) msgEl.textContent = '❌ ' + errMsg;
         if (closeEl) closeEl.style.display = '';
       });
-    });
-    input.click();
+    }
   }
 
   function showDialog() {
@@ -1425,8 +1527,8 @@
     // 先写到 EXTERNAL（App 私有外部目录，始终可写，无需额外权限）
     // 写完后通过系统分享面板让用户选择保存位置
     var dirs = [
-      { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '公共下载文件夹' },
-      { directory: 'EXTERNAL', path: 'Downloads/' + filename, label: 'App 外部存储' },
+      { directory: 'EXTERNAL_STORAGE', path: 'Download/' + filename, label: '公共下载文件夹' },
+      { directory: 'EXTERNAL', path: 'Download/' + filename, label: 'App 外部存储' },
     ];
     var chosenDir = null;
     var savedUri = null;  // writeFile 返回的完整 file:// URI
@@ -1504,20 +1606,22 @@
         ? decodeURIComponent(savedUri.replace(/^file:\/\//, ''))
         : chosenDir.path;
 
-      // 备份完成：展示分享按钮，不自动弹出系统分享面板
-      var successMsg = '✅ 文件已保存到' + chosenDir.label +
-        '<br><small style="word-break:break-all;user-select:all">' + displayPath + '</small>' +
-        '<br><small style="color:#e67e22">展开分享按钮可发送到其他位置</small>';
+      // 记录备份信息，供恢复时直接读取（绕过文件选择器路径限制）
+      var backupInfo = { path: chosenDir.path, directory: chosenDir.directory, uri: savedUri, filename: filename, ts: Date.now() };
+      try { localStorage.setItem('cx_last_backup_info', JSON.stringify(backupInfo)); } catch(e) {}
+
+      var isPrivatePath = displayPath.indexOf('/Android/data/') !== -1;
+      var shareHint = isPrivatePath
+        ? '<br><small style="color:#e67e22">⚠️ 文件在 App 私有目录，恢复时请点"直接恢复"；或通过分享移到下载文件夹后再用文件选择恢复</small>'
+        : '<br><small style="color:#888">可通过下方分享按钮发送到微信/QQ等位置，或在"下载"文件夹选取恢复</small>';
+
+      var successMsg = '✅ 已保存到' + chosenDir.label +
+        '<br><small style="word-break:break-all;user-select:all;font-size:11px">' + displayPath + '</small>' +
+        shareHint;
       if (Share && savedUri) {
         onDone(successMsg, { type: 'native', uri: savedUri, filename: filename });
       } else {
-        var hint = displayPath.indexOf('/Android/data/') !== -1
-          ? '<br><small style="color:#e67e22">📂 文件管理器 → 内部存储 → Android → data → com.hymn.offline → files → Downloads</small>'
-          : '';
-        onDone('✅ 已保存到' + chosenDir.label +
-          '<br><small style="word-break:break-all;user-select:all">' + displayPath + '</small>' +
-          hint +
-          '<br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>');
+        onDone(successMsg);
       }
     }).catch(onErr);
   }
@@ -1660,7 +1764,13 @@
         unzip.register(win.fflate.UnzipInflate);
 
         unzip.onfile = function (f) {
-          var name   = f.name.replace(/^\/+/, '');
+          var name = f.name.replace(/^\/+/, '');
+          // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径，
+          // 使用 escape/decodeURIComponent 将 Latin-1 字节重新解释为 UTF-8
+          try {
+            var _fixed = decodeURIComponent(escape(name));
+            if (_fixed && _fixed !== name) name = _fixed;
+          } catch (e) { /* 已是有效 UTF-8，忽略错误 */ }
           var isMeta = (name === 'sg-backup-meta.json');
           var fChunks = [];
 
