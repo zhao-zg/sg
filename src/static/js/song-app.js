@@ -565,6 +565,11 @@
 
   function _doOpenPdf(song, label) {
     currentSong = song; isWhiteMode = false;
+    // 若歌曲携带了 catName 且该分类已缓存（搜索跳转时分类必已全量加载），
+    // 重建扁平列表，保证左右滑动在跨分类跳转后依然可用
+    if (song.catName && catCache[song.catName]) {
+      _buildCatSongList(catCache[song.catName]);
+    }
     _catSongIdx = -1;
     for (var i = 0; i < _catSongList.length; i++) {
       if (_catSongList[i].path === song.path) { _catSongIdx = i; break; }
