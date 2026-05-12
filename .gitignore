@@ -39,7 +39,7 @@ android/app/src/main/java/com/Hymn/*
 ios/
 .capacitor/
 resource/bible2/
-
+lovehymn-dev2/
 resource/MP3/
 # PDF 资源大文件（本地保存，通过 R2 分发，不提交 git）
 resource/大本/

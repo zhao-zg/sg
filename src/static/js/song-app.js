@@ -1191,10 +1191,13 @@
       canvas.style.width  = (vp.width  / dpr) + 'px';
       canvas.style.height = (vp.height / dpr) + 'px';
       if (wrap) wrap.appendChild(canvas);
-      _revealApp();
-      // 触发首帧回调（Phase 2/3 的滑动/淡入）
-      if (wrap && wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
-      page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+      // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
+      page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+        if (token !== _renderToken) return;
+        _revealApp();
+        // 触发首帧回调（Phase 2/3 的滑动/淡入）
+        if (wrap && wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
+      });
     }).catch(function (e) {
       if (token !== _renderToken) return;
       if (wrap) wrap.innerHTML = '<div class="sg-loading error">页面加载失败</div>';
@@ -1253,12 +1256,15 @@
               });
             }
             if (wrap) wrap.appendChild(canvas);
-            if (n === 1) {
-              _revealApp();
-              // 触发首帧回调（Phase 2/3 的滑动/淡入）
-              if (wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
-            }
-            return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
+            return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+              if (token !== _renderToken) return;
+              if (n === 1) {
+                _revealApp();
+                // 触发首帧回调（Phase 2/3 的滑动/淡入）
+                if (wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
+              }
+            });
           });
         });
       })(i);

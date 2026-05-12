@@ -160,36 +160,48 @@
         }
     }
     
-    // Blob 转 base64
-    async function blobToBase64(blob, onProgress) {
-        var arrayBuffer = await blob.arrayBuffer();
-        var bytes = new Uint8Array(arrayBuffer);
-        var binary = '';
-        var chunkSize = 8192;
-        
-        for (var i = 0; i < bytes.length; i += chunkSize) {
-            var chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
-            binary += String.fromCharCode.apply(null, chunk);
-            if (onProgress && i % (chunkSize * 10) === 0) {
-                onProgress(Math.round((i / bytes.length) * 100));
-            }
-        }
-        return btoa(binary);
-    }
-    
-    // 保存文件到 Capacitor Filesystem
-    async function saveToFilesystem(filepath, base64Data, directory) {
+    // 分块写入文件到 Capacitor Filesystem
+    // 每次只传 ~512 KB 的 base64（编码后 ~680 KB），避免巨大 JSON 经 Capacitor 桥时 OOM
+    async function saveToFilesystemChunked(filepath, blob, directory, onProgress) {
         var Filesystem = window.Capacitor.Plugins.Filesystem;
         if (!Filesystem) throw new Error('Filesystem 插件未加载');
-        
+
         var dirPath = filepath.substring(0, filepath.lastIndexOf('/'));
         if (dirPath) {
             try {
                 await Filesystem.mkdir({ path: dirPath, directory: directory, recursive: true });
             } catch (e) { }
         }
-        
-        await Filesystem.writeFile({ path: filepath, data: base64Data, directory: directory, recursive: true });
+
+        // 先删除已有文件，防止 append 追加到旧数据后面
+        try { await Filesystem.deleteFile({ path: filepath, directory: directory }); } catch (e) { }
+
+        var WRITE_CHUNK = 512 * 1024; // 512 KB 原始数据 → base64 约 680 KB
+        var offset = 0;
+        var size = blob.size;
+        var first = true;
+
+        while (offset < size) {
+            var end = Math.min(offset + WRITE_CHUNK, size);
+            var chunkBuf = await blob.slice(offset, end).arrayBuffer();
+            var bytes = new Uint8Array(chunkBuf);
+            var binary = '';
+            var inner = 8192;
+            for (var i = 0; i < bytes.length; i += inner) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + inner, bytes.length)));
+            }
+            await Filesystem.writeFile({
+                path: filepath,
+                data: btoa(binary),
+                directory: directory,
+                recursive: true,
+                append: !first,
+            });
+            first = false;
+            offset = end;
+            if (onProgress) onProgress(Math.round((offset / size) * 100));
+        }
+
         var getUriResult = await Filesystem.getUri({ path: filepath, directory: directory });
         return getUriResult.uri;
     }
@@ -410,17 +422,17 @@
                 }
                 
                 if (onProgress) onProgress('下载完成，正在保存...', 80, 0, blob.size);
-                
-                var base64 = await blobToBase64(blob, function(progress) {
-                    if (onProgress) onProgress('正在处理文件 (' + progress + '%)...', 80 + Math.round(progress * 0.1), 0, blob.size);
-                });
-                
-                if (onProgress) onProgress('正在保存到本地...', 90, 0, blob.size);
-                
+
+                // 直接分块写入，不做整体 base64 转换，避免 ~155MB 字符串经 Capacitor 桥时 OOM
                 var fileUri = null, savedDir = null;
                 for (var i = 0; i < saveAttempts.length; i++) {
                     try {
-                        fileUri = await saveToFilesystem(saveAttempts[i].path, base64, saveAttempts[i].dir);
+                        fileUri = await saveToFilesystemChunked(
+                            saveAttempts[i].path, blob, saveAttempts[i].dir,
+                            function(pct) {
+                                if (onProgress) onProgress('正在保存 (' + pct + '%)...', 80 + Math.round(pct * 0.15), 0, blob.size);
+                            }
+                        );
                         savedDir = saveAttempts[i].name;
                         console.log('[APK下载] 文件已保存到:', savedDir, fileUri);
                         break;
