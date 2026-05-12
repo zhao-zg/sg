@@ -1054,7 +1054,7 @@
       oldInner.style.cssText =
         'position:absolute;top:' + (-savedScrollTop) + 'px;left:0;right:0;height:' + oldInnerH + 'px;transform:translateX(0)';
       inner.style.cssText =
-        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(' + startX + '%)';
+        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(' + startX + '%);justify-content:flex-start';
       wrap.appendChild(inner);
 
       // 首帧渲染完成后才开始滑动过渡
