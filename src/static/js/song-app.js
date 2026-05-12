@@ -1010,20 +1010,21 @@
 
       wrap.style.overflow = 'hidden';
 
-      // 固定两个 inner 的绝对定位（inner 不可见，等渲染完再滑入）
+      // 固定两个 inner 的绝对定位（先不设 will-change，避免空白 GPU 纹理导致白帧）
       oldInner.style.cssText =
-        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;will-change:transform;transform:translateX(0)';
+        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(0)';
       inner.style.cssText =
-        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;will-change:transform;transform:translateX(' + startX + '%);opacity:0';
+        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(' + startX + '%)';
       wrap.appendChild(inner);
 
       // 首帧渲染完成后才开始滑动过渡
       var capturedOld = oldInner;
       inner._onFirstCanvas = function () {
         if (token !== _renderToken) return;
-        // 显示新 inner，同时开始双向滑动
-        inner.style.opacity = '';
-        // force layout
+        // 内容已渲染后再提升合成层，GPU 纹理上传的是真实像素，不会白帧
+        inner.style.willChange = 'transform';
+        capturedOld.style.willChange = 'transform';
+        // force layout，确保 GPU 纹理在动画启动前完成上传
         wrap.getBoundingClientRect();
         var trans = 'transform ' + DURATION + 'ms cubic-bezier(.25,.46,.45,.94)';
         inner.style.transition = trans;
