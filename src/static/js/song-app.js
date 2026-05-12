@@ -25,6 +25,14 @@
     var appEl = document.getElementById('app');
     if (appEl) appEl.style.opacity = '1';
     revealBars();
+    // 隐藏冷启动加载页（淡出后移除 DOM）
+    var splash = document.getElementById('sgSplash');
+    if (splash) {
+      splash.classList.add('hide');
+      splash.addEventListener('transitionend', function () {
+        if (splash.parentNode) splash.parentNode.removeChild(splash);
+      }, { once: true });
+    }
   }
 
   // ── 共享引用数据（作者档案 / 经节文本，懒加载）─────────────────────────
@@ -1368,9 +1376,15 @@
       var cat = catCache[catName];
       cat.songs.forEach(function (song) {
         if (isNum && song.no === noMatch) {
-          numResults.push({ cat: cat, song: song, snippet: '' });
+          // 序号精确匹配：附带前80字歌词作为预览
+          numResults.push({ cat: cat, song: song, snippet: escHtml((song.firstVerse || '').slice(0, 80)) });
         } else if (isJianpu && song.jianpu && song.jianpu.indexOf(q) !== -1) {
-          jianpuResults.push({ cat: cat, song: song, snippet: getSnippet(song.jianpu, q) });
+          // 简谱匹配：同时显示简谱高亮片段和歌词片段
+          jianpuResults.push({
+            cat: cat, song: song,
+            jianpuSnippet: getSnippet(song.jianpu, q),
+            snippet: escHtml((song.firstVerse || '').slice(0, 60))
+          });
         } else if (!isNum && !isJianpu && q.length >= 2) {
           var searchIn = (song.firstVerse || '') + ' ' + (song.title || '');
           if (searchIn.indexOf(q) !== -1)
@@ -1412,6 +1426,7 @@
             (title ? '<span class="sg-search-title">' + escHtml(title) + '</span>' : '') +
             '<span class="sg-song-arrow">›</span>' +
           '</div>' +
+          (r.jianpuSnippet ? '<div class="sg-search-jianpu">♩ ' + r.jianpuSnippet + '</div>' : '') +
           (r.snippet ? '<div class="sg-search-snippet">' + r.snippet + '</div>' : '') +
         '</div>';
     });

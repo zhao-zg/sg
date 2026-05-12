@@ -661,12 +661,13 @@
 
       writeChunks(0, 0);
     } else {
+      // Web 路径：传递 blob 与 url 到 onDone，由对话框关闭时再释放
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url; a.download = filename;
       document.body.appendChild(a); a.click();
-      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
-      onDone('✅ 备份文件已下载：' + filename);
+      setTimeout(function () { document.body.removeChild(a); }, 100);
+      onDone('✅ 备份文件已下载：' + filename, { type: 'web', blob: blob, filename: filename, url: url });
     }
   }
 
@@ -756,29 +757,82 @@
     });
 
     function _doExport(selectedIds, filePrefixes, pickerPromise) {
+      var _pendingShareOpts = null; // 备份完成后待分享的参数
       var dlg = win.CX.openDialog({
         id: 'sgBackupExportDlg',
         html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
           '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
           '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在准备…</div>' +
           '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-          '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
+          '<div style="display:flex;gap:8px">' +
+            '<button id="sgBackupShareBtn" class="action-btn" style="display:none;flex:1">📤 分享文件</button>' +
+            '<button id="sgBackupExportClose" class="action-btn" style="display:none;flex:1">关闭</button>' +
+          '</div>' +
         '</div>',
+        onClose: function () {
+          // 关闭对话框时释放 web blob URL
+          if (_pendingShareOpts && _pendingShareOpts.type === 'web' && _pendingShareOpts.url) {
+            try { URL.revokeObjectURL(_pendingShareOpts.url); } catch (e) {}
+          }
+          _pendingShareOpts = null;
+        },
       });
       if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; } // 若用户在此前关闭了 picker 也静默取消
       var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
       var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
       var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
+      var shareEl = dlg.mask.querySelector('#sgBackupShareBtn');
       if (closeEl) closeEl.addEventListener('click', dlg.close);
+      if (shareEl) shareEl.addEventListener('click', function () {
+        if (!_pendingShareOpts) return;
+        var opts = _pendingShareOpts;
+        if (opts.type === 'native') {
+          var Share = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Share;
+          if (Share && opts.uri) {
+            Share.share({ title: opts.filename, url: opts.uri, dialogTitle: '保存备份文件' }).catch(function () {});
+          }
+        } else if (opts.type === 'web') {
+          try {
+            var blob = opts.blob;
+            var file = new File([blob], opts.filename, { type: 'application/zip' });
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+              navigator.share({ files: [file], title: opts.filename }).catch(function (e) {
+                if (e && e.name !== 'AbortError') console.warn('分享失败:', e);
+              });
+            } else {
+              // fallback: 下载
+              var url = opts.url || URL.createObjectURL(blob);
+              var a = document.createElement('a');
+              a.href = url; a.download = opts.filename;
+              document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            }
+          } catch (e) { console.warn('分享失败:', e); }
+        }
+      });
 
       function onProg(ratio) {
         if (progEl) progEl.value = Math.round(ratio * 100);
         if (msgEl) msgEl.textContent = '正在打包… ' + Math.round(ratio * 100) + '%';
       }
-      function onDone(msg) {
+      // shareOpts: { type:'native', uri, filename } | { type:'web', blob, filename, url? } | undefined
+      function onDone(msg, shareOpts) {
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.innerHTML = msg;
         if (closeEl) closeEl.style.display = '';
+        // 展示分享按钮（仅当环境支持时）
+        if (shareOpts && shareEl) {
+          var canShare = false;
+          if (shareOpts.type === 'native') {
+            canShare = !!(win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Share && shareOpts.uri);
+          } else if (shareOpts.type === 'web') {
+            // navigator.share + canShare 或至少可以下载
+            canShare = true;
+          }
+          if (canShare) {
+            _pendingShareOpts = shareOpts;
+            shareEl.style.display = '';
+          }
+        }
       }
       function onErr(err) {
         if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
@@ -1429,26 +1483,13 @@
         ? decodeURIComponent(savedUri.replace(/^file:\/\//, ''))
         : chosenDir.path;
 
-      // 优先用系统分享面板（让用户自选保存位置：下载、微信等）
+      // 备份完成：展示分享按钮，不自动弹出系统分享面板
+      var successMsg = '✅ 文件已保存到' + chosenDir.label +
+        '<br><small style="word-break:break-all;user-select:all">' + displayPath + '</small>' +
+        '<br><small style="color:#e67e22">展开分享按钮可发送到其他位置</small>';
       if (Share && savedUri) {
-        function _deleteTempFile() {
-          Filesystem.deleteFile({ path: chosenDir.path, directory: chosenDir.directory }).catch(function () {});
-        }
-        Share.share({
-          title: filename,
-          url: savedUri,
-          dialogTitle: '保存备份文件',
-        }).then(function () {
-          _deleteTempFile();
-          onDone('✅ 备份已分享：' + filename);
-        }).catch(function () {
-          // 用户取消分享，保留文件并显示路径
-          onDone('✅ 文件已保存到' + chosenDir.label +
-            '<br><small style="word-break:break-all;user-select:all">' + displayPath + '</small>' +
-            '<br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>');
-        });
+        onDone(successMsg, { type: 'native', uri: savedUri, filename: filename });
       } else {
-        // 降级：仅显示路径
         var hint = displayPath.indexOf('/Android/data/') !== -1
           ? '<br><small style="color:#e67e22">📂 文件管理器 → 内部存储 → Android → data → com.hymn.offline → files → Downloads</small>'
           : '';
