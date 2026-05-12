@@ -102,6 +102,10 @@
   function idbSavePartial(packId, received, buf) {
     return idbPut(STORE_TEMP, packId, { received: received, buf: buf });
   }
+  /** 文件级断点续传检查点（v2 格式，替代旧字节级 checkpoint） */
+  function idbSaveFileCheckpoint(packId, extractedFiles) {
+    return idbPut(STORE_TEMP, packId, { v: 2, extractedFiles: extractedFiles });
+  }
   function idbLoadPartial(packId) {
     return idbGet(STORE_TEMP, packId);
   }
@@ -256,242 +260,240 @@
 
   // ── 下载解压 ──────────────────────────────────────────────────────────────
 
-  function ensureJSZip() {
-    if (win.JSZip) return Promise.resolve();
+  function ensureUnzipper() {
+    if (win.fflate) return Promise.resolve();
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = (win.CX_ROOT || './') + 'vendor/jszip.min.js';
-      s.onload  = resolve;
-      s.onerror = function () { reject(new Error('JSZip 加载失败')); };
+      s.src = (win.CX_ROOT || './') + 'vendor/fflate.min.js';
+      s.onload  = function () { win.fflate ? resolve() : reject(new Error('fflate 加载后 window.fflate 未定义')); };
+      s.onerror = function () { reject(new Error('fflate 加载失败')); };
       document.head.appendChild(s);
     });
   }
 
   /**
-   * 下载并解压一个资源包到 IDB。
-   * opts.signal      — AbortSignal（可选，用于暂停/取消）
-   * opts.resumeFrom  — 已下载字节数，用于 Range 请求断点续传
-   * opts.resumeBuf   — 已下载的 ArrayBuffer，拼接到新下载内容前
-   * 暂停时 reject { aborted: true, received, buf }；网络错误正常 reject Error。
+   * 流式下载并解压一个资源包到 IDB（fflate.Unzip 流式解压，边下边写）。
+   * 内存峰值：约 1× 当前提取文件大小，不再合并全量 ZIP 缓冲。
+   *
+   * opts.signal         — AbortSignal（可选，用于暂停/取消）
+   * opts.extractedFiles — 已提取文件列表（文件级断点续传，v2 格式）
+   * opts.resumeFrom     — [旧格式兼容] 已下载字节数
+   * opts.resumeBuf      — [旧格式兼容] 已下载 ArrayBuffer（触发一次性迁移）
+   *
+   * 暂停/中断时保存文件级 checkpoint 到 IDB，reject err.aborted=true。
    */
   function downloadPack(pack, onProgress, opts) {
     opts = opts || {};
-    var signal     = opts.signal     || null;
-    var resumeFrom = opts.resumeFrom || 0;
-    var resumeBuf  = opts.resumeBuf  || null;
+    var signal         = opts.signal         || null;
+    var extractedFiles = opts.extractedFiles || null;
+    var resumeFrom     = opts.resumeFrom     || 0;
+    var resumeBuf      = opts.resumeBuf      || null;
     if (onProgress) onProgress(0);
-    // 先测速选最快 R2 地址，再下载
-    return getManifest().then(function (manifest) {
-      return pickFastestR2(manifest);
+
+    // ── 旧格式兼容：有字节级 buf 时先用 fflate.unzipSync 提取，再切换到文件级续传 ──
+    if (resumeBuf && resumeFrom > 0) {
+      return ensureUnzipper().then(function () {
+        var partialExtracted = {};
+        try {
+          var result = win.fflate.unzipSync(new Uint8Array(resumeBuf));
+          var entries = Object.keys(result).map(function (name) {
+            var key = name.replace(/^\/+/, '');
+            partialExtracted[key] = true;
+            return { key: key, buf: result[name].buffer };
+          });
+          result = null; resumeBuf = null;
+          return idbPutFiles(entries).then(function () {
+            return idbSaveFileCheckpoint(pack.id, Object.keys(partialExtracted));
+          }).then(function () {
+            return downloadPack(pack, onProgress, {
+              signal: signal,
+              extractedFiles: Object.keys(partialExtracted),
+            });
+          });
+        } catch (e) {
+          console.warn('[SongResources] 旧格式断点数据解析失败，重新下载:', e.message);
+          resumeBuf = null;
+          return idbDelPartial(pack.id).then(function () {
+            return downloadPack(pack, onProgress, { signal: signal });
+          });
+        }
+      });
+    }
+
+    // ── 构建已提取文件 Set ──
+    var extractedSet = {};
+    if (extractedFiles) {
+      extractedFiles.forEach(function (f) { extractedSet[f] = true; });
+    }
+
+    return ensureUnzipper().then(function () {
+      return getManifest().then(function (manifest) { return pickFastestR2(manifest); });
     }).then(function (r2Base) {
       var url = r2Base + '/r2-packs/' + pack.file;
-      var fetchOpts = { signal: signal };
-      if (resumeFrom > 0) fetchOpts.headers = { 'Range': 'bytes=' + resumeFrom + '-' };
-    return ensureJSZip()
-      .then(function () { return fetch(url, fetchOpts); })
-      .then(function (r) {
-        // 206 Partial Content = Range 成功；200 = 服务器不支持 Range，降级全量下载
-        if (r.status === 206) {
-          // resumeFrom 保持
-        } else if (r.status === 200) {
-          resumeFrom = 0; resumeBuf = null; // 降级全量
-        } else {
-          throw new Error('下载失败 HTTP ' + r.status + ': ' + url);
-        }
-        var contentLength = parseInt(r.headers.get('content-length') || '0', 10);
-        var totalLength = resumeFrom + contentLength; // 完整文件大小（估算）
-        if (!contentLength || !r.body) {
-          if (onProgress) onProgress(0.4);
-          return r.arrayBuffer().then(function (buf) {
-            if (resumeBuf) {
-              var merged = new Uint8Array(resumeBuf.byteLength + buf.byteLength);
-              merged.set(new Uint8Array(resumeBuf), 0);
-              merged.set(new Uint8Array(buf), resumeBuf.byteLength);
-              return merged.buffer;
-            }
-            return buf;
-          });
-        }
-        // 将 resumeBuf 的 chunk 放入 chunks 初始列表
-        var chunks = resumeBuf ? [new Uint8Array(resumeBuf)] : [];
-        var received = resumeFrom; // 已收到的总字节（含断点前的）
-        var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
-        // 断点续传检查点：每隔 CHECKPOINT_BYTES 将当前进度写入 IDB，
-        // 这样页面刷新/断电后也能从上次位置续传。
-        var CHECKPOINT_BYTES = 4 * 1024 * 1024; // 每 4MB 存一次
-        var _nextCheckpoint = resumeFrom + CHECKPOINT_BYTES;
-        var _checkpointPending = false; // 防止并发写入
-        // _checkpointedReceived：最近一次成功写入 IDB 的字节偏移
-        // 暂停/中断时直接用此值，无需重新合并全部 chunks（避免冻结主线程）
-        var _checkpointedReceived = resumeFrom;
+
+      return new Promise(function (resolve, reject) {
+        var newlyExtracted   = []; // 本次写入 IDB 的文件
+        var pendingWrites    = 0;  // 进行中的 IDB 写操作
+        var pumpDone         = false;
+        var fatalErr         = null;
+        var writeErr         = null;
+        var _checkpointedCount = 0;
+        var CHECKPOINT_EVERY   = 10; // 每 N 个文件存一次文件级 checkpoint
+
         function _saveCheckpoint() {
-          if (_checkpointPending) return;
-          _checkpointPending = true;
-          var sofar = chunks.reduce(function (s, c) { return s + c.length; }, 0);
-          var cpBuf = new Uint8Array(sofar);
-          var off = 0;
-          chunks.forEach(function (c) { cpBuf.set(c, off); off += c.length; });
-          var cpReceived = received; // 快照当前值
-          idbSavePartial(pack.id, cpReceived, cpBuf.buffer).then(function () {
-            _checkpointedReceived = cpReceived; // 只在成功后更新
-            // 将 chunks 折叠为单个已合并 chunk，限制下次合并代价
-            chunks = [cpBuf];
-            _checkpointPending = false;
-          }).catch(function () { _checkpointPending = false; });
+          var all = Object.keys(extractedSet).concat(newlyExtracted);
+          idbSaveFileCheckpoint(pack.id, all).catch(function () {});
+          _checkpointedCount = newlyExtracted.length;
         }
-        var reader = r.body.getReader();
-        function pump() {
-          return reader.read().then(function (result) {
-            if (result.done) {
-              var total = chunks.reduce(function (s, c) { return s + c.length; }, 0);
-              var merged;
-              try {
-                merged = new Uint8Array(total);
-              } catch (allocErr) {
-                chunks = []; // 释放 chunks
-                var mb = Math.round(total / 1024 / 1024);
-                return Promise.reject(new Error('内存不足（需约 ' + mb + ' MB），请关闭其他应用后重试'));
-              }
-              var offset = 0;
-              // 边 shift 边复制，逐步释放旧 chunk 引用，降低峰値内存
-              while (chunks.length) {
-                var c = chunks.shift();
-                merged.set(c, offset);
-                offset += c.length;
-              }
-              return merged.buffer;
-            }
-            chunks.push(result.value);
-            received += result.value.length;
-            _spBytes += result.value.length;
-            var now = Date.now(), dt = now - _spT0;
-            if (dt >= 700) {
-              _spKBs = Math.round(_spBytes / dt * 1000 / 1024);
-              _spBytes = 0; _spT0 = now;
-            }
-            if (onProgress && totalLength) onProgress(0.4 * received / totalLength, _spKBs, 'download');
-            // 达到检查点：后台写入 IDB（fire-and-forget，不阻塞流）
-            if (received >= _nextCheckpoint) {
-              _nextCheckpoint = received + CHECKPOINT_BYTES;
-              _saveCheckpoint();
-            }
-            return pump();
-          }).catch(function (err) {
-            var isAbort = err && (err.name === 'AbortError' || (signal && signal.aborted));
-            // 暂停/中止：直接用最近的 IDB 检查点偏移，跳过大合并
-            // 若尚无检查点（< 4MB），则合并当前少量 chunks（很快）
-            if (isAbort || err) {
-              var abortErr = new Error('aborted');
-              abortErr.aborted = isAbort;
-              if (_checkpointedReceived > 0) {
-                // IDB 已有数据，直接用检查点偏移，buf=null 表示无需再次写入
-                abortErr.received = _checkpointedReceived;
-                abortErr.buf = null;
-              } else {
-                // 还没写过检查点，数据量 < 4MB，合并代价很小
-                var sofar = chunks.reduce(function (s, c) { return s + c.length; }, 0);
-                var sofarbuf = new Uint8Array(sofar);
-                var off = 0;
-                chunks.forEach(function (c) { sofarbuf.set(c, off); off += c.length; });
-                abortErr.received = received;
-                abortErr.buf = sofarbuf.buffer;
-              }
-              if (isAbort) return Promise.reject(abortErr);
-              // 普通网络错误：异步保存进度（不阻塞 reject）
-              if (abortErr.buf) {
-                idbSavePartial(pack.id, abortErr.received, abortErr.buf).catch(function () {});
-              }
-            }
-            return Promise.reject(err);
-          });
-        }
-        return pump();
-      })
-      .then(function (arrayBuf) {
-        if (onProgress) onProgress(0.5, 0, 'unzip');
-        return new win.JSZip().loadAsync(arrayBuf).catch(function (e) {
-          // JSZip 内部分配失败（内存不足）
-          if (e && (e.message || '').toLowerCase().indexOf('allocat') !== -1) {
-            var mb = Math.round(arrayBuf.byteLength / 1024 / 1024);
-            throw new Error('解压失败：内存不足（' + mb + ' MB），请关闭其他应用后重试');
+
+        function tryResolve() {
+          if (!pumpDone || pendingWrites > 0) return;
+          var err = fatalErr || writeErr;
+          if (err) {
+            _saveCheckpoint();
+            reject(err);
+            return;
           }
-          throw e;
-        });
-      })
-      .then(function (zip) {
-        if (onProgress) onProgress(0.6, 0, 'extract');
-        var fileNames = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; });
-        var total = fileNames.length;
-        var done  = 0;
-        var entries = [];
-        function nextFile() {
-          if (done >= total) return Promise.resolve();
-          var name = fileNames[done++];
-          return zip.files[name].async('arraybuffer').then(function (buf) {
-            var key = name.replace(/^\/+/, '');
-            entries.push({ key: key, buf: buf });
-            if (onProgress) onProgress(0.6 + 0.35 * done / total, 0, 'extract');
-            return nextFile();
-          });
+          if (onProgress) onProgress(0.97, 0, 'write');
+          idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+            .then(function () { return idbDelPartial(pack.id); })
+            .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); })
+            .catch(reject);
         }
-        return nextFile().then(function () { return entries; });
-      })
-      .then(function (entries) {
-        if (onProgress) onProgress(0.97, 0, 'write');
-        return idbPutFiles(entries).then(function () {
-          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() });
+
+        // ── fflate.Unzip 流式解压 ──
+        var unzip = new win.fflate.Unzip();
+        unzip.register(win.fflate.UnzipInflate);
+
+        unzip.onfile = function (file) {
+          var name = file.name.replace(/^\/+/, '');
+
+          // 已提取过（断点续传 skip）：仍需 start() 消耗数据，但丢弃输出
+          if (extractedSet[name]) {
+            file.ondata = function () {};
+            file.start();
+            return;
+          }
+
+          var fileChunks = [];
+          var fileHasErr = false;
+          file.ondata = function (err, data, final) {
+            if (err) { fileHasErr = true; if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+            if (fileHasErr || fatalErr) return;
+            fileChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
+            if (final) {
+              var total = fileChunks.reduce(function (s, c) { return s + c.length; }, 0);
+              var merged = new Uint8Array(total);
+              var off = 0;
+              fileChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
+              fileChunks = null;
+              pendingWrites++;
+              idbPut(STORE_FILES, name, merged.buffer).then(function () {
+                merged = null;
+                newlyExtracted.push(name);
+                pendingWrites--;
+                if (newlyExtracted.length - _checkpointedCount >= CHECKPOINT_EVERY) _saveCheckpoint();
+                tryResolve();
+              }).catch(function (e) {
+                merged = null;
+                pendingWrites--;
+                if (!writeErr) writeErr = e;
+                tryResolve();
+              });
+            }
+          };
+          file.start();
+        };
+
+        // ── Fetch + pump ──
+        var fetchOpts = {};
+        if (signal) fetchOpts.signal = signal;
+        fetch(url, fetchOpts).then(function (r) {
+          if (!r.ok) throw new Error('下载失败 HTTP ' + r.status + ': ' + url);
+          var contentLength = parseInt(r.headers.get('content-length') || '0', 10);
+          var received = 0;
+          var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
+
+          if (!r.body) {
+            if (onProgress) onProgress(0.2);
+            return r.arrayBuffer().then(function (buf) {
+              try { unzip.push(new Uint8Array(buf), true); buf = null; }
+              catch (e) { fatalErr = e; }
+              pumpDone = true; tryResolve();
+            });
+          }
+
+          var reader = r.body.getReader();
+          function pump() {
+            return reader.read().then(function (result) {
+              if (result.done) {
+                try { unzip.push(new Uint8Array(0), true); }
+                catch (e) { if (!fatalErr) fatalErr = e; }
+                pumpDone = true; tryResolve();
+                return;
+              }
+              var chunk = result.value;
+              received += chunk.length;
+              _spBytes += chunk.length;
+              var now = Date.now(), dt = now - _spT0;
+              if (dt >= 700) { _spKBs = Math.round(_spBytes / dt * 1000 / 1024); _spBytes = 0; _spT0 = now; }
+              if (onProgress && contentLength) onProgress(received / contentLength * 0.95, _spKBs, 'download');
+              try { unzip.push(chunk); }
+              catch (e) { fatalErr = e; pumpDone = true; _saveCheckpoint(); tryResolve(); return; }
+              return pump();
+            }).catch(function (err) {
+              fatalErr = err instanceof Error ? err : new Error(String(err));
+              fatalErr.aborted = !!(err && (err.name === 'AbortError' || (signal && signal.aborted)));
+              pumpDone = true; _saveCheckpoint(); tryResolve();
+            });
+          }
+          return pump();
+        }).catch(function (err) {
+          fatalErr = err instanceof Error ? err : new Error(String(err));
+          fatalErr.aborted = !!(err && (err.name === 'AbortError' || (signal && signal.aborted)));
+          pumpDone = true; tryResolve();
         });
-      })
-      .then(function () { if (onProgress) onProgress(1, 0, 'done'); });
-    }); // end pickFastestR2.then
+      });
+    });
   }
 
   /**
-   * 带自动重试（最多 2 次）的断点续传下载。
-   * 网络错误时保存已收字节到 IDB STORE_TEMP，等 1500ms 后以 Range 请求重试。
-   * 若 signal 已被中止（用户暂停），不重试，直接保存断点数据后 reject。
+   * 带自动重试（最多 2 次）的下载。
+   * 支持文件级断点续传（v2 格式）及旧字节级 checkpoint（v1，一次性迁移）。
+   * 网络错误时等 1500ms 后重试；用户暂停（AbortError）不重试。
    */
   function _downloadPackWithRetry(pack, onProgress, signal, retryState) {
     var MAX_RETRY = 2;
-    retryState = retryState || { retries: 0, resumeFrom: 0, resumeBuf: null };
+    retryState = retryState || { retries: 0 };
 
-    // 首次尝试时，先读取 IDB 中之前暂存的断点数据
-    var loadPartial = retryState.retries === 0 && retryState.resumeFrom === 0
+    // 首次尝试时读取断点数据
+    var loadPartial = retryState.retries === 0
       ? idbLoadPartial(pack.id)
       : Promise.resolve(null);
 
     return loadPartial.then(function (partial) {
-      if (partial && partial.received > 0 && partial.buf) {
-        retryState.resumeFrom = partial.received;
-        retryState.resumeBuf  = partial.buf;
-      }
-      return downloadPack(pack, onProgress, {
-        signal:     signal,
-        resumeFrom: retryState.resumeFrom,
-        resumeBuf:  retryState.resumeBuf,
-      });
-    }).catch(function (err) {
-      // 用户主动暂停：AbortError（fetch 本身抛）或自定义 aborted 标记，均视为暂停
-      var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
-      if (isAbort) {
-        // err.buf = null 表示数据已通过检查点存入 IDB，无需再写
-        if (err && err.received > 0 && err.buf) {
-          return idbSavePartial(pack.id, err.received, err.buf).then(function () {
-            return Promise.reject(err);
-          });
+      var downloadOpts = { signal: signal };
+      if (partial) {
+        if (partial.v === 2 && partial.extractedFiles) {
+          // 新格式：文件级 checkpoint
+          downloadOpts.extractedFiles = partial.extractedFiles;
+        } else if (partial.received > 0 && partial.buf) {
+          // 旧格式：字节级 checkpoint（downloadPack 内部会完成迁移）
+          downloadOpts.resumeFrom = partial.received;
+          downloadOpts.resumeBuf  = partial.buf;
         }
-        return Promise.reject(err);
       }
-      // 网络/HTTP 错误：若 signal 已被 abort（说明期间用户又点了暂停），不重试
-      if (signal && signal.aborted) return Promise.reject(err);
-      // 尝试自动重试
+      return downloadPack(pack, onProgress, downloadOpts);
+    }).catch(function (err) {
+      var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
+      if (isAbort || (signal && signal.aborted)) return Promise.reject(err);
+
       if (retryState.retries < MAX_RETRY) {
         retryState.retries++;
         console.warn('[SongResources] 下载失败，' + retryState.retries + '/' + MAX_RETRY + ' 次重试: ' + (err.message || err));
-        // 通知 UI 显示重试提示（ratio=-1 为约定信号）
         if (onProgress) onProgress(-1, 0, 'retry:' + retryState.retries + ':' + MAX_RETRY);
         return new Promise(function (res) { setTimeout(res, 1500); }).then(function () {
-          if (signal && signal.aborted) return Promise.reject(err); // 等待期间用户暂停
+          if (signal && signal.aborted) return Promise.reject(err);
           return _downloadPackWithRetry(pack, onProgress, signal, retryState);
         });
       }
@@ -589,72 +591,111 @@
     });
   }
 
+  /**
+   * Blob 路径：将备份 Blob 保存到磁盘（Capacitor Filesystem 或 <a> 触发下载）。
+   */
+  function _saveBlobBackup(blob, filename, isCapacitorEnv, onDone, onErr, msgEl) {
+    if (isCapacitorEnv && win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem) {
+      var Filesystem = win.Capacitor.Plugins.Filesystem;
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        var base64 = (e.target.result + '').split(',')[1] || e.target.result;
+        var dirs = [
+          { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
+          { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
+        ];
+        function tryDir(idx) {
+          if (idx >= dirs.length) { onErr(new Error('无法写入外部存储')); return; }
+          var d = dirs[idx];
+          Filesystem.writeFile({ path: d.path, data: base64, directory: d.directory, recursive: true })
+            .then(function () {
+              onDone('✅ 已保存到' + d.label + '<br><small style="word-break:break-all">' + d.path + '</small><br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>');
+            })
+            .catch(function () { tryDir(idx + 1); });
+        }
+        tryDir(0);
+      };
+      reader.readAsDataURL(blob);
+    } else {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+      onDone('✅ 备份文件已下载：' + filename);
+    }
+  }
+
   function _showBackupExportDlg() {
     if (!win.CX || !win.CX.openDialog) return;
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
+    var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
+
+    // ── 优先 File System Access API（Chrome/Edge 86+，流式写盘，内存最低）──
+    // 必须在用户手势作用域内立即调用（此函数由按钮点击触发）
+    var pickerPromise = null;
+    if (win.showSaveFilePicker && !isCapacitorEnv) {
+      try {
+        pickerPromise = win.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: 'ZIP 备份', accept: { 'application/zip': ['.zip'] } }],
+        });
+      } catch (e) { /* API 不支持时降级 */ }
+    }
+
     var dlg = win.CX.openDialog({
       id: 'sgBackupExportDlg',
       html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
         '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
-        '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取本地资源…</div>' +
+        '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在准备…</div>' +
         '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
         '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
       '</div>',
     });
-    if (!dlg) return;
+    if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; }
     var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
     var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
     var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
     if (closeEl) closeEl.addEventListener('click', dlg.close);
-    exportBackup(function (ratio) {
+
+    function onProg(ratio) {
       if (progEl) progEl.value = Math.round(ratio * 100);
-      if (msgEl) {
-        if (ratio < 0.6) msgEl.textContent = '正在打包文件… ' + Math.round(ratio / 0.6 * 100) + '%';
-        else msgEl.textContent = '正在生成 ZIP… ' + Math.round((ratio - 0.6) / 0.4 * 100) + '%';
-      }
-    }).then(function (blob) {
-      var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
-      if (isCapacitorEnv && win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem) {
-        var Filesystem = win.Capacitor.Plugins.Filesystem;
-        var reader = new FileReader();
-        reader.onload = function (e) {
-          var base64 = (e.target.result + '').split(',')[1] || e.target.result;
-          var dirs = [
-            { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
-            { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
-          ];
-          function tryDir(idx) {
-            if (idx >= dirs.length) {
-              if (msgEl) msgEl.textContent = '保存失败：无法写入外部存储';
-              if (closeEl) closeEl.style.display = '';
-              return;
-            }
-            var d = dirs[idx];
-            Filesystem.writeFile({ path: d.path, data: base64, directory: d.directory, recursive: true })
-              .then(function () {
-                if (progEl) progEl.value = 100;
-                if (msgEl) msgEl.innerHTML = '✅ 已保存到' + d.label + '<br><small style="word-break:break-all">' + d.path + '</small><br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>';
-                if (closeEl) closeEl.style.display = '';
-              })
-              .catch(function () { tryDir(idx + 1); });
-          }
-          tryDir(0);
-        };
-        reader.readAsDataURL(blob);
-      } else {
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url; a.download = filename;
-        document.body.appendChild(a); a.click();
-        setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
-        if (progEl) progEl.value = 100;
-        if (msgEl) msgEl.textContent = '✅ 备份文件已下载：' + filename;
-        if (closeEl) closeEl.style.display = '';
-      }
-    }).catch(function (err) {
+      if (msgEl) msgEl.textContent = '正在打包… ' + Math.round(ratio * 100) + '%';
+    }
+    function onDone(msg) {
+      if (progEl) progEl.value = 100;
+      if (msgEl) msgEl.innerHTML = msg;
+      if (closeEl) closeEl.style.display = '';
+    }
+    function onErr(err) {
       if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
       if (closeEl) closeEl.style.display = '';
-    });
+    }
+    function fallbackBlob() {
+      exportBackup(onProg).then(function (blob) {
+        _saveBlobBackup(blob, filename, isCapacitorEnv, onDone, onErr, msgEl);
+      }).catch(onErr);
+    }
+
+    if (pickerPromise) {
+      // ① File System Access API：流式写文件，内存峰值 ≈ 1 个文件大小
+      pickerPromise.then(function (fileHandle) {
+        if (msgEl) msgEl.textContent = '正在准备数据…';
+        return fileHandle.createWritable().then(function (writer) {
+          return _buildExportZip(function (chunk) { writer.write(chunk); }, onProg)
+            .then(function () { return writer.close(); });
+        }).then(function () {
+          onDone('✅ 备份已保存：' + filename);
+        });
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') { dlg.close(); return; } // 用户取消选择器
+        console.warn('[SongResources] File System Access API 失败，降级 Blob:', err.message);
+        fallbackBlob();
+      });
+    } else {
+      // ② Capacitor Filesystem 或 ③ Blob <a> 下载
+      fallbackBlob();
+    }
   }
 
   function _showBackupImportDlg() {
@@ -683,7 +724,7 @@
       if (closeEl) closeEl.addEventListener('click', dlg.close);
       importBackup(file, function (ratio) {
         if (progEl) progEl.value = Math.round(ratio * 100);
-        if (msgEl) msgEl.textContent = '正在写入本地数据库… ' + Math.round(ratio * 100) + '%';
+        if (msgEl) msgEl.textContent = '正在恢复资源… ' + Math.round(ratio * 100) + '%';
       }).then(function (result) {
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
@@ -952,9 +993,6 @@
             if (s.onUpdate) s.onUpdate(s.progress, s.speedKBs, s.packIdx, s.packCount, null, s.stage);
             _updateFloatingIndicator();
           }, packAc ? packAc.signal : null)
-          .then(function () {
-            return idbDelPartial(pack.id);
-          })
           .then(next)
           .catch(function (err) {
             var s = _activeDownloads[rowKey];
@@ -1047,7 +1085,6 @@
           if (ss.onUpdate) ss.onUpdate(ss.progress, ss.speedKBs, ss.packIdx, ss.packCount, null, ss.stage);
           _updateFloatingIndicator();
         }, packAc ? packAc.signal : null)
-        .then(function () { return idbDelPartial(pack.id); })
         .then(next)
         .catch(function (err) {
           var ss = _activeDownloads[rowKey];
@@ -1176,27 +1213,28 @@
   // ── 备份导出 ──────────────────────────────────────────────────────────────
 
   /**
-   * 将 IndexedDB 中所有已下载资源打包成 zip blob
-   * onProgress(0~1) 进度回调
+   * 内部：流式构建备份 ZIP（fflate.Zip + ZipPassThrough，STORE 无压缩）。
+   * onChunk(chunk: Uint8Array) — fflate 每生成一段输出时调用（可直接写文件流）
+   * onProgress(0~1)           — 可选进度回调
+   * 返回 Promise<void>（zip.end() final 后 resolve）
+   *
+   * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
    */
-  function exportBackup(onProgress) {
-    return ensureJSZip().then(function () {
+  function _buildExportZip(onChunk, onProgress) {
+    return ensureUnzipper().then(function () {
       return openDb();
     }).then(function (db) {
       return new Promise(function (resolve, reject) {
         var tx = db.transaction([STORE_FILES, STORE_PACKS], 'readonly');
         var fileKeys = [];
         var packMeta = {};
-        var allPackVals = [];
-        var allPackKeys = [];
-        var pending = 2;
+        var pending  = 2;
         function done() { if (--pending === 0) resolve({ fileKeys: fileKeys, packMeta: packMeta }); }
 
         var fkReq = tx.objectStore(STORE_FILES).getAllKeys();
         fkReq.onsuccess = function () { fileKeys = fkReq.result || []; done(); };
         fkReq.onerror   = function () { reject(fkReq.error); };
 
-        // 读取 packs store：getAllKeys + getAll 不能保证顺序，改用 cursor
         var packCursor = tx.objectStore(STORE_PACKS).openCursor();
         packCursor.onsuccess = function (e) {
           var cursor = e.target.result;
@@ -1204,104 +1242,178 @@
           else { done(); }
         };
         packCursor.onerror = function () { reject(packCursor.error); };
-
         tx.onerror = function () { reject(tx.error); };
       });
     }).then(function (data) {
       if (data.fileKeys.length === 0) return Promise.reject(new Error('没有已下载的资源，无需备份'));
-      var zip = new win.JSZip();
-      zip.file('sg-backup-meta.json', JSON.stringify(data.packMeta));
 
-      var total = data.fileKeys.length;
-      var done  = 0;
-      function readNext() {
-        if (done >= total) return Promise.resolve();
-        var key = data.fileKeys[done];
-        return idbGet(STORE_FILES, key).then(function (buf) {
-          if (buf) {
-            try {
-              zip.file(key, buf);
-            } catch (allocErr) {
-              zip = null; // 释放已积累内存，帮助 GC
-              var msg = (allocErr.message || '').toLowerCase();
-              if (msg.indexOf('allocat') !== -1 || msg.indexOf('memory') !== -1) {
-                throw new Error('内存不足，无法打包备份（共 ' + total + ' 个文件），请关闭其他应用后重试');
-              }
-              throw allocErr;
+      return new Promise(function (resolve, reject) {
+        var total = data.fileKeys.length;
+        var i     = 0;
+
+        var zip = new win.fflate.Zip(function (err, chunk, final) {
+          if (err) { reject(err); return; }
+          onChunk(chunk);
+          if (final) resolve();
+        });
+
+        // 写入 meta 文件
+        var metaBytes = new TextEncoder().encode(JSON.stringify(data.packMeta));
+        var metaEntry = new win.fflate.ZipPassThrough('sg-backup-meta.json');
+        zip.add(metaEntry);
+        metaEntry.push(metaBytes, true);
+        metaBytes = null;
+
+        function nextFile() {
+          if (i >= total) { zip.end(); return; }
+          var key = data.fileKeys[i++];
+          idbGet(STORE_FILES, key).then(function (buf) {
+            if (buf) {
+              var entry = new win.fflate.ZipPassThrough(key);
+              zip.add(entry);
+              entry.push(new Uint8Array(buf), true);
+              buf = null; // 立即释放，降低峰值内存
             }
-          }
-          done++;
-          if (onProgress) onProgress(done / total * 0.6);
-          return readNext();
-        });
-      }
-      return readNext().then(function () {
-        // 不压缩（MP3/PDF 已经是压缩格式）
-        return zip.generateAsync({ type: 'blob', compression: 'STORE' }, function (meta) {
-          if (onProgress) onProgress(0.6 + meta.percent / 100 * 0.35);
-        }).catch(function (e) {
-          if (e && (e.message || '').toLowerCase().indexOf('allocat') !== -1) {
-            throw new Error('内存不足，无法生成备份 ZIP，请关闭其他应用后重试');
-          }
-          throw e;
-        });
+            if (onProgress) onProgress(i / total * 0.97);
+            setTimeout(nextFile, 0); // 让出主线程，避免 UI 冻结
+          }).catch(reject);
+        }
+        nextFile();
       });
+    });
+  }
+
+  /**
+   * 将 IndexedDB 中所有已下载资源打包成 Blob（Blob fallback 路径）。
+   * 内部使用 _buildExportZip 流式打包；内存峰值约 = ZIP 总大小
+   * （优化前 JSZip 约为 2× 文件总大小）。
+   */
+  function exportBackup(onProgress) {
+    var chunks = [];
+    return _buildExportZip(function (chunk) { chunks.push(chunk); }, onProgress).then(function () {
+      var blob = new Blob(chunks, { type: 'application/zip' });
+      chunks = null;
+      return blob;
     });
   }
 
   // ── 备份导入 ──────────────────────────────────────────────────────────────
 
   /**
-   * 从 zip 文件恢复资源到 IndexedDB
-   * file — File 对象
-   * onProgress(0~1) 进度回调
-   * 返回 Promise<{fileCount, packCount}>
+   * 从 zip 文件流式恢复资源到 IndexedDB。
+   * 分块读取 File（4MB/块）→ fflate.Unzip → 每个文件完成后立即写 IDB，
+   * 写完后立即释放引用。内存峰值：约 1× ZIP 大小 + 1 文件大小
+   * （优化前约 3× ZIP：file buf + JSZip 内部 + entries[] 全积累）。
    */
   function importBackup(file, onProgress) {
-    return ensureJSZip().then(function () {
-      if (file.arrayBuffer) return file.arrayBuffer();
+    return ensureUnzipper().then(function () {
       return new Promise(function (resolve, reject) {
-        var fr = new FileReader();
-        fr.onload  = function (e) { resolve(e.target.result); };
-        fr.onerror = reject;
-        fr.readAsArrayBuffer(file);
-      });
-    }).then(function (buf) {
-      return new win.JSZip().loadAsync(buf);
-    }).then(function (zip) {
-      var metaFile = zip.file('sg-backup-meta.json');
-      return (metaFile ? metaFile.async('string') : Promise.resolve('{}')).then(function (metaStr) {
-        var packMeta = {};
-        try { packMeta = JSON.parse(metaStr || '{}'); } catch (e) {}
-        var fileNames = Object.keys(zip.files).filter(function (n) {
-          return !zip.files[n].dir && n !== 'sg-backup-meta.json';
-        });
-        var total = fileNames.length;
-        var done  = 0;
-        var entries = [];
-        function nextFile() {
-          if (done >= total) return Promise.resolve();
-          var name = fileNames[done++];
-          return zip.files[name].async('arraybuffer').then(function (buf) {
-            entries.push({ key: name.replace(/^\/+/, ''), buf: buf });
-            if (onProgress) onProgress(done / total * 0.85);
-            return nextFile();
-          });
-        }
-        return nextFile().then(function () {
-          return idbPutFiles(entries);
-        }).then(function () {
+        var packMeta      = {};
+        var fileCount     = 0;
+        var pendingWrites = 0;
+        var streamDone    = false;
+        var writeErr      = null;
+        var fileSize      = file.size;
+        var bytesRead     = 0;
+
+        function tryResolve() {
+          if (!streamDone || pendingWrites > 0) return;
+          if (writeErr) { reject(writeErr); return; }
           var promises = Object.keys(packMeta).map(function (packId) {
             return idbPut(STORE_PACKS, packId, packMeta[packId]);
           });
-          return Promise.all(promises);
-        }).then(function () {
-          // 清空 ObjectURL 缓存，让下次访问重建
-          Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
-          _objectUrls = {};
-          if (onProgress) onProgress(1);
-          return { fileCount: entries.length, packCount: Object.keys(packMeta).length };
-        });
+          Promise.all(promises).then(function () {
+            Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
+            _objectUrls = {};
+            if (onProgress) onProgress(1);
+            resolve({ fileCount: fileCount, packCount: Object.keys(packMeta).length });
+          }).catch(reject);
+        }
+
+        var unzip = new win.fflate.Unzip();
+        unzip.register(win.fflate.UnzipInflate);
+
+        unzip.onfile = function (f) {
+          var name   = f.name.replace(/^\/+/, '');
+          var isMeta = (name === 'sg-backup-meta.json');
+          var fChunks = [];
+
+          f.ondata = function (err, data, final) {
+            if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+            fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
+            if (final) {
+              var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
+              var merged = new Uint8Array(total);
+              var off = 0;
+              fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
+              fChunks = null;
+
+              if (isMeta) {
+                try { packMeta = JSON.parse(new TextDecoder().decode(merged)); } catch (e) {}
+                merged = null;
+                return;
+              }
+
+              pendingWrites++;
+              idbPut(STORE_FILES, name, merged.buffer).then(function () {
+                merged = null;
+                fileCount++;
+                pendingWrites--;
+                tryResolve();
+              }).catch(function (e) {
+                merged = null;
+                pendingWrites--;
+                if (!writeErr) writeErr = e;
+                tryResolve();
+              });
+            }
+          };
+          f.start();
+        };
+
+        // 分块读取 File 喂给 fflate.Unzip，避免一次性 arrayBuffer() 占用全量内存
+        var CHUNK_SIZE = 4 * 1024 * 1024; // 4MB/块
+        var offset = 0;
+
+        function readNextChunk() {
+          if (offset >= fileSize) {
+            streamDone = true;
+            tryResolve();
+            return;
+          }
+          var end     = Math.min(offset + CHUNK_SIZE, fileSize);
+          var slice   = file.slice(offset, end);
+          var isFinal = end >= fileSize;
+          offset      = end;
+
+          var reader = new FileReader();
+          reader.onload = function (e) {
+            bytesRead += e.target.result.byteLength;
+            if (onProgress && fileSize) onProgress(Math.min(0.97, bytesRead / fileSize));
+            try {
+              unzip.push(new Uint8Array(e.target.result), isFinal);
+            } catch (ex) {
+              if (!writeErr) writeErr = ex;
+              streamDone = true;
+              tryResolve();
+              return;
+            }
+            if (isFinal) {
+              streamDone = true;
+              tryResolve();
+            } else {
+              setTimeout(readNextChunk, 0); // 让出主线程，让 IDB 写入推进
+            }
+          };
+          reader.onerror = function () {
+            writeErr = reader.error || new Error('读取备份文件失败');
+            streamDone = true;
+            tryResolve();
+          };
+          reader.readAsArrayBuffer(slice);
+        }
+
+        readNextChunk();
       });
     });
   }
