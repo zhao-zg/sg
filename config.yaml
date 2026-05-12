@@ -1,0 +1,25 @@
+# 服务器地址配置（部署相关，与 app_config.json 分离）
+
+servers:
+  # Cloudflare Pages / 静态资源 CDN
+  cloudflare:
+    - https://sg.07170501.xyz/
+    - https://sg.bxg.dpdns.org/
+
+  # R2 资源包 CDN
+  r2:
+    - https://sg-res.11891189.xyz
+    - https://sg-res.zhf.dpdns.org
+
+  # GitHub Release 镜像（可留空）
+  githubMirrors: []
+
+  # 用户反馈推送 Webhook
+  push:
+    - https://moepush.zhaozg.cloudns.org/api/push/T6ZfTe9YBVVgGPZb
+    - https://moepush.zhaozg.dpdns.org/api/push/T6ZfTe9YBVVgGPZb
+
+  # IP 归属地查询接口
+  ipApis:
+    - https://myip.ipip.net
+    - https://ipinfo.io/json

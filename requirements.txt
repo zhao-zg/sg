@@ -4,3 +4,5 @@
 # update_changelog.py: stdlib only
 
 # Keep this file for future use / CI compatibility
+
+pyyaml>=6.0  # 读取 config.yaml 服务器配置

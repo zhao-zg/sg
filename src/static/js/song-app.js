@@ -905,7 +905,8 @@
     el.addEventListener('touchmove', function (e) {
       if (e.touches.length >= 2) {
         var ratio = touchDist(e) / (pinchStartDist || 1);
-        if (!pinching && Math.abs(ratio - 1) > 0.06) {
+        // 提高 pinch 触发阈值（0.06→0.15），避免双指平移时误触发缩放
+        if (!pinching && Math.abs(ratio - 1) > 0.15) {
           pinching = true; trackH = false;
         }
         if (pinching) {
@@ -920,7 +921,8 @@
         dx = cx - sx;
         if (!decided) {
           var adx = Math.abs(dx), ady = Math.abs(cy - sy);
-          if (adx > 8 || ady > 8) { decided = true; trackH = adx > ady * 1.2; }
+          // 提高双指平移判定阈值（8→16px），降低误判概率
+          if (adx > 16 || ady > 16) { decided = true; trackH = adx > ady * 1.2; }
         }
       } else {
         var cx = e.touches[0].clientX, cy = e.touches[0].clientY;

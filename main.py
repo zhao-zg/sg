@@ -162,14 +162,15 @@ def generate_version():
 
 
 def inject_servers():
-    """将 app_config.json 中的 servers 配置注入到 output/index.html"""
+    """将 config.yaml 中的 servers 配置注入到 output/index.html"""
     import json
-    config_path = ROOT / 'app_config.json'
+    import yaml
+    config_path = ROOT / 'config.yaml'
     index_path = OUTPUT / 'index.html'
     if not config_path.exists() or not index_path.exists():
         return
     with open(config_path, 'r', encoding='utf-8') as f:
-        config = json.load(f)
+        config = yaml.safe_load(f)
     servers = config.get('servers', {})
     # 生成 CX_SERVERS 赋值语句
     lines = ['window.CX_SERVERS = window.CX_SERVERS || {};']

@@ -594,28 +594,72 @@
   /**
    * Blob 路径：将备份 Blob 保存到磁盘（Capacitor Filesystem 或 <a> 触发下载）。
    */
+  /**
+   * 将 ArrayBuffer 转换为 base64 字符串（不含 data:xxx; 前缀）。
+   * 使用 Uint8Array + btoa 实现，避免 FileReader.readAsDataURL 一次性占满内存。
+   */
+  function _ab2b64(ab) {
+    var bytes = new Uint8Array(ab);
+    var binary = '';
+    var CHUNK = 8192;
+    for (var i = 0; i < bytes.length; i += CHUNK) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(binary);
+  }
+
   function _saveBlobBackup(blob, filename, isCapacitorEnv, onDone, onErr, msgEl) {
     if (isCapacitorEnv && win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem) {
       var Filesystem = win.Capacitor.Plugins.Filesystem;
-      var reader = new FileReader();
-      reader.onload = function (e) {
-        var base64 = (e.target.result + '').split(',')[1] || e.target.result;
-        var dirs = [
-          { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
-          { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
-        ];
-        function tryDir(idx) {
-          if (idx >= dirs.length) { onErr(new Error('无法写入外部存储')); return; }
-          var d = dirs[idx];
-          Filesystem.writeFile({ path: d.path, data: base64, directory: d.directory, recursive: true })
-            .then(function () {
+      // 分块读取 + appendFile，避免 readAsDataURL 一次转 base64 导致 OOM
+      var CHUNK_SIZE = 512 * 1024; // 512 KB per chunk
+      var totalChunks = Math.ceil(blob.size / CHUNK_SIZE);
+      var dirs = [
+        { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '下载文件夹' },
+        { directory: 'EXTERNAL', path: filename, label: 'App 外部目录' },
+      ];
+      var chosenDir = null;
+
+      function readChunk(chunkIdx) {
+        return new Promise(function (res, rej) {
+          var start = chunkIdx * CHUNK_SIZE;
+          var end = Math.min(start + CHUNK_SIZE, blob.size);
+          var slice = blob.slice(start, end);
+          var reader = new FileReader();
+          reader.onload = function (e) { res(e.target.result); };
+          reader.onerror = function () { rej(reader.error); };
+          reader.readAsArrayBuffer(slice);
+        });
+      }
+
+      function writeChunks(dirIdx, chunkIdx) {
+        if (dirIdx >= dirs.length) { onErr(new Error('无法写入外部存储')); return; }
+        var d = dirs[dirIdx];
+        readChunk(chunkIdx).then(function (ab) {
+          var b64 = _ab2b64(ab);
+          var op;
+          if (chunkIdx === 0) {
+            // 第一块：创建/覆盖文件
+            op = Filesystem.writeFile({ path: d.path, data: b64, directory: d.directory, recursive: true });
+          } else {
+            op = Filesystem.appendFile({ path: d.path, data: b64, directory: d.directory });
+          }
+          op.then(function () {
+            chosenDir = d;
+            if (chunkIdx + 1 < totalChunks) {
+              writeChunks(dirIdx, chunkIdx + 1);
+            } else {
               onDone('✅ 已保存到' + d.label + '<br><small style="word-break:break-all">' + d.path + '</small><br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>');
-            })
-            .catch(function () { tryDir(idx + 1); });
-        }
-        tryDir(0);
-      };
-      reader.readAsDataURL(blob);
+            }
+          }).catch(function () {
+            // 写入失败时尝试下一个目录（仅在第一块时切换，已写块不可换目录）
+            if (chunkIdx === 0) { writeChunks(dirIdx + 1, 0); }
+            else { onErr(new Error('写入中断：' + d.label)); }
+          });
+        }).catch(onErr);
+      }
+
+      writeChunks(0, 0);
     } else {
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -631,8 +675,7 @@
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
     var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
 
-    // ── 优先 File System Access API（Chrome/Edge 86+，流式写盘，内存最低）──
-    // 必须在用户手势作用域内立即调用（此函数由按钮点击触发）
+    // ── 优先 File System Access API，必须在用户手势中立即发起（不能在 async 后）──
     var pickerPromise = null;
     if (win.showSaveFilePicker && !isCapacitorEnv) {
       try {
@@ -643,58 +686,136 @@
       } catch (e) { /* API 不支持时降级 */ }
     }
 
-    var dlg = win.CX.openDialog({
-      id: 'sgBackupExportDlg',
-      html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
-        '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
-        '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在准备…</div>' +
-        '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-        '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
-      '</div>',
-    });
-    if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; }
-    var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
-    var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
-    var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
-    if (closeEl) closeEl.addEventListener('click', dlg.close);
-
-    function onProg(ratio) {
-      if (progEl) progEl.value = Math.round(ratio * 100);
-      if (msgEl) msgEl.textContent = '正在打包… ' + Math.round(ratio * 100) + '%';
-    }
-    function onDone(msg) {
-      if (progEl) progEl.value = 100;
-      if (msgEl) msgEl.innerHTML = msg;
-      if (closeEl) closeEl.style.display = '';
-    }
-    function onErr(err) {
-      if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
-      if (closeEl) closeEl.style.display = '';
-    }
-    function fallbackBlob() {
-      exportBackup(onProg).then(function (blob) {
-        _saveBlobBackup(blob, filename, isCapacitorEnv, onDone, onErr, msgEl);
-      }).catch(onErr);
-    }
-
-    if (pickerPromise) {
-      // ① File System Access API：流式写文件，内存峰值 ≈ 1 个文件大小
-      pickerPromise.then(function (fileHandle) {
-        if (msgEl) msgEl.textContent = '正在准备数据…';
-        return fileHandle.createWritable().then(function (writer) {
-          return _buildExportZip(function (chunk) { writer.write(chunk); }, onProg)
-            .then(function () { return writer.close(); });
-        }).then(function () {
-          onDone('✅ 备份已保存：' + filename);
+    // ── 先加载已安装的 pack 列表，显示选择对话框 ──
+    Promise.all([getManifest(), openDb()]).then(function (results) {
+      var manifest = results[0];
+      var db = results[1];
+      var allPacks = manifest.packs || [];
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_PACKS, 'readonly');
+        var req = tx.objectStore(STORE_PACKS).getAllKeys();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror = function () { reject(req.error); };
+      }).then(function (installedIds) {
+        if (installedIds.length === 0) {
+          if (pickerPromise) pickerPromise.catch(function () {});
+          alert('没有已下载的资源，无需备份。');
+          return;
+        }
+        // 若已通过 picker 且无需选择（全部），可以直接开始；否则显示选择框
+        var installedPacks = allPacks.filter(function (p) { return installedIds.indexOf(p.id) !== -1; });
+        installedIds.forEach(function (id) {
+          if (!installedPacks.some(function (p) { return p.id === id; })) {
+            installedPacks.push({ id: id, name: id });
+          }
         });
-      }).catch(function (err) {
-        if (err && err.name === 'AbortError') { dlg.close(); return; } // 用户取消选择器
-        console.warn('[SongResources] File System Access API 失败，降级 Blob:', err.message);
-        fallbackBlob();
+
+        function _packLabel(p) {
+          if (p.type === 'mp3') return '🎵 ' + (BOOK_NAMES[p.bookLetter] || p.bookLetter) + ' MP3';
+          if (p.type === 'pdf-white') return '📄 ' + BOOK_NAMES['white'] + ' PDF';
+          if (p.type === 'pdf-all' || p.type === 'pdf') return '📘 ' + (BOOK_NAMES[p.bookLetter] || BOOK_NAMES['all'] || p.id) + ' PDF';
+          return p.name || p.id;
+        }
+
+        var checkboxRows = installedPacks.map(function (p) {
+          return '<label style="display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer">' +
+            '<input type="checkbox" class="sg-backup-chk" value="' + p.id + '" checked style="width:16px;height:16px">' +
+            '<span style="font-size:13px">' + _packLabel(p) + '</span>' +
+          '</label>';
+        }).join('');
+
+        var dlgSel = win.CX.openDialog({
+          id: 'sgBackupSelectDlg',
+          html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的内容</div>' +
+            '<div style="max-height:220px;overflow-y:auto;margin-bottom:12px">' + checkboxRows + '</div>' +
+            '<div style="display:flex;gap:8px">' +
+              '<button id="sgBackupSelCancel" class="action-btn" style="flex:1">取消</button>' +
+              '<button id="sgBackupSelOk" class="action-btn primary" style="flex:1">开始备份</button>' +
+            '</div>' +
+          '</div>',
+          onClose: function () {
+            // 用户关闭选择框时，同时取消 picker（若有）
+            if (pickerPromise) pickerPromise.catch(function () {});
+          },
+        });
+        if (!dlgSel) { if (pickerPromise) pickerPromise.catch(function () {}); return; }
+        dlgSel.mask.querySelector('#sgBackupSelCancel').addEventListener('click', dlgSel.close);
+        dlgSel.mask.querySelector('#sgBackupSelOk').addEventListener('click', function () {
+          var checked = Array.prototype.slice.call(dlgSel.mask.querySelectorAll('.sg-backup-chk:checked'));
+          var selectedIds = checked.map(function (el) { return el.value; });
+          if (selectedIds.length === 0) { alert('请至少选择一项。'); return; }
+          dlgSel.close();
+          // 计算文件前缀
+          var filePrefixes = selectedIds.map(function (id) {
+            var p = allPacks.find(function (x) { return x.id === id; });
+            if (!p) return id + '/';
+            if (p.type === 'mp3') return 'resource/MP3/' + p.bookLetter + '/';
+            if (p.type === 'pdf-white') return 'resource/white/';
+            return 'resource/' + (p.book || p.bookLetter) + '/';
+          });
+          _doExport(selectedIds, filePrefixes);
+        });
       });
-    } else {
-      // ② Capacitor Filesystem 或 ③ Blob <a> 下载
-      fallbackBlob();
+    }).catch(function (err) {
+      if (pickerPromise) pickerPromise.catch(function () {});
+      console.error('[SongResources] 读取已安装资源失败:', err);
+    });
+
+    function _doExport(selectedIds, filePrefixes) {
+      var dlg = win.CX.openDialog({
+        id: 'sgBackupExportDlg',
+        html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+          '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
+          '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在准备…</div>' +
+          '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+          '<button id="sgBackupExportClose" class="action-btn" style="display:none">关闭</button>' +
+        '</div>',
+      });
+      if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; }
+      var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
+      var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
+      var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
+      if (closeEl) closeEl.addEventListener('click', dlg.close);
+
+      function onProg(ratio) {
+        if (progEl) progEl.value = Math.round(ratio * 100);
+        if (msgEl) msgEl.textContent = '正在打包… ' + Math.round(ratio * 100) + '%';
+      }
+      function onDone(msg) {
+        if (progEl) progEl.value = 100;
+        if (msgEl) msgEl.innerHTML = msg;
+        if (closeEl) closeEl.style.display = '';
+      }
+      function onErr(err) {
+        if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
+        if (closeEl) closeEl.style.display = '';
+      }
+      function fallbackBlob() {
+        exportBackup(onProg, selectedIds, filePrefixes).then(function (blob) {
+          _saveBlobBackup(blob, filename, isCapacitorEnv, onDone, onErr, msgEl);
+        }).catch(onErr);
+      }
+
+      if (pickerPromise) {
+        // ① File System Access API：流式写文件，内存峰值 ≈ 1 个文件大小
+        pickerPromise.then(function (fileHandle) {
+          if (msgEl) msgEl.textContent = '正在准备数据…';
+          return fileHandle.createWritable().then(function (writer) {
+            return _buildExportZip(function (chunk) { writer.write(chunk); }, onProg, selectedIds, filePrefixes)
+              .then(function () { return writer.close(); });
+          }).then(function () {
+            onDone('✅ 备份已保存：' + filename);
+          });
+        }).catch(function (err) {
+          if (err && err.name === 'AbortError') { dlg.close(); return; } // 用户取消选择器
+          console.warn('[SongResources] File System Access API 失败，降级 Blob:', err.message);
+          fallbackBlob();
+        });
+      } else {
+        // ② Capacitor Filesystem 或 ③ Blob <a> 下载
+        fallbackBlob();
+      }
     }
   }
 
@@ -1220,7 +1341,7 @@
    *
    * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
    */
-  function _buildExportZip(onChunk, onProgress) {
+  function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes) {
     return ensureUnzipper().then(function () {
       return openDb();
     }).then(function (db) {
@@ -1232,14 +1353,29 @@
         function done() { if (--pending === 0) resolve({ fileKeys: fileKeys, packMeta: packMeta }); }
 
         var fkReq = tx.objectStore(STORE_FILES).getAllKeys();
-        fkReq.onsuccess = function () { fileKeys = fkReq.result || []; done(); };
+        fkReq.onsuccess = function () {
+          var all = fkReq.result || [];
+          // 若指定了文件前缀，只保留匹配前缀的文件
+          if (filePrefixes && filePrefixes.length > 0) {
+            all = all.filter(function (k) {
+              return filePrefixes.some(function (prefix) { return k.indexOf(prefix) === 0; });
+            });
+          }
+          fileKeys = all;
+          done();
+        };
         fkReq.onerror   = function () { reject(fkReq.error); };
 
         var packCursor = tx.objectStore(STORE_PACKS).openCursor();
         packCursor.onsuccess = function (e) {
           var cursor = e.target.result;
-          if (cursor) { packMeta[cursor.key] = cursor.value; cursor.continue(); }
-          else { done(); }
+          if (cursor) {
+            // 只保留选中的 pack meta
+            if (!selectedPackIds || selectedPackIds.length === 0 || selectedPackIds.indexOf(cursor.key) !== -1) {
+              packMeta[cursor.key] = cursor.value;
+            }
+            cursor.continue();
+          } else { done(); }
         };
         packCursor.onerror = function () { reject(packCursor.error); };
         tx.onerror = function () { reject(tx.error); };
@@ -1288,9 +1424,9 @@
    * 内部使用 _buildExportZip 流式打包；内存峰值约 = ZIP 总大小
    * （优化前 JSZip 约为 2× 文件总大小）。
    */
-  function exportBackup(onProgress) {
+  function exportBackup(onProgress, selectedPackIds, filePrefixes) {
     var chunks = [];
-    return _buildExportZip(function (chunk) { chunks.push(chunk); }, onProgress).then(function () {
+    return _buildExportZip(function (chunk) { chunks.push(chunk); }, onProgress, selectedPackIds, filePrefixes).then(function () {
       var blob = new Blob(chunks, { type: 'application/zip' });
       chunks = null;
       return blob;
