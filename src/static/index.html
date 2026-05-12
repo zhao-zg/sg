@@ -242,6 +242,8 @@
             <div class="sg-splash-text">耶和华是我的力量，是我的盾牌；<br>我的心信靠祂，我就得帮助；<br>所以我的心欢乐；<br>我必用诗歌称谢祂。</div>
         </div>
     </div>
+    <!-- 原生 SplashScreen 接力：#sgSplash 已在 DOM 中可见，立即隐藏原生启动画面 -->
+    <script>(function(){try{var sp=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SplashScreen;if(sp)sp.hide();}catch(e){}})();</script>
     <!-- 阅读进度条 -->
     <div id="cxReadingProgress" class="cx-reading-progress"></div>
     <!-- 伪装维护页 -->

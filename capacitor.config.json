@@ -5,5 +5,15 @@
   "android": {
     "allowMixedContent": true,
     "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "backgroundColor": "#fafbff",
+      "launchFadeOutDuration": 200,
+      "showSpinner": false,
+      "splashFullScreen": true,
+      "splashImmersive": true
+    }
   }
 }

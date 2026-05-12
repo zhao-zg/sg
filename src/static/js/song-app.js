@@ -1029,12 +1029,17 @@
       var startX = slideDir === 'left' ? 100 : -100;
       var wh = wrap.clientHeight || window.innerHeight;
 
+      // 在改变 overflow 之前记录旧页滚动位置与实际高度，用于固定旧页可视区域，避免闪屏
+      var savedScrollTop = wrap.scrollTop;
+      var oldInnerH = oldInner.offsetHeight;
+
       wrap.style.overflow = 'hidden';
       wrap.scrollTop = 0;  // 翻页前立即归顶，新页从顶部开始显示
 
       // 固定两个 inner 的绝对定位（先不设 will-change，避免空白 GPU 纹理导致白帧）
+      // oldInner 的 top 设为 -savedScrollTop，使其可视内容正好对齐 wrap 视口顶端，无跳变闪屏
       oldInner.style.cssText =
-        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(0)';
+        'position:absolute;top:' + (-savedScrollTop) + 'px;left:0;right:0;height:' + oldInnerH + 'px;transform:translateX(0)';
       inner.style.cssText =
         'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(' + startX + '%)';
       wrap.appendChild(inner);

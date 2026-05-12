@@ -96,36 +96,36 @@ def copy_templates():
         print('⚠ src/templates/main_manifest.json 不存在')
 
 
-def scan_songs():
-    """扫描 PDF 资源 + 合并 raw/*.txt 富数据到 output/songs/
+def scan_songs(rescan=False):
+    """合并 raw/*.txt 富数据到 output/songs/；仅当 rescan=True 时重新扫描 PDF 文件系统。
 
-    资源 PDF 在运行时由用户远程下载，构建时通常不存在。
-    - 有 PDF 目录：完整 scan → merge → 同步回 src/static/songs/
-    - 无 PDF 目录：跳过 scan（保留 copy_static 已复制的预提交 JSON），仍合并 raw txt 新改动
+    - rescan=False（默认）：跳过 scan，直接用 copy_static 已复制的预提交 JSON，只做 merge
+    - rescan=True（--rescan）：完整 scan → merge → 同步回 src/static/songs/
     """
     resource_dir = ROOT / 'resource'
     raw_dir = resource_dir / 'raw'
 
-    # 检测是否有诗歌 PDF 目录（排除 raw/）
-    pdf_cats = []
-    if resource_dir.exists():
-        for d in resource_dir.iterdir():
-            if d.is_dir() and d.name != 'raw' and d.name != 'white':
-                pdf_cats.append(d.name)
-
-    if pdf_cats:
-        # 有 PDF 资源 → 完整扫描
-        res = subprocess.run(
-            ['node', 'tools/scan-songs.js'],
-            cwd=str(ROOT),
-            capture_output=False
-        )
-        if res.returncode != 0:
-            print('⚠ scan-songs.js 失败（退出码 %d）' % res.returncode)
-            return
-        print('✓ 诗歌索引扫描完成')
+    if rescan:
+        # 检测是否有诗歌 PDF 目录（排除 raw/、white/、MP3/）
+        pdf_cats = []
+        if resource_dir.exists():
+            for d in resource_dir.iterdir():
+                if d.is_dir() and d.name not in ('raw', 'white', 'MP3'):
+                    pdf_cats.append(d.name)
+        if pdf_cats:
+            res = subprocess.run(
+                ['node', 'tools/scan-songs.js'],
+                cwd=str(ROOT),
+                capture_output=False
+            )
+            if res.returncode != 0:
+                print('⚠ scan-songs.js 失败（退出码 %d）' % res.returncode)
+                return
+            print('✓ 诗歌索引扫描完成')
+        else:
+            print('⚠ --rescan 指定但未找到 PDF 目录，跳过 scan')
     else:
-        print('ℹ 无 PDF 资源目录，跳过 scan（使用 src/static/songs/ 预提交 JSON）')
+        print('ℹ 跳过 PDF 扫描（使用预提交 JSON；如需重建索引请加 --rescan）')
 
     # 合并 raw/*.txt 富数据（无论是否有 PDF 均执行，以便 raw txt 改动生效）
     if not raw_dir.exists():
@@ -220,12 +220,17 @@ def obfuscate_js():
 
 
 if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description='诗歌 App 构建脚本')
+    parser.add_argument('--rescan', action='store_true', help='重新扫描 PDF 文件系统并重建诗歌索引')
+    args = parser.parse_args()
+
     print('🔨 开始构建诗歌 App...')
     sync_package_version()
     copy_static()
     copy_pdfjs()
     copy_templates()
-    scan_songs()
+    scan_songs(rescan=args.rescan)
     generate_version()
     inject_servers()
     obfuscate_js()
