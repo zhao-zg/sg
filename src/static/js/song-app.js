@@ -167,7 +167,8 @@
     if (window.CX && window.CX.backStack) {
       window.CX.backStack.push(function () {
         var t = document.getElementById('tocOverlay');
-        if (t) { t.classList.remove('open'); t.classList.remove('cat-open'); }
+        if (t) { t.classList.remove('open'); t.classList.remove('cat-open'); t.classList.remove('search-open'); }
+        _clearSearchView();
       });
     }
   }
@@ -177,7 +178,14 @@
     if (!toc || !toc.classList.contains('open')) return;
     toc.classList.remove('open');
     toc.classList.remove('cat-open');
+    toc.classList.remove('search-open');
+    _clearSearchView();
     if (window.CX && window.CX.backStack) window.CX.backStack.pop();
+  }
+
+  function _clearSearchView() {
+    if (_searchInputEl) { _searchInputEl.value = ''; _searchInputEl.blur(); }
+    if (_searchResultsEl) _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）或歌词关键词（≥2字）</div>';
   }
 
   // ── 初始化 ──────────────────────────────────────────────────────────────
@@ -1302,31 +1310,16 @@
     chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render]', e); });
   }
 
-  // ── 搜索 Overlay ────────────────────────────────────────────────────────
-  var _searchOverlayEl = null, _searchResultsEl = null, _searchInputEl = null;
+  // ── 搜索视图（内嵌于 tocOverlay）─────────────────────────────────────
+  var _searchResultsEl = null, _searchInputEl = null;
 
   function initSearchOverlay() {
-    var overlay = document.createElement('div');
-    overlay.id = 'sgSearchOverlay';
-    overlay.className = 'sg-search-overlay';
-    overlay.innerHTML =
-      '<div class="sg-search-panel">' +
-        '<div class="sg-search-bar">' +
-          '<span class="sg-search-icon">🔍</span>' +
-          '<input class="sg-search-real-input" id="sgSearchRealInput" placeholder="序号/歌词/简谱数字（如 5553）…" type="search" autocomplete="off">' +
-          '<button class="sg-search-close-btn" id="sgSearchCloseBtn">✕</button>' +
-        '</div>' +
-        '<div class="sg-search-results" id="sgSearchResults">' +
-          '<div class="sg-search-hint">输入序号（如 1）或歌词关键词（≥2字）</div>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(overlay);
-    _searchOverlayEl = overlay;
-    _searchResultsEl = document.getElementById('sgSearchResults');
-    _searchInputEl = document.getElementById('sgSearchRealInput');
+    // DOM 已在 index.html 静态写好，直接绑定事件
+    _searchResultsEl = document.getElementById('sgSearchViewResults');
+    _searchInputEl   = document.getElementById('sgSearchViewInput');
+    if (!_searchResultsEl || !_searchInputEl) return;
 
-    document.getElementById('sgSearchCloseBtn').addEventListener('click', closeSearchOverlay);
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeSearchOverlay(); });
+    document.getElementById('sgSearchViewBack').addEventListener('click', closeSearchOverlay);
     _searchInputEl.addEventListener('input', function () { onSearchInput(_searchInputEl.value.trim()); });
     _searchInputEl.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSearchOverlay(); });
     _searchResultsEl.addEventListener('click', function (e) {
@@ -1348,17 +1341,22 @@
   }
 
   function openSearchOverlay() {
-    if (!_searchOverlayEl) return;
-    _searchOverlayEl.classList.add('open');
+    var toc = document.getElementById('tocOverlay');
+    if (!toc) return;
+    // 确保 tocOverlay 已打开
+    if (!toc.classList.contains('open')) openTocOverlay();
+    // 若当前在 catView 层，先退出（不压 backStack，直接切换视图）
+    toc.classList.remove('cat-open');
+    toc.classList.add('search-open');
     setTimeout(function () { if (_searchInputEl) _searchInputEl.focus(); }, 80);
     if (window.CX && window.CX.backStack) window.CX.backStack.push(closeSearchOverlay);
   }
 
   function closeSearchOverlay() {
-    if (!_searchOverlayEl || !_searchOverlayEl.classList.contains('open')) return;
-    _searchOverlayEl.classList.remove('open');
-    if (_searchInputEl) { _searchInputEl.value = ''; _searchInputEl.blur(); }
-    if (_searchResultsEl) _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）或歌词关键词（≥2字）</div>';
+    var toc = document.getElementById('tocOverlay');
+    if (!toc || !toc.classList.contains('search-open')) return;
+    toc.classList.remove('search-open');
+    _clearSearchView();
     if (window.CX && window.CX.backStack) window.CX.backStack.pop();
   }
 
@@ -1472,6 +1470,25 @@
     // iOS Safari PWA 使用 bfcache，pageshow(persisted) 恢复时 canvas 可能为空
     window.addEventListener('pageshow', function (e) {
       if (e.persisted && currentSong && _appShown) _rerenderCurrent();
+    });
+
+    // 横竖屏切换（或窗口大小改变）时 PDF 需重新渲染以适应新宽度
+    // 防抖 300ms，且仅在 innerWidth 实际变化时触发（避免软键盘弹出误触）
+    var _lastWidth = window.innerWidth;
+    var _resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(_resizeTimer);
+      _resizeTimer = setTimeout(function () {
+        var newWidth = window.innerWidth;
+        if (newWidth === _lastWidth) return;
+        _lastWidth = newWidth;
+        if (currentSong && _appShown) {
+          delete _pdfDocCache[currentSong.path];
+          if (currentSong.whitePdf) delete _pdfDocCache[currentSong.whitePdf];
+          _pdfPageCache = {};
+          _rerenderCurrent();
+        }
+      }, 300);
     });
   }
 
