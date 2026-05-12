@@ -1023,24 +1023,30 @@
       var capturedOld = oldInner;
       inner._onFirstCanvas = function () {
         if (token !== _renderToken) return;
-        // 内容已渲染后再提升合成层，GPU 纹理上传的是真实像素，不会白帧
+        // 提前提升合成层（hint），但不立即触发动画
         inner.style.willChange = 'transform';
         capturedOld.style.willChange = 'transform';
-        // force layout，确保 GPU 纹理在动画启动前完成上传
-        wrap.getBoundingClientRect();
-        var trans = 'transform ' + DURATION + 'ms cubic-bezier(.25,.46,.45,.94)';
-        inner.style.transition = trans;
-        capturedOld.style.transition = trans;
-        inner.style.transform = 'translateX(0)';
-        capturedOld.style.transform = 'translateX(' + (-startX) + '%)';
-        setTimeout(function () {
-          if (capturedOld.parentNode) capturedOld.parentNode.removeChild(capturedOld);
-          if (wrap.contains(inner)) {
-            inner.style.cssText = '';  // 恢复正常文档流
-            wrap.style.overflow = '';
-            wrap.scrollTop = 0;        // 重置滚动位置（防止旧页滚Top渗透到新页）
-          }
-        }, DURATION + 20);
+        // double-rAF：第一帧让浏览器 Paint（把 canvas 像素上传到 GPU 纹理），
+        // 第二帧动画才启动，确保新页 GPU 纹理已有真实像素而非空白。
+        requestAnimationFrame(function () {
+          if (token !== _renderToken) return;
+          requestAnimationFrame(function () {
+            if (token !== _renderToken) return;
+            var trans = 'transform ' + DURATION + 'ms cubic-bezier(.25,.46,.45,.94)';
+            inner.style.transition = trans;
+            capturedOld.style.transition = trans;
+            inner.style.transform = 'translateX(0)';
+            capturedOld.style.transform = 'translateX(' + (-startX) + '%)';
+            setTimeout(function () {
+              if (capturedOld.parentNode) capturedOld.parentNode.removeChild(capturedOld);
+              if (wrap.contains(inner)) {
+                inner.style.cssText = '';  // 恢复正常文档流
+                wrap.style.overflow = '';
+                wrap.scrollTop = 0;        // 重置滚动位置（防止旧页滚Top渗透到新页）
+              }
+            }, DURATION + 20);
+          });
+        });
       };
 
       // 若 pdfDoc 已缓存（来自预加载），首帧几乎即时；否则在渲染完后触发
