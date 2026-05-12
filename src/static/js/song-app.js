@@ -190,6 +190,8 @@
     var homeBar = document.getElementById('sgHomeSearchBar');
     if (homeBar) homeBar.addEventListener('click', openSearchOverlay);
     // 目录栏设置齿轮按鈕（已移至 buildViewer 内的 sg-viewer-bar）
+    // PWA 恢复前台时防止白屏（iOS canvas 像素丢失 / bfcache 恢复）
+    initPwaResilience();
     // 自动弹出目录
     openTocOverlay();
     fetch('songs/index.json?t=' + Date.now())
@@ -968,12 +970,21 @@
     if (wrap) {
       wrap.style.overflow = '';
       var _staleList = wrap.querySelectorAll('.sg-pdf-inner');
-      for (var _si = 0; _si < _staleList.length; _si++) {
-        _staleList[_si]._onFirstCanvas = null; // 取消首帧回调（防止旧 token 触发）
-        if (_si < _staleList.length - 1) {
-          _staleList[_si].parentNode.removeChild(_staleList[_si]); // 移除 zombie inner
-        } else {
-          _staleList[_si].style.cssText = ''; // 恢复最后一个到正常文档流
+      if (_staleList.length > 0) {
+        // 优先保留最新的有 canvas 内容的 inner，避免 skeleton 白框闪现
+        var _keepIdx = _staleList.length - 1; // 默认保留最后一个
+        for (var _si = _staleList.length - 1; _si >= 0; _si--) {
+          _staleList[_si]._onFirstCanvas = null; // 取消首帧回调（防止旧 token 触发）
+          if (_staleList[_si].querySelector('.sg-pdf-page')) {
+            _keepIdx = _si; break; // 找到最新有实际内容的 inner
+          }
+        }
+        for (var _si = 0; _si < _staleList.length; _si++) {
+          if (_si !== _keepIdx) {
+            _staleList[_si].parentNode.removeChild(_staleList[_si]); // 移除 zombie
+          } else {
+            _staleList[_si].style.cssText = ''; // 恢复到正常文档流
+          }
         }
       }
     }
@@ -1412,6 +1423,36 @@
     window._cxShowHome = function () { showMain('homeView'); };
     window._cxShowApp = function () { showMain('app'); };
     if (window.CXNavStack) window.CXNavStack.initHomePage();
+  }
+
+  // ── PWA 恢复防白屏 ────────────────────────────────────────────────────
+  function initPwaResilience() {
+    function _rerenderCurrent() {
+      if (!currentSong || !_appShown) return;
+      var path = isWhiteMode && currentSong.whitePdf ? currentSong.whitePdf : currentSong.path;
+      var page = isWhiteMode && currentSong.whitePdf ? currentSong.whitePage : null;
+      // 强制重新解码（canvas 内容丢失 = 需要完整重绘）
+      delete _pdfDocCache[path];
+      delete _pdfPageCache[path];
+      renderPdf(path, page); // 无 slideDir = 交叉淡入
+    }
+
+    // iOS Safari / Android Chrome：后台时 canvas 像素可能被系统回收
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || !currentSong || !_appShown) return;
+      var wrap = document.getElementById('sgCanvasWrap');
+      var canvas = wrap && wrap.querySelector('canvas.sg-pdf-page');
+      if (!canvas) { _rerenderCurrent(); return; }
+      try {
+        var d = canvas.getContext('2d').getImageData(0, 0, 1, 1).data;
+        if (d[3] === 0) _rerenderCurrent(); // alpha=0 说明 canvas 内容已被丢弃
+      } catch (e) { _rerenderCurrent(); }
+    });
+
+    // iOS Safari PWA 使用 bfcache，pageshow(persisted) 恢复时 canvas 可能为空
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted && currentSong && _appShown) _rerenderCurrent();
+    });
   }
 
   function initLogoGestures() {
