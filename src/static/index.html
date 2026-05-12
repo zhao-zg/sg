@@ -69,11 +69,18 @@
                 .sg-cat-name{flex:1;font-size:17px;font-weight:500;color:var(--text)}
                 .sg-cat-count{font-size:12px;color:var(--text-muted);flex-shrink:0}
                 .sg-cat-arrow{color:var(--text-muted);font-size:20px;flex-shrink:0}
-                /* 分类目录视图（内嵌在首页） */
-                #homeView.cat-open{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)}
-                #homeView.cat-open>#homePanel{display:none}
+                /* 目录弹框（底部浮层） */
+                #tocOverlay{display:none;position:fixed;inset:0;z-index:200;align-items:flex-end}
+                #tocOverlay.open{display:flex}
+                #tocOverlay>.toc-bg{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+                .toc-panel{position:relative;z-index:1;width:100%;max-height:88vh;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -4px 24px rgba(0,0,0,.15)}
+                /* 隐藏 theme-toggle.js 注入的浮动按鈕（齿轮已移至内容页工具栏） */
+                .theme-toggle-btn{display:none!important}
+                #tocHomeLevel{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+                #tocHomeLevel>.sg-home-search-bar{margin:12px 12px 8px}
                 #catView{display:none;flex:1;flex-direction:column;min-height:0}
-                #homeView.cat-open>#catView{display:flex}
+                #tocOverlay.cat-open #tocHomeLevel{display:none}
+                #tocOverlay.cat-open #catView{display:flex}
                 .sg-cat-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
                 .sg-cat-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
                 .sg-cat-badge{flex:1;text-align:center;padding:4px 10px;background:none;color:var(--text);border-radius:12px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 4px}
@@ -89,25 +96,30 @@
                 .sg-song-card-no{grid-row:1/3;font-size:13px;font-weight:700;color:var(--brand);align-self:center;min-width:36px;text-align:right;padding-right:4px}
                 .sg-song-card-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.3}
                 .sg-song-card-lyrics{font-size:12px;color:var(--text-muted);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-                /* PDF 查看器 */
-                #app{position:fixed;inset:0;overflow:hidden;display:none}
-                #app.visible{display:block}
+                /* PDF 查看器（常驻，初始透明，首帧后淡入） */
+                #app{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .25s}
                 .sg-viewer-bar{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm);opacity:0;pointer-events:none;transition:opacity .25s}
                 .sg-viewer-bar.visible{opacity:1;pointer-events:auto}
                 .sg-viewer-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
                 .sg-viewer-title{flex:1;font-size:14px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
                 .sg-white-toggle{padding:5px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;background:var(--surface-alt);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0}
                 .sg-white-toggle.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+                .sg-viewer-gear{background:none;border:none;padding:4px 2px;cursor:pointer;color:var(--text-muted);line-height:0;-webkit-tap-highlight-color:transparent;flex-shrink:0}
+                .sg-viewer-gear:active{opacity:.6}
+                .sg-viewer-gear svg{width:22px;height:22px;display:block}
                 .sg-action-bar{display:flex;justify-content:space-around;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
                 .sg-action-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 16px;background:none;border:none;font:inherit;cursor:pointer;opacity:.4;-webkit-tap-highlight-color:transparent}
                 .sg-action-btn:disabled{cursor:default}
                 .sg-action-icon{font-size:22px;color:var(--text)}
                 .sg-action-label{font-size:11px;color:var(--text-muted)}
-                .sg-canvas-wrap{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;background:var(--page-bg,#e0e0e0)}
+                .sg-canvas-wrap{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;background:#fff}
                 .sg-pdf-inner{min-height:100%;display:flex;flex-direction:column;justify-content:center}
                 .sg-pdf-page{display:block;width:100%;height:auto;border-bottom:0}
                 .sg-loading{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:14px}
                 .sg-loading.error{color:var(--danger-text,#c00)}
+                /* 骨架屏：模拟一张空白纸页 */
+                .sg-pdf-skeleton{display:flex;flex-direction:column;align-items:center;padding:16px 0 8px}
+                .sg-skel-page{width:94%;aspect-ratio:0.707;background:#fff;border:1px solid #e8e8e8;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
                 /* 播放条 */
                 .sg-player-bar{position:fixed;bottom:56px;left:0;right:0;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
                 .sg-player-bar.visible{transform:translateY(0);opacity:1;pointer-events:auto}
@@ -240,31 +252,26 @@
         <button class="cx-banner-dismiss">知道了</button>
     </div>
 
-        <!-- ── 首页（分类卡片） -->
-    <div id="homeView">
-        <div id="homePanel">
-            <div class="sg-home-top">
-                <h1 id="mainLogo" class="sg-home-logo">🎵 诗歌</h1>
+    <!-- ── PDF 查看器（常驻） -->
+    <div id="app"></div>
+    <!-- ── 目录弹框（浮在 PDF 上方） -->
+    <div id="tocOverlay">
+        <div class="toc-bg"></div>
+        <div class="toc-panel">
+            <div id="tocHomeLevel">
                 <div class="sg-home-search-bar" id="sgHomeSearchBar">
                     <span class="sg-home-search-icon">🔍</span>
                     <span class="sg-home-search-placeholder">搜索诗歌名/歌词/序号</span>
                     <span class="sg-home-search-note">♪</span>
                 </div>
+                <div class="sg-cat-grid" id="sgCatGrid">
+                    <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:60%"></div></div>
+                    <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:50%"></div></div>
+                </div>
             </div>
-            <div class="sg-cat-grid" id="sgCatGrid">
-                <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:60%"></div></div>
-                <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:50%"></div></div>
-            </div>
-            <div class="footer">
-                <p class="footer-meta" id="footerMeta"></p>
-            </div>
+            <div id="catView"></div>
         </div>
-        <!-- ── 分类目录视图（内嵌，点击诗歌本后展开） -->
-        <div id="catView"></div>
     </div>
-
-    <!-- ── PDF 查看器（默认隐藏） -->
-    <div id="app"></div>
     <!-- ── 播放条（常驻，有 MP3 时显示） -->
     <div id="sgPlayerBar" class="sg-player-bar">
       <div class="sg-player-controls">
@@ -643,14 +650,14 @@
         return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, clearCache: clearCache, fetchRemoteVersion: fetchRemoteVersion };
     })();
 
-    // PWA 启动检查（延迟 1.5s，等 SW 完成注册、openDialog 就绪）
+    // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
     (function(){
         if(document.readyState==='loading'){
             document.addEventListener('DOMContentLoaded',function(){
-                setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1500);
+                setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1000);
             });
         } else {
-            setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1500);
+            setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1000);
         }
     })();
 

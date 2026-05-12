@@ -178,6 +178,7 @@
 
   // 后台下载状态：rowKey → { progress, speedKBs, packIdx, packCount, stage, paused, abortController, onUpdate }
   var _activeDownloads = {};
+  var _needsReload = false;  // 下载或恢复资源后，关闭对话框时需要刷新页面
   // 当前打开的资源管理弹框引用（下载完成后刷新行）
   var _resourcesDlg = null;
 
@@ -315,6 +316,29 @@
         var chunks = resumeBuf ? [new Uint8Array(resumeBuf)] : [];
         var received = resumeFrom; // 已收到的总字节（含断点前的）
         var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
+        // 断点续传检查点：每隔 CHECKPOINT_BYTES 将当前进度写入 IDB，
+        // 这样页面刷新/断电后也能从上次位置续传。
+        var CHECKPOINT_BYTES = 4 * 1024 * 1024; // 每 4MB 存一次
+        var _nextCheckpoint = resumeFrom + CHECKPOINT_BYTES;
+        var _checkpointPending = false; // 防止并发写入
+        // _checkpointedReceived：最近一次成功写入 IDB 的字节偏移
+        // 暂停/中断时直接用此值，无需重新合并全部 chunks（避免冻结主线程）
+        var _checkpointedReceived = resumeFrom;
+        function _saveCheckpoint() {
+          if (_checkpointPending) return;
+          _checkpointPending = true;
+          var sofar = chunks.reduce(function (s, c) { return s + c.length; }, 0);
+          var cpBuf = new Uint8Array(sofar);
+          var off = 0;
+          chunks.forEach(function (c) { cpBuf.set(c, off); off += c.length; });
+          var cpReceived = received; // 快照当前值
+          idbSavePartial(pack.id, cpReceived, cpBuf.buffer).then(function () {
+            _checkpointedReceived = cpReceived; // 只在成功后更新
+            // 将 chunks 折叠为单个已合并 chunk，限制下次合并代价
+            chunks = [cpBuf];
+            _checkpointPending = false;
+          }).catch(function () { _checkpointPending = false; });
+        }
         var reader = r.body.getReader();
         function pump() {
           return reader.read().then(function (result) {
@@ -334,19 +358,37 @@
               _spBytes = 0; _spT0 = now;
             }
             if (onProgress && totalLength) onProgress(0.4 * received / totalLength, _spKBs, 'download');
+            // 达到检查点：后台写入 IDB（fire-and-forget，不阻塞流）
+            if (received >= _nextCheckpoint) {
+              _nextCheckpoint = received + CHECKPOINT_BYTES;
+              _saveCheckpoint();
+            }
             return pump();
           }).catch(function (err) {
-            // AbortError：将已收数据作为断点信息 reject
-            if (err && (err.name === 'AbortError' || (signal && signal.aborted))) {
-              var sofar = chunks.reduce(function (s, c) { return s + c.length; }, 0);
-              var sofarbuf = new Uint8Array(sofar);
-              var off = 0;
-              chunks.forEach(function (c) { sofarbuf.set(c, off); off += c.length; });
+            var isAbort = err && (err.name === 'AbortError' || (signal && signal.aborted));
+            // 暂停/中止：直接用最近的 IDB 检查点偏移，跳过大合并
+            // 若尚无检查点（< 4MB），则合并当前少量 chunks（很快）
+            if (isAbort || err) {
               var abortErr = new Error('aborted');
-              abortErr.aborted = true;
-              abortErr.received = received;
-              abortErr.buf = sofarbuf.buffer;
-              return Promise.reject(abortErr);
+              abortErr.aborted = isAbort;
+              if (_checkpointedReceived > 0) {
+                // IDB 已有数据，直接用检查点偏移，buf=null 表示无需再次写入
+                abortErr.received = _checkpointedReceived;
+                abortErr.buf = null;
+              } else {
+                // 还没写过检查点，数据量 < 4MB，合并代价很小
+                var sofar = chunks.reduce(function (s, c) { return s + c.length; }, 0);
+                var sofarbuf = new Uint8Array(sofar);
+                var off = 0;
+                chunks.forEach(function (c) { sofarbuf.set(c, off); off += c.length; });
+                abortErr.received = received;
+                abortErr.buf = sofarbuf.buffer;
+              }
+              if (isAbort) return Promise.reject(abortErr);
+              // 普通网络错误：异步保存进度（不阻塞 reject）
+              if (abortErr.buf) {
+                idbSavePartial(pack.id, abortErr.received, abortErr.buf).catch(function () {});
+              }
             }
             return Promise.reject(err);
           });
@@ -410,19 +452,27 @@
         resumeBuf:  retryState.resumeBuf,
       });
     }).catch(function (err) {
-      // 用户主动暂停：保存断点后 reject（不重试）
-      if (err && err.aborted) {
-        return idbSavePartial(pack.id, err.received, err.buf).then(function () {
-          return Promise.reject(err);
-        });
+      // 用户主动暂停：AbortError（fetch 本身抛）或自定义 aborted 标记，均视为暂停
+      var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
+      if (isAbort) {
+        // err.buf = null 表示数据已通过检查点存入 IDB，无需再写
+        if (err && err.received > 0 && err.buf) {
+          return idbSavePartial(pack.id, err.received, err.buf).then(function () {
+            return Promise.reject(err);
+          });
+        }
+        return Promise.reject(err);
       }
-      // 网络/HTTP 错误：尝试自动重试
+      // 网络/HTTP 错误：若 signal 已被 abort（说明期间用户又点了暂停），不重试
+      if (signal && signal.aborted) return Promise.reject(err);
+      // 尝试自动重试
       if (retryState.retries < MAX_RETRY) {
         retryState.retries++;
         console.warn('[SongResources] 下载失败，' + retryState.retries + '/' + MAX_RETRY + ' 次重试: ' + (err.message || err));
         // 通知 UI 显示重试提示（ratio=-1 为约定信号）
         if (onProgress) onProgress(-1, 0, 'retry:' + retryState.retries + ':' + MAX_RETRY);
         return new Promise(function (res) { setTimeout(res, 1500); }).then(function () {
+          if (signal && signal.aborted) return Promise.reject(err); // 等待期间用户暂停
           return _downloadPackWithRetry(pack, onProgress, signal, retryState);
         });
       }
@@ -618,6 +668,7 @@
       }).then(function (result) {
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
+        _needsReload = true; // 恢复完成，关闭时刷新
         if (closeEl) closeEl.style.display = '';
       }).catch(function (err) {
         if (msgEl) msgEl.textContent = '❌ ' + (err.message || '恢复失败');
@@ -648,7 +699,14 @@
     _resourcesDlg = dlg;
 
     var _origClose = dlg.close;
-    dlg.close = function () { _resourcesDlg = null; _origClose(); };
+    dlg.close = function () {
+      _resourcesDlg = null;
+      _origClose();
+      if (_needsReload) {
+        _needsReload = false;
+        setTimeout(function () { location.reload(); }, 100);
+      }
+    };
 
     dlg.mask.querySelector('#sgResDlgClose').addEventListener('click', dlg.close);
     dlg.mask.querySelector('#sgResDlgBackup').addEventListener('click', _showBackupExportDlg);
@@ -842,6 +900,7 @@
         var idx = 0;
         function next() {
           if (idx >= needPacks.length) {
+            _needsReload = true; // 标记资源已变更
             delete _activeDownloads[rowKey];
             _updateFloatingIndicator();
             if (_resourcesDlg) _renderPackRow(_resourcesDlg, rowKey, packs);
@@ -881,13 +940,8 @@
           .catch(function (err) {
             var s = _activeDownloads[rowKey];
             if (!s) return;
-            // 用户主动暂停：保留状态，等待继续
-            if (err && err.aborted) {
-              s.paused = true;
-              if (s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, null, 'paused');
-              _updateFloatingIndicator();
-              return;
-            }
+            // 用户主动暂停：s.paused 已在 _pauseDownload 中同步设为 true
+            if (s.paused) return; // UI 已更新，仅需等待用户点继续
             console.error('[SongResources] 下载失败:', err);
             if (s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, err.message || '网络错误');
             delete _activeDownloads[rowKey];
@@ -911,8 +965,10 @@
   function _pauseDownload(rowKey) {
     var st = _activeDownloads[rowKey];
     if (!st || st.paused) return;
+    st.paused = true; // 立即标记，不等异步 catch
+    if (st.onUpdate) st.onUpdate(st.progress, 0, st.packIdx, st.packCount, null, 'paused');
+    _updateFloatingIndicator();
     if (st.abortController) st.abortController.abort();
-    // paused 标记将在 catch(aborted) 中设置
   }
 
   /** 继续某行已暂停的下载（从断点 IDB 恢复） */
@@ -977,12 +1033,8 @@
         .catch(function (err) {
           var ss = _activeDownloads[rowKey];
           if (!ss) return;
-          if (err && err.aborted) {
-            ss.paused = true;
-            if (ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, null, 'paused');
-            _updateFloatingIndicator();
-            return;
-          }
+          // 用户主动暂停：ss.paused 已在 _pauseDownload 中同步设置
+          if (ss.paused) return;
           console.error('[SongResources] 继续下载失败:', err);
           if (ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, err.message || '网络错误');
           delete _activeDownloads[rowKey];

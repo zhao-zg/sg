@@ -16,6 +16,16 @@
   var _songHistory = [];    // 浏览历史 [{song, label, catList, catIdx}]，最多30条
   var _historyIdx = -1;     // 当前在历史中的位置
   var _pdfZoom = 1.0;       // PDF 缩放级别（捏合手势）
+  var _appShown = false;    // 首帧渲染后才淡入 #app
+  var _pdfPageCache = {};   // path → {canvas, vp}，预渲染的第1页 canvas（离屏）
+
+  function _revealApp() {
+    if (_appShown) return;
+    _appShown = true;
+    var appEl = document.getElementById('app');
+    if (appEl) appEl.style.opacity = '1';
+    revealBars();
+  }
 
   // ── 共享引用数据（作者档案 / 经节文本，懒加载）─────────────────────────
   var _authorsData = null;   // songs/authors.json → { 中文名: {bio, age} }
@@ -130,27 +140,35 @@
 
   // ── catView overlay 开/关 ────────────────────────────────────────────────
   function openCatOverlay() {
-    var el = document.getElementById('catView');
-    if (!el || el.classList.contains('open')) return;
-    el.classList.add('open');
-    var homeEl = document.getElementById('homeView');
-    if (homeEl) homeEl.classList.add('cat-open');
+    var toc = document.getElementById('tocOverlay');
+    if (!toc) return;
+    if (!toc.classList.contains('open')) openTocOverlay();
+    toc.classList.add('cat-open');
+  }
+
+  function closeCatOverlay() {
+    var toc = document.getElementById('tocOverlay');
+    if (toc) toc.classList.remove('cat-open');
+  }
+
+  // ── 目录弹框开/关 ───────────────────────────────────────────────
+  function openTocOverlay() {
+    var toc = document.getElementById('tocOverlay');
+    if (!toc || toc.classList.contains('open')) return;
+    toc.classList.add('open');
     if (window.CX && window.CX.backStack) {
       window.CX.backStack.push(function () {
-        var cv = document.getElementById('catView');
-        if (cv) cv.classList.remove('open');
-        var hv = document.getElementById('homeView');
-        if (hv) hv.classList.remove('cat-open');
+        var t = document.getElementById('tocOverlay');
+        if (t) { t.classList.remove('open'); t.classList.remove('cat-open'); }
       });
     }
   }
 
-  function closeCatOverlay() {
-    var el = document.getElementById('catView');
-    if (!el) return;
-    el.classList.remove('open');
-    var homeEl = document.getElementById('homeView');
-    if (homeEl) homeEl.classList.remove('cat-open');
+  function closeTocOverlay() {
+    var toc = document.getElementById('tocOverlay');
+    if (!toc || !toc.classList.contains('open')) return;
+    toc.classList.remove('open');
+    toc.classList.remove('cat-open');
     if (window.CX && window.CX.backStack) window.CX.backStack.pop();
   }
 
@@ -161,6 +179,19 @@
     initSearchOverlay();
     registerGlobalNav();
     initLogoGestures();
+    // 初始化目录弹框
+    var tocEl = document.getElementById('tocOverlay');
+    if (tocEl) {
+      var tocBg = tocEl.querySelector('.toc-bg');
+      if (tocBg) tocBg.addEventListener('click', closeTocOverlay);
+      if (window.CX && window.CX.lockOverlayScroll) window.CX.lockOverlayScroll(tocEl);
+    }
+    // 首页搜索框点击
+    var homeBar = document.getElementById('sgHomeSearchBar');
+    if (homeBar) homeBar.addEventListener('click', openSearchOverlay);
+    // 目录栏设置齿轮按鈕（已移至 buildViewer 内的 sg-viewer-bar）
+    // 自动弹出目录
+    openTocOverlay();
     fetch('songs/index.json?t=' + Date.now())
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) {
@@ -168,6 +199,7 @@
         renderHomeCategories();
         var fm = document.getElementById('footerMeta');
         if (fm) fm.textContent = '共 ' + data.total + ' 首 · ' + data.generated;
+        _tryRestoreLastSong();
       })
       .catch(function (e) {
         var grid = document.getElementById('sgCatGrid');
@@ -176,10 +208,6 @@
           '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
         console.error('[SongApp]', e);
       });
-
-    // 首页搜索框点击
-    var homeBar = document.getElementById('sgHomeSearchBar');
-    if (homeBar) homeBar.addEventListener('click', openSearchOverlay);
   }
 
   // ── 首页分类卡片 ────────────────────────────────────────────────────────
@@ -318,7 +346,9 @@
       var btn = e.target.closest('.sg-section-btn');
       if (!btn) return;
       var target = document.getElementById('sg-sec-' + btn.getAttribute('data-key'));
-      if (target) songCards.scrollTop = target.offsetTop;
+      if (target) {
+        songCards.scrollTop += target.getBoundingClientRect().top - songCards.getBoundingClientRect().top;
+      }
       sectionCol.querySelectorAll('.sg-section-btn').forEach(function (b) { b.classList.remove('active'); });
       btn.classList.add('active');
     });
@@ -351,6 +381,7 @@
     songCards.addEventListener('click', function (e) {
       var card = e.target.closest('.sg-song-card');
       if (!card) return;
+      closeTocOverlay();
       var path = card.getAttribute('data-path');
       var s = songByPath[path] || {};
       openPdf(
@@ -389,9 +420,16 @@
       '<div class="sg-viewer-bar" id="sgViewerBar">' +
         '<button class="sg-white-toggle" id="sgBtnWhite" style="visibility:hidden">白版</button>' +
         '<span class="sg-viewer-title" id="sgViewerTitle"></span>' +
-        '<button class="sg-cat-search-btn" id="sgBtnSettings">⚙</button>' +
+        '<button class="sg-viewer-gear" id="sgBtnGear" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6M1 12h6m6 0h6"/><path d="M4.2 4.2l4.3 4.3m5.5 5.5l4.3 4.3M4.2 19.8l4.3-4.3m5.5-5.5l4.3-4.3"/></svg></button>' +
       '</div>' +
-      '<div class="sg-canvas-wrap" id="sgCanvasWrap"><div class="sg-loading">请选择诗歌</div></div>' +
+      '<div class="sg-canvas-wrap" id="sgCanvasWrap">' +
+        '<div class="sg-pdf-inner">' +
+          '<div class="sg-loading" id="sgInitTip">' +
+            '<div>📖 请从目录选择诗歌</div>' +
+            '<button id="sgGetResTip" style="margin-top:14px;padding:8px 18px;background:var(--brand,#007aff);color:#fff;border:none;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent">下载/恢复 蓝版PDF资源</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
         '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
@@ -399,20 +437,19 @@
       '</div>';
 
     document.getElementById('sgBtnToc').addEventListener('click', function () {
-      showMain('homeView');
-      if (window.CX && window.CX.backStack) window.CX.backStack.pop();
+      openTocOverlay();
     });
     document.getElementById('sgBtnWhite').addEventListener('click', toggleWhiteMode);
+    document.getElementById('sgBtnGear').addEventListener('click', function (e) {
+      e.stopPropagation(); // 防止冒泡到 theme-toggle.js 的全局 click 监听器，避免面板刚开就被关掉
+      if (window.toggleThemePanel) window.toggleThemePanel();
+    });
     document.getElementById('sgBtnDetail').addEventListener('click', openSongDetail);
     document.getElementById('sgBtnPlay').addEventListener('click', function () {
       if (window.SongPlayer) {
         window.SongPlayer.togglePlay();
         revealBars();
       }
-    });
-    document.getElementById('sgBtnSettings').addEventListener('click', function (e) {
-      e.stopPropagation(); // 防止冰泡触发 theme-toggle 全局监听器将面板立即关闭
-      if (window.toggleThemePanel) window.toggleThemePanel();
     });
     // 单击画布：若工具栏已显示则立即隐藏，否则显示
     document.getElementById('sgCanvasWrap').addEventListener('click', function () {
@@ -428,6 +465,10 @@
     document.getElementById('sgBottomNav').addEventListener('click', revealBars);
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
     setupSwipe(document.getElementById('sgCanvasWrap'));
+    var resTip = document.getElementById('sgGetResTip');
+    if (resTip) resTip.addEventListener('click', function () {
+      if (window.SongResources && window.SongResources.showDialog) window.SongResources.showDialog();
+    });
     // 注入随机导航回调
     if (window.SongPlayer) {
       window.SongPlayer.initControls();
@@ -454,8 +495,7 @@
   }
 
   function handleViewerBack() {
-    showMain('homeView');
-    if (window.CX && window.CX.backStack) window.CX.backStack.pop();
+    openTocOverlay();
   }
 
   function hideBars() {
@@ -519,11 +559,9 @@
       wBtn.textContent = '白版';
       wBtn.classList.remove('active');
     }
-    showMain('app');
+    _saveLastSong(song, label || '');
+    closeTocOverlay();
     pushHistory(currentSong, label || '');
-    if (window.CX && window.CX.backStack) {
-      window.CX.backStack.push(function () { showMain('homeView'); });
-    }
     updateNavButtons();
     _updateWhiteBtn(song);
     revealBars();
@@ -620,6 +658,98 @@
   }
 
   // ── 浏览历史（双指滑动用）──────────────────────────────────────────────
+  // ── 启动恢复：上次阅读记录 / D001 ──────────────────────────────────────
+  var _LAST_SONG_KEY = 'sg_last_song';
+
+  // 仅建 _catSongList 列表，不操作 DOM（供冷启动恢复时使用）
+  function _buildCatSongList(cat) {
+    if (!cat || !cat.songs) return;
+    var sorted = sortSongs(cat.songs);
+    _catSongList = [];
+    sorted.forEach(function (song) {
+      var fNo = songFullNo(cat.name, song);
+      var t = song.title || '';
+      _catSongList.push({
+        path: song.path, whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
+        label: fNo + (t ? ' ' + t : ''),
+        lyrics: song.lyrics || '', author: song.author || '',
+        thought: song.thought || '', background: song.background || '',
+        scripture: song.scripture || '', catName: cat.name
+      });
+    });
+  }
+
+  function _saveLastSong(song, label) {
+    if (!song || !song.path) return;
+    try {
+      localStorage.setItem(_LAST_SONG_KEY, JSON.stringify({
+        path: song.path, label: label || '',
+        whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
+        catName: song.catName || '', lyrics: song.lyrics || '',
+        author: song.author || '', thought: song.thought || '',
+        background: song.background || '', scripture: song.scripture || ''
+      }));
+    } catch (e) {}
+  }
+
+  function _tryRestoreLastSong() {
+    if (!window.SongResources || !window.SongResources.resolvePdf) {
+      _revealApp(); // 网络模式（无本地资源模块），直接显示初始提示
+      return;
+    }
+    var lastStr;
+    try { lastStr = localStorage.getItem(_LAST_SONG_KEY); } catch (e) {}
+    if (lastStr) {
+      try {
+        var last = JSON.parse(lastStr);
+        if (last && last.path) {
+          // 先加载分类数据建立 _catSongList（保证左右滑动可用）
+          var catMeta = last.catName && songsData && songsData.categories
+            ? (songsData.categories.filter ? songsData.categories.filter(function(c){return c.name===last.catName;})[0] : null)
+            : null;
+          var catP = catMeta ? loadCat(catMeta) : Promise.resolve(null);
+          catP.then(function (cat) {
+            if (cat) _buildCatSongList(cat);
+            return window.SongResources.resolvePdf(last.path);
+          }).then(function (url) {
+            if (url) { _doOpenPdf(last, last.label || ''); }
+            else { _tryOpenD001(); }
+          }).catch(function () { _tryOpenD001(); });
+          return;
+        }
+      } catch (e) {}
+    }
+    _tryOpenD001();
+  }
+
+  function _tryOpenD001() {
+    if (!window.SongResources || !window.SongResources.resolvePdf || !songsData) { _revealApp(); return; }
+    var dbCat = songsData.categories && songsData.categories.find
+      ? songsData.categories.find(function (c) { return c.name === '大本'; })
+      : null;
+    if (!dbCat) { _revealApp(); return; }
+    loadCat(dbCat).then(function (cat) {
+      if (!cat || !cat.songs) { _revealApp(); return; }
+      _buildCatSongList(cat); // 建立 _catSongList 使左右滑动可用
+      var song = null;
+      for (var i = 0; i < cat.songs.length; i++) {
+        if (cat.songs[i].no === 1 && !cat.songs[i].variant) { song = cat.songs[i]; break; }
+      }
+      if (!song) { _revealApp(); return; }
+      var label = songFullNo('大本', song) + (song.title ? ' ' + song.title : '');
+      var songObj = {
+        path: song.path, label: label,
+        whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
+        catName: '大本', lyrics: song.lyrics || '', author: song.author || '',
+        thought: song.thought || '', background: song.background || '', scripture: song.scripture || ''
+      };
+      window.SongResources.resolvePdf(song.path).then(function (url) {
+        if (url) { _doOpenPdf(songObj, label); }
+        else { _revealApp(); } // 没有下载资源，显示初始提示界面
+      }).catch(function () { _revealApp(); });
+    }).catch(function () { _revealApp(); });
+  }
+
   function pushHistory(song, label) {
     // 裁剪当前位置之后的前进历史
     if (_historyIdx < _songHistory.length - 1) {
@@ -680,6 +810,7 @@
     _updateWhiteBtn(s);
     updateNavButtons();
     resetPdfZoom();
+    _saveLastSong(s, s.label || '');
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
     var pdfPath   = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
@@ -778,7 +909,7 @@
           pinching = true; trackH = false;
         }
         if (pinching) {
-          e.preventDefault();
+          if (e.cancelable) e.preventDefault();
           var z = Math.min(4, Math.max(1, pinchStartZoom * ratio));
           applyPdfZoom(el, z);
           return;
@@ -799,7 +930,7 @@
           if (adx > 8 || ady > 8) { decided = true; trackH = adx > ady * 1.2; }
         }
       }
-      if (trackH) e.preventDefault();
+      if (trackH && e.cancelable) e.preventDefault();
     }, { passive: false });
 
     el.addEventListener('touchend', function () {
@@ -823,53 +954,33 @@
     });
   }
 
+  // 骨架占位 HTML（A4 空白纸页，视觉比 spinner 更自然）
+  var _SKEL_HTML = '<div class="sg-pdf-skeleton"><div class="sg-skel-page"></div></div>';
+
   function renderPdf(pdfPath, singlePage, slideDir) {
     var token = ++_renderToken;
     var wrap = document.getElementById('sgCanvasWrap');
+
+    // ── 清理上轮动画残留（防止快速连续滑动时 inner 堆积、overflow 卡死）──
+    // 每次新渲染开始时：取消所有挂起的首帧回调，移除多余 inner，恢复 overflow
+    if (wrap) {
+      wrap.style.overflow = '';
+      var _staleList = wrap.querySelectorAll('.sg-pdf-inner');
+      for (var _si = 0; _si < _staleList.length; _si++) {
+        _staleList[_si]._onFirstCanvas = null; // 取消首帧回调（防止旧 token 触发）
+        if (_si < _staleList.length - 1) {
+          _staleList[_si].parentNode.removeChild(_staleList[_si]); // 移除 zombie inner
+        } else {
+          _staleList[_si].style.cssText = ''; // 恢复最后一个到正常文档流
+        }
+      }
+    }
+
     var oldInner = wrap ? wrap.querySelector('.sg-pdf-inner') : null;
 
-    // 新 inner（显示加载中，PDF 加载后填充）
     var inner = document.createElement('div');
     inner.className = 'sg-pdf-inner';
-    inner.innerHTML = '<div class="sg-loading">正在加载…</div>';
-
-    if (slideDir && oldInner && wrap) {
-      // ── 双页同步滑动：旧页滑出，新页滑入 ──────────────────────────────
-      var DURATION = 260;
-      var startX = slideDir === 'left' ? 100 : -100;
-      var wh = wrap.clientHeight || window.innerHeight;
-
-      wrap.scrollTop = 0;
-      wrap.style.overflow = 'hidden';
-
-      // 固定两个 inner 的绝对定位（并排）
-      oldInner.style.cssText =
-        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;will-change:transform;transform:translateX(0)';
-      inner.style.cssText =
-        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;will-change:transform;transform:translateX(' + startX + '%)';
-      wrap.appendChild(inner);
-
-      // 触发布局，确保起始位置已生效
-      wrap.getBoundingClientRect();
-
-      // 添加过渡，同步滑动
-      var trans = 'transform ' + DURATION + 'ms cubic-bezier(.25,.46,.45,.94)';
-      inner.style.transition = trans;
-      oldInner.style.transition = trans;
-      inner.style.transform = 'translateX(0)';
-      oldInner.style.transform = 'translateX(' + (-startX) + '%)';
-
-      var capturedOld = oldInner;
-      setTimeout(function () {
-        if (capturedOld.parentNode) capturedOld.parentNode.removeChild(capturedOld);
-        if (wrap.contains(inner)) {
-          inner.style.cssText = '';      // 恢复正常文档流
-          wrap.style.overflow = '';
-        }
-      }, DURATION + 20);
-    } else {
-      if (wrap) { wrap.innerHTML = ''; wrap.scrollTop = 0; wrap.appendChild(inner); }
-    }
+    inner.innerHTML = _SKEL_HTML;
 
     // ── 加载 PDF（优先使用缓存）────────────────────────────────────────
     function doRender(pdf) {
@@ -881,6 +992,97 @@
       _preloadAdjacentPdfs();
     }
 
+    if (slideDir && oldInner && wrap) {
+      // ── 双页同步滑动：等首帧就绪后再开始过渡 ─────────────────────────
+      var DURATION = 260;
+      var startX = slideDir === 'left' ? 100 : -100;
+      var wh = wrap.clientHeight || window.innerHeight;
+
+      wrap.style.overflow = 'hidden';
+
+      // 固定两个 inner 的绝对定位（inner 不可见，等渲染完再滑入）
+      oldInner.style.cssText =
+        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;will-change:transform;transform:translateX(0)';
+      inner.style.cssText =
+        'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;will-change:transform;transform:translateX(' + startX + '%);opacity:0';
+      wrap.appendChild(inner);
+
+      // 首帧渲染完成后才开始滑动过渡
+      var capturedOld = oldInner;
+      inner._onFirstCanvas = function () {
+        if (token !== _renderToken) return;
+        // 显示新 inner，同时开始双向滑动
+        inner.style.opacity = '';
+        // force layout
+        wrap.getBoundingClientRect();
+        var trans = 'transform ' + DURATION + 'ms cubic-bezier(.25,.46,.45,.94)';
+        inner.style.transition = trans;
+        capturedOld.style.transition = trans;
+        inner.style.transform = 'translateX(0)';
+        capturedOld.style.transform = 'translateX(' + (-startX) + '%)';
+        setTimeout(function () {
+          if (capturedOld.parentNode) capturedOld.parentNode.removeChild(capturedOld);
+          if (wrap.contains(inner)) {
+            inner.style.cssText = '';  // 恢复正常文档流
+            wrap.style.overflow = '';
+            wrap.scrollTop = 0;        // 重置滚动位置（防止旧页滚Top渗透到新页）
+          }
+        }, DURATION + 20);
+      };
+
+      // 若 pdfDoc 已缓存（来自预加载），首帧几乎即时；否则在渲染完后触发
+      if (_pdfDocCache[pdfPath]) {
+        doRender(_pdfDocCache[pdfPath]);
+      } else {
+        var resolveP = (window.SongResources && window.SongResources.resolvePdf)
+          ? window.SongResources.resolvePdf(pdfPath)
+          : Promise.resolve(null);
+        resolveP.then(function (localUrl) {
+          if (token !== _renderToken) return;
+          var src = localUrl || pdfPath;
+          loadPdfJs().then(function (lib) {
+            if (token !== _renderToken) return;
+            lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
+              doRender(pdf);
+            }).catch(function (e) {
+              if (token !== _renderToken) return;
+              inner.innerHTML = '<div class="sg-loading error">PDF 加载失败</div>';
+              console.error('[PDF slide load]', e);
+            });
+          });
+        });
+      }
+      return; // slideDir 路径提前返回
+    }
+
+    // ── 非滑动路径（目录点选 / 冷启动）────────────────────────────────
+    if (wrap) {
+      if (oldInner) {
+        // Phase 3：旧内容保持可见，新 inner 叠加，首帧就绪后交叉淡入
+        inner.style.cssText = 'position:absolute;inset:0;overflow-y:auto;opacity:0';
+        wrap.appendChild(inner);
+        inner._onFirstCanvas = function () {
+          if (token !== _renderToken) return;
+          inner.style.transition = 'opacity .15s';
+          inner.style.opacity = '1';
+          oldInner.style.transition = 'opacity .15s';
+          oldInner.style.opacity = '0';
+          setTimeout(function () {
+            if (oldInner.parentNode) oldInner.parentNode.removeChild(oldInner);
+            if (wrap.contains(inner)) {
+              inner.style.cssText = '';  // 恢复正常文档流
+              wrap.scrollTop = 0;
+            }
+          }, 160);
+        };
+      } else {
+        wrap.innerHTML = '';
+        wrap.scrollTop = 0;
+        wrap.appendChild(inner);
+      }
+    }
+
+    // 非 slideDir 路径加载逻辑（slideDir 路径已在上面 return）
     if (_pdfDocCache[pdfPath]) {
       doRender(_pdfDocCache[pdfPath]);
     } else {
@@ -925,13 +1127,40 @@
       if (idx < 0 || idx >= _catSongList.length) return;
       var s = _catSongList[idx];
       var p = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-      if (_pdfDocCache[p]) return;
-      loadPdfJs().then(function (lib) {
-        if (_pdfDocCache[p]) return;
-        lib.getDocument(_pdfDocParams(p)).promise.then(function (pdf) {
-          _pdfDocCache[p] = pdf;
-        }).catch(function () {});
-      });
+      // 已有 doc 且已预渲染 page1，跳过
+      if (_pdfDocCache[p] && _pdfPageCache[p]) return;
+      var resolveP = (window.SongResources && window.SongResources.resolvePdf)
+        ? window.SongResources.resolvePdf(p)
+        : Promise.resolve(null);
+      resolveP.then(function (localUrl) {
+        var src = localUrl || p;
+        if (!src) return;
+        loadPdfJs().then(function (lib) {
+          if (_pdfDocCache[p] && _pdfPageCache[p]) return;
+          var getDoc = _pdfDocCache[p]
+            ? Promise.resolve(_pdfDocCache[p])
+            : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
+                _pdfDocCache[p] = pdf; return pdf;
+              });
+          getDoc.then(function (pdf) {
+            if (_pdfPageCache[p]) return;
+            // 离屏预渲染第1页（不 append DOM）
+            var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
+            pdf.getPage(1).then(function (page) {
+              if (_pdfPageCache[p]) return;
+              var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
+              var canvas = document.createElement('canvas');
+              canvas.className = 'sg-pdf-page';
+              canvas.width = vp.width; canvas.height = vp.height;
+              canvas.style.width = (vp.width / dpr) + 'px';
+              canvas.style.height = (vp.height / dpr) + 'px';
+              page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+                _pdfPageCache[p] = { canvas: canvas, vp: vp, dpr: dpr };
+              });
+            });
+          }).catch(function () {});
+        });
+      }).catch(function () {});
     });
   }
 
@@ -949,6 +1178,9 @@
       canvas.style.width  = (vp.width  / dpr) + 'px';
       canvas.style.height = (vp.height / dpr) + 'px';
       if (wrap) wrap.appendChild(canvas);
+      _revealApp();
+      // 触发首帧回调（Phase 2/3 的滑动/淡入）
+      if (wrap && wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
       page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
     }).catch(function (e) {
       if (token !== _renderToken) return;
@@ -998,6 +1230,11 @@
             canvas.style.width  = (vp.width  / dpr) + 'px';
             canvas.style.height = (vp.height / dpr) + 'px';
             if (wrap) wrap.appendChild(canvas);
+            if (n === 1) {
+              _revealApp();
+              // 触发首帧回调（Phase 2/3 的滑动/淡入）
+              if (wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
+            }
             return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
           });
         });
@@ -1037,8 +1274,7 @@
       var item = e.target.closest('.sg-search-result-item');
       if (!item) return;
       closeSearchOverlay();
-      var catEl = document.getElementById('catView');
-      if (catEl && catEl.classList.contains('open')) closeCatOverlay();
+      closeTocOverlay();
       var path = item.getAttribute('data-path');
       var found = findSongInCache(path);
       var fs = found ? found.song : {};

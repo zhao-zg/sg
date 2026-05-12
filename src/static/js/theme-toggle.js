@@ -859,7 +859,7 @@
     // 赞助对话框
     function showSponsorDialog() {
         var SPONSOR_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.cloudflare) || [];
-        var imgFiles = { wx: 'images/zanzhu-wx.png', zfb: 'images/zanzhu-zfb.jpg' };
+        var imgFiles = { wx: 'image/zanzhu-wx.png', zfb: 'image/zanzhu-zfb.jpg' };
 
         var dlg = window.CX.openDialog({
             id: 'cxSponsorMask',
