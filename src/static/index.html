@@ -583,7 +583,7 @@
         }
 
         // 对外：启动时检查（PWA standalone 环境）
-        // 首次或有新版本时弹安装/更新进度框
+        // 首次安装自动弹进度框；有新版本时像 APK 一样只弹 toast，由用户自主选择是否更新
         function checkOnStartup(){
             var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
             if(!isPwa) return;
@@ -595,8 +595,18 @@
                 var cmpResult = local ? _compareVer(remote, local) : 1;
                 if(cmpResult <= 0) return; // 已是最新，静默
 
-                // 弹进度框
-                _showInstallProgress(isFirst ? 'install' : 'update', remote, local);
+                if(isFirst){
+                    // 首次安装：自动弹进度框（首次使用必须缓存才能离线）
+                    _showInstallProgress('install', remote, local);
+                } else {
+                    // 版本更新：像 APK 一样，只弹 toast，由用户选择是否更新
+                    setTimeout(function(){
+                        if(window.AppUpdate && window.AppUpdate.silentCheckUpdate){
+                            try{ sessionStorage.removeItem('cx_update_toast_shown'); }catch(e){}
+                            window.AppUpdate.silentCheckUpdate();
+                        }
+                    }, 500);
+                }
             }).catch(function(){});
         }
 
