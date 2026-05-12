@@ -143,7 +143,7 @@ const CAT_LETTER = {
   '唱诗人':   'c',
 };
 
-// ── PDF 打包（彩版合并为一包，白版单独一包）──────────────────────────────
+// ── PDF 打包（蓝版合并为一包，白版单独一包）──────────────────────────────
 
 async function packColoredPdf() {
   var allFiles = [];
@@ -159,19 +159,19 @@ async function packColoredPdf() {
     console.log('  [PDF/' + catName + '] ' + files.length + ' 文件');
   });
   if (allFiles.length === 0) {
-    console.log('  [PDF/彩版] 无文件，跳过');
+    console.log('  [PDF/蓝版] 无文件，跳过');
     return [];
   }
   var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'pdf-all.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
-  process.stdout.write('  合并打包彩版 PDF (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+  process.stdout.write('  合并打包蓝版 PDF (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
   var info = await buildZip(zipPath, allFiles);
   console.log(' → ' + fmtMB(info.sizeBytes));
   return [{
     id: 'pdf-all',
     type: 'pdf',
-    book: '全本PDF（彩版）',
+    book: '全本PDF（蓝版）',
     bookLetter: 'all',
     file: zipName,
     fileCount: allFiles.length,
@@ -237,7 +237,7 @@ async function main() {
     allPacks = allPacks.concat(packs);
   }
 
-  // ── PDF（彩版合并为一包，白版单独一包）──
+  // ── PDF（蓝版合并为一包，白版单独一包）──
   console.log('\n[PDF]');
   var cp = await packColoredPdf();
   allPacks = allPacks.concat(cp);

@@ -581,7 +581,7 @@
     } else {
       if (!currentSong.whitePdf || !currentSong.whitePage) return;
       isWhiteMode = true;
-      if (wBtn) { wBtn.textContent = '彩版'; wBtn.classList.add('active'); }
+      if (wBtn) { wBtn.textContent = '蓝版'; wBtn.classList.add('active'); }
       renderPdf(currentSong.whitePdf, currentSong.whitePage);
     }
   }
@@ -797,14 +797,14 @@
     var s = _catSongList[idx];
     _catSongIdx = idx;
     currentSong = s;
-    // 白版模式：若新歌有白版则保持，否则切回彩版
+    // 白版模式：若新歌有白版则保持，否则切回蓝版
     if (isWhiteMode && !s.whitePdf) isWhiteMode = false;
     var titleEl = document.getElementById('sgViewerTitle');
     if (titleEl) titleEl.textContent = s.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
       wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
-      wBtn.textContent = isWhiteMode ? '彩版' : '白版';
+      wBtn.textContent = isWhiteMode ? '蓝版' : '白版';
       wBtn.classList.toggle('active', isWhiteMode);
     }
     _updateWhiteBtn(s);
