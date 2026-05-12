@@ -1022,10 +1022,18 @@
       _pdfDocCache[pdfPath] = pdf;
       inner.innerHTML = '';
       if (singlePage) {
+        // 白版单页模式：内容通常小于屏幕，动画中允许 safe center 从一开始居中，结束后无跳变
+        if (slideDir) inner.style.justifyContent = '';
         renderSinglePage(pdf, inner, singlePage, token);
       } else {
         // 若有离屏预渲染的第1页，立即 append 触发首帧回调（动画零延迟启动）
         var cached1 = _pdfPageCache[pdfPath] || null;
+        // 用「首页高度 × 总页数」估算全部内容高度（同 PDF 各页宽度相同，高度相近）
+        // 若估算高度小于屏幕，内容确定不会撑满，动画中直接允许 safe center 居中，结束后无跳变
+        if (slideDir && cached1) {
+          var estH = (cached1.canvas.height / (cached1.dpr || 1)) * pdf.numPages;
+          if (estH < window.innerHeight) inner.style.justifyContent = '';
+        }
         if (cached1) {
           inner.appendChild(cached1.canvas);
           _revealApp();
