@@ -27,9 +27,10 @@
   })();
   var PACKS_JSON_PATH = '/resource-packs.json';
   var DB_NAME    = 'sg-resources';
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
   var STORE_FILES = 'files';   // key: relPath (string), value: ArrayBuffer
   var STORE_PACKS = 'packs';   // key: packId,  value: { packId, installedAt }
+  var STORE_TEMP  = 'download-temp'; // key: packId, value: { received, buf } — 断点续传临时数据
 
   var BOOK_NAMES = {
     d: '大本', b: '补充本', x: '新歌颂咏',
@@ -53,6 +54,9 @@
         }
         if (!db.objectStoreNames.contains(STORE_PACKS)) {
           db.createObjectStore(STORE_PACKS);
+        }
+        if (!db.objectStoreNames.contains(STORE_TEMP)) {
+          db.createObjectStore(STORE_TEMP);
         }
       };
       req.onsuccess  = function (e) { resolve(e.target.result); };
@@ -90,6 +94,24 @@
         var req = tx.objectStore(store).getAllKeys();
         req.onsuccess = function () { resolve(req.result || []); };
         req.onerror   = function () { reject(req.error); };
+      });
+    });
+  }
+
+  /** 断点续传：保存/读取/删除临时下载数据 */
+  function idbSavePartial(packId, received, buf) {
+    return idbPut(STORE_TEMP, packId, { received: received, buf: buf });
+  }
+  function idbLoadPartial(packId) {
+    return idbGet(STORE_TEMP, packId);
+  }
+  function idbDelPartial(packId) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction(STORE_TEMP, 'readwrite');
+        tx.oncomplete = resolve;
+        tx.onerror    = resolve; // 不影响主流程
+        tx.objectStore(STORE_TEMP).delete(packId);
       });
     });
   }
@@ -154,7 +176,7 @@
   var _r2BestCache = null;
   var _r2SelectedLabel = ''; // 测速后记录选中服务器名称（用于 UI 提示）
 
-  // 后台下载状态：rowKey → { progress, speedKBs, packIdx, packCount, onUpdate }
+  // 后台下载状态：rowKey → { progress, speedKBs, packIdx, packCount, stage, paused, abortController, onUpdate }
   var _activeDownloads = {};
   // 当前打开的资源管理弹框引用（下载完成后刷新行）
   var _resourcesDlg = null;
@@ -244,26 +266,56 @@
     });
   }
 
-  function downloadPack(pack, onProgress) {
+  /**
+   * 下载并解压一个资源包到 IDB。
+   * opts.signal      — AbortSignal（可选，用于暂停/取消）
+   * opts.resumeFrom  — 已下载字节数，用于 Range 请求断点续传
+   * opts.resumeBuf   — 已下载的 ArrayBuffer，拼接到新下载内容前
+   * 暂停时 reject { aborted: true, received, buf }；网络错误正常 reject Error。
+   */
+  function downloadPack(pack, onProgress, opts) {
+    opts = opts || {};
+    var signal     = opts.signal     || null;
+    var resumeFrom = opts.resumeFrom || 0;
+    var resumeBuf  = opts.resumeBuf  || null;
     if (onProgress) onProgress(0);
     // 先测速选最快 R2 地址，再下载
     return getManifest().then(function (manifest) {
       return pickFastestR2(manifest);
     }).then(function (r2Base) {
       var url = r2Base + '/r2-packs/' + pack.file;
+      var fetchOpts = { signal: signal };
+      if (resumeFrom > 0) fetchOpts.headers = { 'Range': 'bytes=' + resumeFrom + '-' };
     return ensureJSZip()
-      .then(function () { return fetch(url); })
+      .then(function () { return fetch(url, fetchOpts); })
       .then(function (r) {
-        if (!r.ok) throw new Error('下载失败 HTTP ' + r.status + ': ' + url);
+        // 206 Partial Content = Range 成功；200 = 服务器不支持 Range，降级全量下载
+        if (r.status === 206) {
+          // resumeFrom 保持
+        } else if (r.status === 200) {
+          resumeFrom = 0; resumeBuf = null; // 降级全量
+        } else {
+          throw new Error('下载失败 HTTP ' + r.status + ': ' + url);
+        }
         var contentLength = parseInt(r.headers.get('content-length') || '0', 10);
+        var totalLength = resumeFrom + contentLength; // 完整文件大小（估算）
         if (!contentLength || !r.body) {
           if (onProgress) onProgress(0.4);
-          return r.arrayBuffer();
+          return r.arrayBuffer().then(function (buf) {
+            if (resumeBuf) {
+              var merged = new Uint8Array(resumeBuf.byteLength + buf.byteLength);
+              merged.set(new Uint8Array(resumeBuf), 0);
+              merged.set(new Uint8Array(buf), resumeBuf.byteLength);
+              return merged.buffer;
+            }
+            return buf;
+          });
         }
-        var reader = r.body.getReader();
-        var chunks = [];
-        var received = 0;
+        // 将 resumeBuf 的 chunk 放入 chunks 初始列表
+        var chunks = resumeBuf ? [new Uint8Array(resumeBuf)] : [];
+        var received = resumeFrom; // 已收到的总字节（含断点前的）
         var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
+        var reader = r.body.getReader();
         function pump() {
           return reader.read().then(function (result) {
             if (result.done) {
@@ -281,8 +333,22 @@
               _spKBs = Math.round(_spBytes / dt * 1000 / 1024);
               _spBytes = 0; _spT0 = now;
             }
-            if (onProgress && contentLength) onProgress(0.4 * received / contentLength, _spKBs, 'download');
+            if (onProgress && totalLength) onProgress(0.4 * received / totalLength, _spKBs, 'download');
             return pump();
+          }).catch(function (err) {
+            // AbortError：将已收数据作为断点信息 reject
+            if (err && (err.name === 'AbortError' || (signal && signal.aborted))) {
+              var sofar = chunks.reduce(function (s, c) { return s + c.length; }, 0);
+              var sofarbuf = new Uint8Array(sofar);
+              var off = 0;
+              chunks.forEach(function (c) { sofarbuf.set(c, off); off += c.length; });
+              var abortErr = new Error('aborted');
+              abortErr.aborted = true;
+              abortErr.received = received;
+              abortErr.buf = sofarbuf.buffer;
+              return Promise.reject(abortErr);
+            }
+            return Promise.reject(err);
           });
         }
         return pump();
@@ -317,6 +383,52 @@
       })
       .then(function () { if (onProgress) onProgress(1, 0, 'done'); });
     }); // end pickFastestR2.then
+  }
+
+  /**
+   * 带自动重试（最多 2 次）的断点续传下载。
+   * 网络错误时保存已收字节到 IDB STORE_TEMP，等 1500ms 后以 Range 请求重试。
+   * 若 signal 已被中止（用户暂停），不重试，直接保存断点数据后 reject。
+   */
+  function _downloadPackWithRetry(pack, onProgress, signal, retryState) {
+    var MAX_RETRY = 2;
+    retryState = retryState || { retries: 0, resumeFrom: 0, resumeBuf: null };
+
+    // 首次尝试时，先读取 IDB 中之前暂存的断点数据
+    var loadPartial = retryState.retries === 0 && retryState.resumeFrom === 0
+      ? idbLoadPartial(pack.id)
+      : Promise.resolve(null);
+
+    return loadPartial.then(function (partial) {
+      if (partial && partial.received > 0 && partial.buf) {
+        retryState.resumeFrom = partial.received;
+        retryState.resumeBuf  = partial.buf;
+      }
+      return downloadPack(pack, onProgress, {
+        signal:     signal,
+        resumeFrom: retryState.resumeFrom,
+        resumeBuf:  retryState.resumeBuf,
+      });
+    }).catch(function (err) {
+      // 用户主动暂停：保存断点后 reject（不重试）
+      if (err && err.aborted) {
+        return idbSavePartial(pack.id, err.received, err.buf).then(function () {
+          return Promise.reject(err);
+        });
+      }
+      // 网络/HTTP 错误：尝试自动重试
+      if (retryState.retries < MAX_RETRY) {
+        retryState.retries++;
+        console.warn('[SongResources] 下载失败，' + retryState.retries + '/' + MAX_RETRY + ' 次重试: ' + (err.message || err));
+        // 通知 UI 显示重试提示（ratio=-1 为约定信号）
+        if (onProgress) onProgress(-1, 0, 'retry:' + retryState.retries + ':' + MAX_RETRY);
+        return new Promise(function (res) { setTimeout(res, 1500); }).then(function () {
+          return _downloadPackWithRetry(pack, onProgress, signal, retryState);
+        });
+      }
+      // 重试耗尽：清除断点数据，把错误上报
+      return idbDelPartial(pack.id).then(function () { return Promise.reject(err); });
+    });
   }
 
   function deletePack(packId) {
@@ -649,15 +761,17 @@
     }
     _doLoad();
 
-    // 事件委托：下载 / 删除
+    // 事件委托：下载 / 删除 / 暂停 / 继续
     dlg.mask.addEventListener('click', function (e) {
       var btn = e.target.closest('[data-action]');
       if (!btn) return;
       var action = btn.getAttribute('data-action');
       var rowKey = btn.getAttribute('data-rowkey');
       if (!rowKey) return;
-      if (action === 'download') _startPackOp(rowKey, dlg, false);
-      if (action === 'delete')   _startPackOp(rowKey, dlg, true);
+      if (action === 'download')        _startPackOp(rowKey, dlg, false);
+      if (action === 'delete')          _startPackOp(rowKey, dlg, true);
+      if (action === 'pause-download')  _pauseDownload(rowKey);
+      if (action === 'resume-download') _resumeDownload(rowKey, dlg, null);
     });
   }
 
@@ -709,7 +823,11 @@
       }
 
       // 新建下载任务
-      _activeDownloads[rowKey] = { progress: 0, speedKBs: 0, packIdx: 0, packCount: 0, stage: 'download', onUpdate: null };
+      var ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      _activeDownloads[rowKey] = {
+        progress: 0, speedKBs: 0, packIdx: 0, packCount: 0, stage: 'download',
+        paused: false, abortController: ac, onUpdate: null,
+      };
       _attachDownloadUI(rowKey, dlg);
 
       Promise.all(packs.map(function (p) {
@@ -725,37 +843,157 @@
         function next() {
           if (idx >= needPacks.length) {
             delete _activeDownloads[rowKey];
+            _updateFloatingIndicator();
             if (_resourcesDlg) _renderPackRow(_resourcesDlg, rowKey, packs);
             return;
           }
           var pack = needPacks[idx++];
           var st = _activeDownloads[rowKey];
           if (!st) return;
+          // 若已被标记为暂停，不继续下一包
+          if (st.paused) return;
           st.packIdx = idx;
+          // 每包重建 AbortController
+          var packAc = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+          st.abortController = packAc;
           var baseRatio = (idx - 1) / needPacks.length;
-          return downloadPack(pack, function (ratio, speedKBs, stage) {
+          return _downloadPackWithRetry(pack, function (ratio, speedKBs, stage) {
             var s = _activeDownloads[rowKey];
             if (!s) return;
+            // ratio === -1 表示重试通知
+            if (ratio === -1) {
+              var retryMatch = (stage || '').match(/^retry:(\d+):(\d+)$/);
+              if (retryMatch && s.onUpdate) {
+                s.onUpdate(s.progress, 0, s.packIdx, s.packCount, null, 'retry:' + retryMatch[1] + ':' + retryMatch[2]);
+              }
+              return;
+            }
             s.progress  = Math.round((baseRatio + ratio / needPacks.length) * 100);
             s.speedKBs  = speedKBs || 0;
             s.stage     = stage || 'download';
             if (s.onUpdate) s.onUpdate(s.progress, s.speedKBs, s.packIdx, s.packCount, null, s.stage);
-          }).then(next).catch(function (err) {
-            console.error('[SongResources] 下载失败:', err);
+            _updateFloatingIndicator();
+          }, packAc ? packAc.signal : null)
+          .then(function () {
+            return idbDelPartial(pack.id);
+          })
+          .then(next)
+          .catch(function (err) {
             var s = _activeDownloads[rowKey];
-            if (s && s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, err.message);
+            if (!s) return;
+            // 用户主动暂停：保留状态，等待继续
+            if (err && err.aborted) {
+              s.paused = true;
+              if (s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, null, 'paused');
+              _updateFloatingIndicator();
+              return;
+            }
+            console.error('[SongResources] 下载失败:', err);
+            if (s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, err.message || '网络错误');
             delete _activeDownloads[rowKey];
+            _updateFloatingIndicator();
           });
         }
         return next();
       }).catch(function (err) {
         console.error('[SongResources] _startPackOp 失败:', err);
         delete _activeDownloads[rowKey];
+        _updateFloatingIndicator();
         if (_resourcesDlg) {
           var el = _resourcesDlg.mask.querySelector('#sgResActions-' + rowKey);
           if (el) el.innerHTML = '<span style="color:#e53e3e;font-size:12px">失败: ' + err.message + '</span>';
         }
       });
+    });
+  }
+
+  /** 暂停某行的下载 */
+  function _pauseDownload(rowKey) {
+    var st = _activeDownloads[rowKey];
+    if (!st || st.paused) return;
+    if (st.abortController) st.abortController.abort();
+    // paused 标记将在 catch(aborted) 中设置
+  }
+
+  /** 继续某行已暂停的下载（从断点 IDB 恢复） */
+  function _resumeDownload(rowKey, dlg, allPacks) {
+    var st = _activeDownloads[rowKey];
+    if (!st || !st.paused) return;
+    st.paused = false;
+    // 重建 AbortController
+    var ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    st.abortController = ac;
+    _attachDownloadUI(rowKey, dlg);
+
+    // 找到还未安装的包（从当前 packIdx 开始）
+    getManifest().then(function (manifest) {
+      var packs = _resolvePacksForRow(rowKey, manifest.packs || []);
+      return Promise.all(packs.map(function (p) {
+        return isPackInstalled(p.id).then(function (ok) { return ok ? null : p; });
+      }));
+    }).then(function (arr) {
+      var needPacks = arr.filter(Boolean);
+      var st2 = _activeDownloads[rowKey];
+      if (!st2) return;
+      st2.packCount = needPacks.length;
+
+      var idx = 0;
+      function next() {
+        if (idx >= needPacks.length) {
+          delete _activeDownloads[rowKey];
+          _updateFloatingIndicator();
+          // 刷新所有已注册的弹框行
+          if (_resourcesDlg) {
+            getManifest().then(function (manifest) {
+              var packs2 = _resolvePacksForRow(rowKey, manifest.packs || []);
+              _renderPackRow(_resourcesDlg, rowKey, packs2);
+            });
+          }
+          return;
+        }
+        var pack = needPacks[idx++];
+        var s = _activeDownloads[rowKey];
+        if (!s || s.paused) return;
+        s.packIdx = idx;
+        var packAc = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        s.abortController = packAc;
+        var baseRatio = (idx - 1) / needPacks.length;
+        return _downloadPackWithRetry(pack, function (ratio, speedKBs, stage) {
+          var ss = _activeDownloads[rowKey];
+          if (!ss) return;
+          if (ratio === -1) {
+            var retryMatch = (stage || '').match(/^retry:(\d+):(\d+)$/);
+            if (retryMatch && ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, null, 'retry:' + retryMatch[1] + ':' + retryMatch[2]);
+            return;
+          }
+          ss.progress  = Math.round((baseRatio + ratio / needPacks.length) * 100);
+          ss.speedKBs  = speedKBs || 0;
+          ss.stage     = stage || 'download';
+          if (ss.onUpdate) ss.onUpdate(ss.progress, ss.speedKBs, ss.packIdx, ss.packCount, null, ss.stage);
+          _updateFloatingIndicator();
+        }, packAc ? packAc.signal : null)
+        .then(function () { return idbDelPartial(pack.id); })
+        .then(next)
+        .catch(function (err) {
+          var ss = _activeDownloads[rowKey];
+          if (!ss) return;
+          if (err && err.aborted) {
+            ss.paused = true;
+            if (ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, null, 'paused');
+            _updateFloatingIndicator();
+            return;
+          }
+          console.error('[SongResources] 继续下载失败:', err);
+          if (ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, err.message || '网络错误');
+          delete _activeDownloads[rowKey];
+          _updateFloatingIndicator();
+        });
+      }
+      return next();
+    }).catch(function (err) {
+      console.error('[SongResources] _resumeDownload 失败:', err);
+      delete _activeDownloads[rowKey];
+      _updateFloatingIndicator();
     });
   }
 
@@ -765,9 +1003,15 @@
     if (!state || !dlg) return;
     var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
     if (!actionsEl) return;
+
+    var isPaused = state.paused;
+    var pauseBtnHtml = '<button class="action-btn" data-action="' +
+      (isPaused ? 'resume-download' : 'pause-download') +
+      '" data-rowkey="' + rowKey + '" style="padding:1px 6px;font-size:11px;margin-left:4px">' +
+      (isPaused ? '▶' : '⏸') + '</button>';
     actionsEl.innerHTML =
       '<progress id="sgResProg-' + rowKey + '" max="100" value="' + state.progress +
-      '" style="width:80px;vertical-align:middle"></progress>';
+      '" style="width:70px;vertical-align:middle"></progress>' + pauseBtnHtml;
 
     state.onUpdate = function (progress, speedKBs, packIdx, packCount, errMsg, stage) {
       var progEl = dlg.mask.querySelector('#sgResProg-' + rowKey);
@@ -781,6 +1025,28 @@
           '" style="margin-left:6px">重试</button>';
         return;
       }
+
+      // 暂停状态：切换按钮为继续
+      if (stage === 'paused') {
+        progEl.value = progress;
+        var pauseBtn = dlg.mask.querySelector('[data-action="pause-download"][data-rowkey="' + rowKey + '"]');
+        if (pauseBtn) { pauseBtn.setAttribute('data-action', 'resume-download'); pauseBtn.textContent = '▶'; }
+        var stEl2 = dlg.mask.querySelector('#sgResStatus-' + rowKey);
+        if (stEl2) { stEl2.textContent = '已暂停 ' + progress + '%'; stEl2.style.color = 'var(--text-muted)'; }
+        return;
+      }
+
+      // 重试通知
+      var retryMatch = (stage || '').match(/^retry:(\d+):(\d+)$/);
+      if (retryMatch) {
+        var stEl3 = dlg.mask.querySelector('#sgResStatus-' + rowKey);
+        if (stEl3) { stEl3.textContent = '下载中 (重试 ' + retryMatch[1] + '/' + retryMatch[2] + ') ' + progress + '%'; stEl3.style.color = 'var(--text-muted)'; }
+        return;
+      }
+
+      // 正常下载中：确保暂停按钮存在且图标为 ⏸
+      var resumeBtn = dlg.mask.querySelector('[data-action="resume-download"][data-rowkey="' + rowKey + '"]');
+      if (resumeBtn) { resumeBtn.setAttribute('data-action', 'pause-download'); resumeBtn.textContent = '⏸'; }
 
       progEl.value = progress;
       var stEl = dlg.mask.querySelector('#sgResStatus-' + rowKey);
@@ -796,7 +1062,44 @@
       }
     };
     // 触发一次立即刷新
-    state.onUpdate(state.progress, state.speedKBs, state.packIdx, state.packCount, null, state.stage);
+    state.onUpdate(state.progress, state.speedKBs, state.packIdx, state.packCount, null, state.paused ? 'paused' : state.stage);
+  }
+
+  /** 更新右下角后台下载悬浮指示器 */
+  function _updateFloatingIndicator() {
+    var keys = Object.keys(_activeDownloads);
+    var indicator = document.getElementById('sgDlIndicator');
+    if (keys.length === 0) {
+      if (indicator) indicator.parentNode && indicator.parentNode.removeChild(indicator);
+      return;
+    }
+    // 计算活跃下载的平均进度
+    var total = 0;
+    var paused = true;
+    keys.forEach(function (k) {
+      total += _activeDownloads[k].progress || 0;
+      if (!_activeDownloads[k].paused) paused = false;
+    });
+    var avg = Math.round(total / keys.length);
+    var label = paused ? ('⏸ ' + avg + '%') : ('↓ ' + avg + '%');
+    if (!indicator) {
+      indicator = document.createElement('div');
+      indicator.id = 'sgDlIndicator';
+      indicator.style.cssText = [
+        'position:fixed', 'right:12px', 'bottom:64px', 'z-index:9000',
+        'background:var(--brand,#4a90e2)', 'color:#fff',
+        'font-size:11px', 'font-weight:600', 'line-height:1',
+        'padding:5px 9px', 'border-radius:12px',
+        'box-shadow:0 2px 8px rgba(0,0,0,0.2)',
+        'cursor:pointer', 'user-select:none',
+      ].join(';');
+      indicator.addEventListener('click', function () {
+        if (win.SongResources && win.SongResources.showDialog) win.SongResources.showDialog();
+      });
+      document.body.appendChild(indicator);
+    }
+    indicator.textContent = label;
+    indicator.style.background = paused ? 'var(--text-secondary,#888)' : 'var(--brand,#4a90e2)';
   }
 
   // ── 备份导出 ──────────────────────────────────────────────────────────────
