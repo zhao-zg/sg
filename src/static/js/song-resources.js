@@ -599,7 +599,7 @@
    * 使用 Uint8Array + btoa 实现，避免 FileReader.readAsDataURL 一次性占满内存。
    */
   function _ab2b64(ab) {
-    var bytes = new Uint8Array(ab);
+    var bytes = (ab instanceof Uint8Array) ? ab : new Uint8Array(ab);
     var binary = '';
     var CHUNK = 8192;
     for (var i = 0; i < bytes.length; i += CHUNK) {
@@ -792,9 +792,14 @@
         if (closeEl) closeEl.style.display = '';
       }
       function fallbackBlob() {
-        exportBackup(onProg, selectedIds, filePrefixes).then(function (blob) {
-          _saveBlobBackup(blob, filename, isCapacitorEnv, onDone, onErr, msgEl);
-        }).catch(onErr);
+        if (isCapacitorEnv) {
+          // Capacitor：流式写盘，彻底绕过 Blob，峰值内存 ≈ 1 文件大小
+          _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr);
+        } else {
+          exportBackup(onProg, selectedIds, filePrefixes).then(function (blob) {
+            _saveBlobBackup(blob, filename, false, onDone, onErr, msgEl);
+          }).catch(onErr);
+        }
       }
 
       if (pickerPromise) {
@@ -1341,7 +1346,116 @@
    *
    * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
    */
-  function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes) {
+  /**
+   * Capacitor 专用：流式打包 + 逐文件立即写盘，彻底避免 Blob 堆积。
+   * 背压机制：每个文件 entry.push() 后，等 appendFile 完成再处理下一文件。
+   * 内存峰值 ≈ 1 个文件大小（而非 ZIP 总大小）。
+   */
+  function _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr) {
+    var Filesystem = win.Capacitor.Plugins.Filesystem;
+    var Share = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Share;
+    // 先写到 EXTERNAL（App 私有外部目录，始终可写，无需额外权限）
+    // 写完后通过系统分享面板让用户选择保存位置
+    var dirs = [
+      { directory: 'EXTERNAL_STORAGE', path: 'Downloads/' + filename, label: '公共下载文件夹' },
+      { directory: 'EXTERNAL', path: 'Downloads/' + filename, label: 'App 外部存储' },
+    ];
+    var chosenDir = null;
+    var savedUri = null;  // writeFile 返回的完整 file:// URI
+    // base64 需 3 字节对齐；跨调用保留 0-2 个余字节
+    var remainder = new Uint8Array(0);
+    var isFirstWrite = true;
+    // onChunk 同步收集当前文件的输出块
+    var pendingChunks = [];
+
+    function _encodeAndWrite(bytes, isFinal) {
+      var combined;
+      if (remainder.length > 0) {
+        combined = new Uint8Array(remainder.length + bytes.length);
+        combined.set(remainder);
+        combined.set(bytes, remainder.length);
+      } else {
+        combined = bytes;
+      }
+      var encLen = isFinal ? combined.length : Math.floor(combined.length / 3) * 3;
+      if (encLen === 0) {
+        if (combined.length > 0) remainder = combined.slice();
+        return Promise.resolve();
+      }
+      var toEncode = combined.subarray(0, encLen);
+      remainder = encLen < combined.length ? combined.subarray(encLen).slice() : new Uint8Array(0);
+      var b64 = _ab2b64(toEncode);
+      if (isFirstWrite) {
+        isFirstWrite = false;
+        return _tryDirs(0, b64);
+      }
+      return Filesystem.appendFile({ path: chosenDir.path, data: b64, directory: chosenDir.directory });
+    }
+
+    function _tryDirs(idx, b64) {
+      if (idx >= dirs.length) return Promise.reject(new Error('无法写入外部存储'));
+      var d = dirs[idx];
+      return Filesystem.writeFile({ path: d.path, data: b64, directory: d.directory, recursive: true })
+        .then(function (res) { chosenDir = d; savedUri = (res && res.uri) || null; })
+        .catch(function () { return _tryDirs(idx + 1, b64); });
+    }
+
+    // 每文件结束后由 _buildExportZip 通过 onChunkAsync 触发：把 pendingChunks 合并写盘
+    function _flushPending() {
+      var chunks = pendingChunks.splice(0);
+      if (chunks.length === 0) return Promise.resolve();
+      var totalLen = chunks.reduce(function (s, c) { return s + c.length; }, 0);
+      var buf = new Uint8Array(totalLen);
+      var off = 0;
+      chunks.forEach(function (c) { buf.set(c, off); off += c.length; });
+      return _encodeAndWrite(buf, false);
+    }
+
+    _buildExportZip(
+      function (chunk) { pendingChunks.push(chunk.slice()); },
+      onProg, selectedIds, filePrefixes,
+      /* onChunkAsync */ function () { return _flushPending(); }
+    ).then(function () {
+      // 写完中央目录后，把余量字节（0-2 字节）加 padding 追加
+      return _encodeAndWrite(new Uint8Array(0), true);
+    }).then(function () {
+      if (!chosenDir) { onErr(new Error('无法写入外部存储')); return; }
+      var displayPath = savedUri
+        ? decodeURIComponent(savedUri.replace(/^file:\/\//, ''))
+        : chosenDir.path;
+
+      // 优先用系统分享面板（让用户自选保存位置：下载、微信等）
+      if (Share && savedUri) {
+        function _deleteTempFile() {
+          Filesystem.deleteFile({ path: chosenDir.path, directory: chosenDir.directory }).catch(function () {});
+        }
+        Share.share({
+          title: filename,
+          url: savedUri,
+          dialogTitle: '保存备份文件',
+        }).then(function () {
+          _deleteTempFile();
+          onDone('✅ 备份已分享：' + filename);
+        }).catch(function () {
+          // 用户取消分享，保留文件并显示路径
+          onDone('✅ 文件已保存到' + chosenDir.label +
+            '<br><small style="word-break:break-all;user-select:all">' + displayPath + '</small>' +
+            '<br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>');
+        });
+      } else {
+        // 降级：仅显示路径
+        var hint = displayPath.indexOf('/Android/data/') !== -1
+          ? '<br><small style="color:#e67e22">📂 文件管理器 → 内部存储 → Android → data → com.hymn.offline → files → Downloads</small>'
+          : '';
+        onDone('✅ 已保存到' + chosenDir.label +
+          '<br><small style="word-break:break-all;user-select:all">' + displayPath + '</small>' +
+          hint +
+          '<br><small style="color:#e67e22">卸载 App 前请将此文件复制到安全位置</small>');
+      }
+    }).catch(onErr);
+  }
+
+  function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes, onChunkAsync) {
     return ensureUnzipper().then(function () {
       return openDb();
     }).then(function (db) {
@@ -1390,7 +1504,11 @@
         var zip = new win.fflate.Zip(function (err, chunk, final) {
           if (err) { reject(err); return; }
           onChunk(chunk);
-          if (final) resolve();
+          if (final) {
+            // 有背压模式：先写盘再 resolve（中央目录 chunk 已进入 pendingChunks）
+            if (onChunkAsync) { onChunkAsync().then(resolve).catch(reject); }
+            else { resolve(); }
+          }
         });
 
         // 写入 meta 文件
@@ -1408,10 +1526,15 @@
               var entry = new win.fflate.ZipPassThrough(key);
               zip.add(entry);
               entry.push(new Uint8Array(buf), true);
-              buf = null; // 立即释放，降低峰值内存
+              buf = null; // 立即释放
             }
             if (onProgress) onProgress(i / total * 0.97);
-            setTimeout(nextFile, 0); // 让出主线程，避免 UI 冻结
+            if (onChunkAsync) {
+              // 背压：写盘完成后再处理下一文件，峰值内存 ≈ 1 文件大小
+              onChunkAsync().then(function () { setTimeout(nextFile, 0); }).catch(reject);
+            } else {
+              setTimeout(nextFile, 0);
+            }
           }).catch(reject);
         }
         nextFile();
