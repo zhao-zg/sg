@@ -1375,14 +1375,26 @@
         if (combined.length > 0) remainder = combined.slice();
         return Promise.resolve();
       }
-      var toEncode = combined.subarray(0, encLen);
       remainder = encLen < combined.length ? combined.subarray(encLen).slice() : new Uint8Array(0);
-      var b64 = _ab2b64(toEncode);
-      if (isFirstWrite) {
-        isFirstWrite = false;
-        return _tryDirs(0, b64);
+
+      // 分块写入：每次最多 384KB raw（≈512KB base64），避免单次过桥 JSON 触发 Android OOM
+      var MAX_BRIDGE = 384 * 1024;
+      function _writeAt(offset) {
+        if (offset >= encLen) return Promise.resolve();
+        var end = offset + MAX_BRIDGE;
+        if (end < encLen) end = Math.floor(end / 3) * 3; // 对齐 3 字节
+        else end = encLen;
+        var b64 = _ab2b64(combined.subarray(offset, end));
+        var p;
+        if (isFirstWrite && offset === 0) {
+          isFirstWrite = false;
+          p = _tryDirs(0, b64);
+        } else {
+          p = Filesystem.appendFile({ path: chosenDir.path, data: b64, directory: chosenDir.directory });
+        }
+        return p.then(function () { return _writeAt(end); });
       }
-      return Filesystem.appendFile({ path: chosenDir.path, data: b64, directory: chosenDir.directory });
+      return _writeAt(0);
     }
 
     function _tryDirs(idx, b64) {
