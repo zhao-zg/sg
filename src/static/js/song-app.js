@@ -1022,6 +1022,7 @@
       var wh = wrap.clientHeight || window.innerHeight;
 
       wrap.style.overflow = 'hidden';
+      wrap.scrollTop = 0;  // 翻页前立即归顶，新页从顶部开始显示
 
       // 固定两个 inner 的绝对定位（先不设 will-change，避免空白 GPU 纹理导致白帧）
       oldInner.style.cssText =
@@ -1053,7 +1054,6 @@
               if (wrap.contains(inner)) {
                 inner.style.cssText = '';  // 恢复正常文档流
                 wrap.style.overflow = '';
-                wrap.scrollTop = 0;        // 重置滚动位置（防止旧页滚Top渗透到新页）
               }
             }, DURATION + 20);
           });
