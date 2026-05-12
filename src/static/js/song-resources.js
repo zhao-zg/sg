@@ -506,12 +506,24 @@
     return getManifest().then(function (manifest) {
       var pack = (manifest.packs || []).find(function (p) { return p.id === packId; });
       if (!pack) return;
-      var prefix = pack.type === 'mp3'
-        ? 'resource/MP3/' + pack.bookLetter + '/'
-        : pack.type === 'pdf-white'
-          ? 'resource/white/'
-          : 'resource/' + pack.book + '/';
-      return idbDeleteByPrefix(STORE_FILES, prefix)
+      // 计算需要删除的文件前缀列表（同 filePrefixes 逻辑保持一致）
+      var prefixList = [];
+      if (pack.type === 'mp3') {
+        prefixList.push('resource/MP3/' + pack.bookLetter + '/');
+      } else if (pack.type === 'pdf-white') {
+        prefixList.push('resource/white/');
+      } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
+        ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
+          prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
+        });
+      } else {
+        var bookPath = pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter;
+        prefixList.push('resource/' + bookPath + '/');
+      }
+      // 串行删除各前缀下的文件，再移除 STORE_PACKS 记录
+      return prefixList.reduce(function (p, prefix) {
+        return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
+      }, Promise.resolve())
         .then(function () {
           return openDb().then(function (db) {
             return new Promise(function (resolve, reject) {
@@ -741,13 +753,22 @@
             } catch (e) { /* API 不支持时降级 */ }
           }
           dlgSel.close();
-          // 计算文件前缀
-          var filePrefixes = selectedIds.map(function (id) {
+          // 计算文件前缀（PDF 文件存储路径为 resource/中文本名/...，需用 BOOK_NAMES 映射）
+          var filePrefixes = [];
+          selectedIds.forEach(function (id) {
             var p = allPacks.find(function (x) { return x.id === id; });
-            if (!p) return id + '/';
-            if (p.type === 'mp3') return 'resource/MP3/' + p.bookLetter + '/';
-            if (p.type === 'pdf-white') return 'resource/white/';
-            return 'resource/' + (p.book || p.bookLetter) + '/';
+            if (!p) { filePrefixes.push(id + '/'); return; }
+            if (p.type === 'mp3') { filePrefixes.push('resource/MP3/' + p.bookLetter + '/'); return; }
+            if (p.type === 'pdf-white') { filePrefixes.push('resource/white/'); return; }
+            // 蓝版 PDF：bookLetter 'all' = 合集，需展开为各本路径
+            if (p.bookLetter === 'all' || p.type === 'pdf-all') {
+              ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
+                filePrefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
+              });
+            } else {
+              var bookPath = p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter;
+              filePrefixes.push('resource/' + bookPath + '/');
+            }
           });
           _doExport(selectedIds, filePrefixes, pickerPromise);
         });
