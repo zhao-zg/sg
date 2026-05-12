@@ -1099,8 +1099,10 @@
                     btnEl.textContent = '重新缓存（当前已是最新）';
                     btnEl.onclick = function() {
                         closeDialog();
-                        if (window.CX && window.CX.pwaCache) {
-                            window.CX.pwaCache.install('update', null);
+                        if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
+                            window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
+                        } else if (window.CX && window.CX.pwaCache) {
+                            window.CX.pwaCache.install('update', null).then(function() { window.location.reload(); });
                         } else {
                             window.location.replace(root + 'index.html');
                         }
@@ -1125,9 +1127,10 @@
                     btnEl.textContent = '立即更新';
                     btnEl.onclick = function() {
                         closeDialog();
-                        if (window.CX && window.CX.pwaCache) {
-                            // 用 pwaCache 清缓存 + 重新缓存所有文件 + 写版本号
-                            window.CX.pwaCache.install('update', null);
+                        if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
+                            window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
+                        } else if (window.CX && window.CX.pwaCache) {
+                            window.CX.pwaCache.install('update', null).then(function() { window.location.reload(); });
                         } else {
                             try { localStorage.setItem('cx_pwa_version', remoteVersion); } catch(ex) {}
                             window.location.replace(root + 'index.html');

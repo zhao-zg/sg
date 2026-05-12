@@ -681,14 +681,22 @@
             }).then(function(res){
                 if(progEl) progEl.value = 100;
                 if(msgEl) msgEl.textContent = '✅ 完成（'+res.ok+'/'+res.total+' 个文件'+(res.failed?' ⚠ '+res.failed+'个失败':'')+')';
-                if(closeEl) closeEl.style.display = '';
+                if(closeEl) {
+                    closeEl.style.display = '';
+                    if(mode === 'update') {
+                        // 更新模式：需要重载页面才能使用新版本
+                        closeEl.textContent = '完成 · 重新加载';
+                        closeEl.onclick = function(){ window.location.reload(); };
+                        setTimeout(function(){ window.location.reload(); }, 2000);
+                    }
+                }
             }).catch(function(e){
                 if(msgEl) msgEl.textContent = '❌ 失败: '+(e.message||'未知错误');
                 if(closeEl) closeEl.style.display = '';
             });
         }
 
-        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, clearCache: clearCache, fetchRemoteVersion: fetchRemoteVersion };
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, clearCache: clearCache, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress };
     })();
 
     // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
