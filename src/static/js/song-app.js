@@ -682,6 +682,36 @@
 
   // ── 启动恢复：上次阅读记录 / D001 ──────────────────────────────────────
   var _LAST_SONG_KEY = 'sg_last_song';
+  var _HISTORY_KEY   = 'sg_nav_history'; // 持久化浏览历史
+
+  function _saveHistoryToStorage() {
+    try {
+      var lite = _songHistory.map(function(e) {
+        var s = e.song;
+        return {
+          song: { path: s.path, label: s.label || '', catName: s.catName || '',
+                  whitePdf: s.whitePdf || null, whitePage: s.whitePage || 0 },
+          label: e.label || ''
+        };
+      });
+      localStorage.setItem(_HISTORY_KEY, JSON.stringify({ entries: lite, idx: _historyIdx }));
+    } catch(e) {}
+  }
+
+  function _loadHistoryFromStorage() {
+    try {
+      var str = localStorage.getItem(_HISTORY_KEY);
+      if (!str) return;
+      var data = JSON.parse(str);
+      if (!data || !Array.isArray(data.entries) || !data.entries.length) return;
+      _songHistory = data.entries.map(function(e) {
+        return { song: e.song, label: e.label || '', catList: [], catIdx: -1 };
+      });
+      _historyIdx = typeof data.idx === 'number'
+        ? Math.min(Math.max(data.idx, 0), _songHistory.length - 1)
+        : _songHistory.length - 1;
+    } catch(e) {}
+  }
 
   // 仅建 _catSongList 列表，不操作 DOM（供冷启动恢复时使用）
   function _buildCatSongList(cat) {
@@ -715,6 +745,8 @@
   }
 
   function _tryRestoreLastSong() {
+    // 先恢复持久化的历史记录（在打开上次歌曲之前，确保历史数组已填充）
+    _loadHistoryFromStorage();
     if (!window.SongResources || !window.SongResources.resolvePdf) {
       _revealApp(); // 网络模式（无本地资源模块），直接显示初始提示
       return;
@@ -779,6 +811,7 @@
       _songHistory[_historyIdx].label    = label || '';
       _songHistory[_historyIdx].catList  = _catSongList.slice();
       _songHistory[_historyIdx].catIdx   = _catSongIdx;
+      _saveHistoryToStorage();
       return;
     }
     // 裁剪当前位置之后的前进历史
@@ -791,8 +824,9 @@
       catList: _catSongList.slice(),
       catIdx: _catSongIdx
     });
-    if (_songHistory.length > 30) _songHistory.shift();
+    if (_songHistory.length > 20) _songHistory.shift();
     _historyIdx = _songHistory.length - 1;
+    _saveHistoryToStorage();
   }
 
   function navigateHistory(delta) {
@@ -815,6 +849,7 @@
     _updateWhiteBtn(currentSong);
     updateNavButtons();
     resetPdfZoom();
+    _saveHistoryToStorage();
     if (window.SongPlayer) window.SongPlayer.updateSong(currentSong, _catSongList);
     renderPdf(currentSong.path, null, delta > 0 ? 'left' : 'right');
   }
@@ -938,7 +973,8 @@
         // 已确认为水平平移时不再进入 pinch；
         // 要求两指间距变化 >25% 且绝对增量 >20px，防止横扫时自然抖动误触缩放
         var distDelta = Math.abs(touchDist(e) - pinchStartDist);
-        if (!pinching && !(decided && trackH) && Math.abs(ratio - 1) > 0.25 && distDelta > 20) {
+        // 要求间距变化 >40% 且绝对增量 >40px，防止横扫时自然抖动误触缩放
+        if (!pinching && !(decided && trackH) && Math.abs(ratio - 1) > 0.40 && distDelta > 40) {
           pinching = true; trackH = false; decided = true;
         }
         if (pinching) {

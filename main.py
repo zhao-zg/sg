@@ -84,8 +84,10 @@ def copy_templates():
     manifest_src = TEMPLATES / 'main_manifest.json'
 
     if sw_src.exists():
-        shutil.copy2(sw_src, OUTPUT / 'sw.js')
-        print('✓ sw.js 已生成')
+        sw_content = sw_src.read_text('utf-8')
+        sw_content = sw_content.replace('{{APP_VERSION}}', APP_VERSION)
+        (OUTPUT / 'sw.js').write_text(sw_content, 'utf-8')
+        print(f'✓ sw.js 已生成 (v{APP_VERSION})')
     else:
         print('⚠ src/templates/main_sw.js 不存在')
 

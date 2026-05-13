@@ -1,6 +1,7 @@
 /**
  * Service Worker for 特会信息合集
  * 纯路由版：不管理版本，缓存生命周期由安装对话框负责
+ * App 版本: {{APP_VERSION}}
  */
 
 const CACHE_NAME = 'cx-main';
@@ -20,7 +21,17 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(self.clients.claim());
+  // 清除所有旧名称缓存（应用更新后旧资源应即时迃出）
+  event.waitUntil(
+    caches.keys()
+      .then(function(keys) {
+        return Promise.all(
+          keys.filter(function(k) { return k !== CACHE_NAME; })
+              .map(function(k) { return caches.delete(k); })
+        );
+      })
+      .then(function() { return self.clients.claim(); })
+  );
 });
 
 // --------------------------------------------------------------------------
