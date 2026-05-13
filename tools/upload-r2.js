@@ -82,11 +82,34 @@ function collect(dir, base) {
   return files;
 }
 
+// ── 检查远端文件是否与本地一致（按 ContentLength 比对）────────────────────
+async function remoteSize(key) {
+  try {
+    const res = await client.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+    return res.ContentLength ?? -1;
+  } catch (e) {
+    // 文件不存在（404 / NoSuchKey）
+    if (e.$metadata?.httpStatusCode === 404 || e.name === 'NoSuchKey' || e.name === 'NotFound') {
+      return -1;
+    }
+    throw e;
+  }
+}
+
 // ── 上传单个文件（分片，支持大文件）────────────────────────────────────────
 async function uploadFile(file) {
   if (DRY_RUN) {
     console.log(`  [dry-run] ${file.key}  (${fmtMB(file.size)})`);
     return;
+  }
+
+  // 差异比对：仅对 .zip 包按字节大小判断，大小相同则跳过；其他文件每次都重传
+  if (path.extname(file.absPath).toLowerCase() === '.zip') {
+    const rSize = await remoteSize(file.key);
+    if (rSize === file.size) {
+      console.log(`  = ${file.key}  (${fmtMB(file.size)}) 已是最新，跳过`);
+      return;
+    }
   }
 
   const stream = fs.createReadStream(file.absPath);

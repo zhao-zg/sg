@@ -221,16 +221,17 @@ function parseLoadTxt(content) {
   return result;
 }
 
-// ── 综合包打包：扫描 resource/ 下含 res/load-t.txt 的子目录 ─────────────────
+// ── 综合包打包：扫描 resource/综合包/ 下含 res/load-t.txt 的子目录 ──────────
 async function scanAndPackCombined() {
+  var combinedRoot = path.join(RESOURCE, '综合包');
   var entries;
-  try { entries = fs.readdirSync(RESOURCE); }
+  try { entries = fs.readdirSync(combinedRoot); }
   catch (e) { return []; }
 
   var results = [];
   for (var i = 0; i < entries.length; i++) {
     var folderName = entries[i];
-    var folderPath = path.join(RESOURCE, folderName);
+    var folderPath = path.join(combinedRoot, folderName);
     if (!fs.statSync(folderPath).isDirectory()) continue;
 
     var loadTxtPath = path.join(folderPath, 'res', 'load-t.txt');
