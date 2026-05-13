@@ -636,6 +636,7 @@
           var CHECKPOINT_EVERY   = 10;
           var bytesReceived    = 0;
           var fatalErr         = null;
+          var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
 
           function _checkpoint() {
             var all = extractedFiles.concat(newlyExtracted);
@@ -674,9 +675,12 @@
                 if (result.done) { streamDone = true; return false; }
                 var chunk = result.value;
                 bytesReceived += chunk.length;
+                _spBytes += chunk.length;
+                var _now = Date.now(), _dt = _now - _spT0;
+                if (_dt >= 700) { _spKBs = Math.round(_spBytes / _dt * 1000 / 1024); _spBytes = 0; _spT0 = _now; }
                 if (onProgress) {
                   var ratio = Math.min(0.95, bytesReceived / totalNeededBytes);
-                  onProgress(ratio, 0, 'download');
+                  onProgress(ratio, _spKBs, 'download');
                 }
                 // 将 chunk 追加到 accumBuf
                 var merged = new Uint8Array(accumBuf.length + chunk.length);
@@ -962,7 +966,8 @@
       return;
     }
     Promise.all(packs.map(function (p) {
-      return isPackInstalled(p.id).then(function (ok) { return { pack: p, ok: ok }; });
+      return Promise.all([isPackInstalled(p.id), idbLoadPartial(p.id)])
+        .then(function (res) { return { pack: p, ok: res[0], partial: res[1] }; });
     })).then(function (states) {
       var statusEl  = dlg.mask.querySelector('#sgResStatus-' + rowKey);
       var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
@@ -972,15 +977,34 @@
       var totalMB = packs.reduce(function (s, p) { return s + (p.sizeBytes || 0); }, 0);
       var sizeTxt = totalMB ? '约 ' + (totalMB / 1024 / 1024).toFixed(0) + ' MB' : '';
       if (installedCount === total) {
-        statusEl.textContent = '已下载';
+        statusEl.textContent = '已下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
         statusEl.style.color = 'var(--brand)';
         actionsEl.innerHTML  = '';
       } else if (installedCount === 0) {
-        statusEl.textContent = '未下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
-        statusEl.style.color = 'var(--text-muted)';
-        actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">下载</button>';
+        // 检查是否有断点 checkpoint（上次关闭前已部分下载）
+        var pausedPct = -1;
+        states.forEach(function (s) {
+          if (s.partial && s.partial.extractedFiles && s.partial.extractedFiles.length > 0) {
+            if (s.partial.cdEntries && s.partial.cdEntries.length > 0) {
+              pausedPct = Math.max(pausedPct,
+                Math.round(s.partial.extractedFiles.length / s.partial.cdEntries.length * 100));
+            } else {
+              pausedPct = Math.max(pausedPct, 0); // 有 checkpoint 但算不出百分比
+            }
+          }
+        });
+        if (pausedPct >= 0) {
+          var pctTxt = pausedPct > 0 ? pausedPct + '%' : '部分';
+          statusEl.textContent = '⏸ 已暂停（续传 ' + pctTxt + (sizeTxt ? '，' + sizeTxt : '') + '）';
+          statusEl.style.color = '#e67e22';
+          actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">继续</button>';
+        } else {
+          statusEl.textContent = '未下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
+          statusEl.style.color = 'var(--text-muted)';
+          actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">下载</button>';
+        }
       } else {
-        statusEl.textContent = '部分下载（' + installedCount + '/' + total + ' 包）';
+        statusEl.textContent = '部分下载（' + installedCount + '/' + total + ' 包' + (sizeTxt ? '，' + sizeTxt : '') + '）';
         statusEl.style.color = 'var(--text-secondary)';
         actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">继续</button>';
       }
@@ -1675,10 +1699,13 @@
             var s = _activeDownloads[rowKey];
             if (!s) return;
             // 用户主动暂停：s.paused 已在 _pauseDownload 中同步设为 true
-            if (s.paused) return; // UI 已更新，仅需等待用户点继续
-            console.error('[SongResources] 下载失败:', err);
-            if (s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, err.message || '网络错误');
-            delete _activeDownloads[rowKey];
+            if (s.paused) return;
+            // 网络错误 → 转为暂停，保留 checkpoint 供下次续传
+            console.warn('[SongResources] 下载中断，转为暂停:', err.message || err);
+            s.paused = true;
+            if (s.onUpdate) s.onUpdate(s.progress, 0, s.packIdx, s.packCount, null, 'paused');
+            var stEl = _resourcesDlg && _resourcesDlg.mask.querySelector('#sgResStatus-' + rowKey);
+            if (stEl) { stEl.textContent = '⚠️ 网络中断（已暂停 ' + s.progress + '%）'; stEl.style.color = '#e67e22'; }
             _updateFloatingIndicator();
           });
         }
@@ -1768,9 +1795,12 @@
           if (!ss) return;
           // 用户主动暂停：ss.paused 已在 _pauseDownload 中同步设置
           if (ss.paused) return;
-          console.error('[SongResources] 继续下载失败:', err);
-          if (ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, err.message || '网络错误');
-          delete _activeDownloads[rowKey];
+          // 网络错误 → 转为暂停，保留 checkpoint
+          console.warn('[SongResources] 继续下载中断，转为暂停:', err.message || err);
+          ss.paused = true;
+          if (ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, null, 'paused');
+          var stEl2 = _resourcesDlg && _resourcesDlg.mask.querySelector('#sgResStatus-' + rowKey);
+          if (stEl2) { stEl2.textContent = '⚠️ 网络中断（已暂停 ' + ss.progress + '%）'; stEl2.style.color = '#e67e22'; }
           _updateFloatingIndicator();
         });
       }

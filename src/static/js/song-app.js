@@ -773,6 +773,14 @@
   }
 
   function pushHistory(song, label) {
+    // 若与当前历史头部是同一首歌，只刷新上下文，不重复压栈（避免 [A,B,B] 导致返回无效）
+    if (_historyIdx >= 0 && _songHistory[_historyIdx] &&
+        _songHistory[_historyIdx].song.path === song.path) {
+      _songHistory[_historyIdx].label    = label || '';
+      _songHistory[_historyIdx].catList  = _catSongList.slice();
+      _songHistory[_historyIdx].catIdx   = _catSongIdx;
+      return;
+    }
     // 裁剪当前位置之后的前进历史
     if (_historyIdx < _songHistory.length - 1) {
       _songHistory.splice(_historyIdx + 1);
@@ -927,9 +935,9 @@
     el.addEventListener('touchmove', function (e) {
       if (e.touches.length >= 2) {
         var ratio = touchDist(e) / (pinchStartDist || 1);
-        // 提高 pinch 触发阈值（0.06→0.15），避免双指平移时误触发缩放
-        if (!pinching && Math.abs(ratio - 1) > 0.15) {
-          pinching = true; trackH = false;
+        // 已确认为水平平移时不再进入 pinch，避免双指横扫时因手指间距自然变化误触发缩放
+        if (!pinching && !(decided && trackH) && Math.abs(ratio - 1) > 0.15) {
+          pinching = true; trackH = false; decided = true;
         }
         if (pinching) {
           if (e.cancelable) e.preventDefault();
