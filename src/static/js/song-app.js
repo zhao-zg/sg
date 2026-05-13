@@ -306,7 +306,11 @@
     // 优先从 IDB 读取（combined 包安装后存于此）
     if (window.SongResources && window.SongResources.resolveSongData) {
       return window.SongResources.resolveSongData(catMeta.name).then(function (data) {
-        if (data) { catCache[catMeta.name] = data; return data; }
+        if (data) {
+          // resolveSongData 返回的是数组，需包装成 {songs:[...]} 供 renderCatList 使用
+          var cat = Array.isArray(data) ? { name: catMeta.name, songs: data } : data;
+          catCache[catMeta.name] = cat; return cat;
+        }
         return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (d) { catCache[catMeta.name] = d; return d; });
