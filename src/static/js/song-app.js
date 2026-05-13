@@ -935,8 +935,10 @@
     el.addEventListener('touchmove', function (e) {
       if (e.touches.length >= 2) {
         var ratio = touchDist(e) / (pinchStartDist || 1);
-        // 已确认为水平平移时不再进入 pinch，避免双指横扫时因手指间距自然变化误触发缩放
-        if (!pinching && !(decided && trackH) && Math.abs(ratio - 1) > 0.15) {
+        // 已确认为水平平移时不再进入 pinch；
+        // 要求两指间距变化 >25% 且绝对增量 >20px，防止横扫时自然抖动误触缩放
+        var distDelta = Math.abs(touchDist(e) - pinchStartDist);
+        if (!pinching && !(decided && trackH) && Math.abs(ratio - 1) > 0.25 && distDelta > 20) {
           pinching = true; trackH = false; decided = true;
         }
         if (pinching) {

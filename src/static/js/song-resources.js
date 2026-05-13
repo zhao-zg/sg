@@ -622,11 +622,12 @@
         }
 
         var firstOffset = needed[0].localHeaderOffset;
-        // 总字节数（近似）：从 firstOffset 到所有 needed 文件数据结束
-        var lastNeeded  = needed[needed.length - 1];
-        // local header = 30B + fileNameLen（未知，但 compressedSize 已知）
-        // 估算总需 bytes≈ 所有 needed compressedSize 之和 + 头部
+        // 总字节数（近似）：全部条目 compressedSize 之和（含 header 估算）
+        var totalAllBytes    = cdEntries.reduce(function (s, e) { return s + e.compressedSize + 200; }, 0);
         var totalNeededBytes = needed.reduce(function (s, e) { return s + e.compressedSize + 200; }, 0);
+        // 已完成的字节比例（用于让进度从中途开始，而非每次都从 0）
+        var alreadyBytes     = totalAllBytes - totalNeededBytes;
+        var _ratioBase       = totalAllBytes > 0 ? alreadyBytes / totalAllBytes : 0;
 
         // ── 5. 单次 Range 请求：从 firstOffset 到文件末尾 ──
         var rangeHeader = 'bytes=' + firstOffset + '-';
@@ -679,7 +680,9 @@
                 var _now = Date.now(), _dt = _now - _spT0;
                 if (_dt >= 700) { _spKBs = Math.round(_spBytes / _dt * 1000 / 1024); _spBytes = 0; _spT0 = _now; }
                 if (onProgress) {
-                  var ratio = Math.min(0.95, bytesReceived / totalNeededBytes);
+                  // _ratioBase：已完成部分占比；剩余部分按 bytesReceived/totalNeededBytes 线性插值
+                  var _remaining = 1 - _ratioBase;
+                  var ratio = _ratioBase + Math.min(0.95 * _remaining, bytesReceived / totalNeededBytes * _remaining);
                   onProgress(ratio, _spKBs, 'download');
                 }
                 // 将 chunk 追加到 accumBuf
@@ -1647,6 +1650,24 @@
         progress: 0, speedKBs: 0, packIdx: 0, packCount: 0, stage: 'download',
         paused: false, abortController: ac, onUpdate: null,
       };
+
+      // 预读 checkpoint：若有已完成部分，初始进度从断点处开始，避免 UI 闪 0%
+      Promise.all(packs.map(function (p) { return idbLoadPartial(p.id); })).then(function (partials) {
+        var initPct = 0;
+        partials.forEach(function (partial) {
+          if (partial && partial.cdEntries && partial.cdEntries.length > 0 && partial.extractedFiles) {
+            var pct = Math.round(partial.extractedFiles.length / partial.cdEntries.length * 100);
+            initPct = Math.max(initPct, pct);
+          }
+        });
+        var st = _activeDownloads[rowKey];
+        if (st && initPct > 0) {
+          st.progress = initPct;
+          if (st.onUpdate) st.onUpdate(initPct, 0, 0, 0);
+          _updateFloatingIndicator();
+        }
+      }).catch(function () {});
+
       _attachDownloadUI(rowKey, dlg);
 
       Promise.all(packs.map(function (p) {
@@ -1656,7 +1677,7 @@
         var state = _activeDownloads[rowKey];
         if (!state) return;
         state.packCount = needPacks.length;
-        if (state.onUpdate) state.onUpdate(0, 0, 0, needPacks.length);
+        if (state.onUpdate) state.onUpdate(state.progress || 0, 0, 0, needPacks.length);
 
         var idx = 0;
         function next() {
