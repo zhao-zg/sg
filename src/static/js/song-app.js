@@ -30,9 +30,15 @@
     var splash = document.getElementById('sgSplash');
     if (splash) {
       splash.classList.add('hide');
-      splash.addEventListener('transitionend', function () {
+      var _splashRemoved = false;
+      function _removeSplash() {
+        if (_splashRemoved) return;
+        _splashRemoved = true;
         if (splash.parentNode) splash.parentNode.removeChild(splash);
-      }, { once: true });
+      }
+      splash.addEventListener('transitionend', _removeSplash, { once: true });
+      // 兜底：transition 不触发时（tab 隐藏、浏览器节流等）强制移除
+      setTimeout(_removeSplash, 800);
     }
   }
 
@@ -232,6 +238,7 @@
             var changed = false;
             dynCats.forEach(function (cat) {
               if (!songsData.categories.some(function (c) { return c.id === cat.id; })) {
+                cat.group = 'personal';
                 songsData.categories.push(cat);
                 _CAT_LETTERS[cat.name] = cat.letter;
                 changed = true;
@@ -252,23 +259,39 @@
           '<div class="home-status error"><div class="home-status-icon">❌</div>' +
           '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
         console.error('[SongApp]', e);
+        _revealApp(); // 加载失败时也需隐藏 splash
       });
   }
 
   // ── 首页分类卡片 ────────────────────────────────────────────────────────
+  // 《个人收集》静态名单
+  var _PERSONAL_CATS = ['青年诗歌'];
+
   function renderHomeCategories() {
     var grid = document.getElementById('sgCatGrid');
     if (!grid || !songsData) return;
-    var html = '';
+    var group1 = [], group2 = [];
     songsData.categories.forEach(function (cat, i) {
-      html += '<div class="sg-cat-card" data-idx="' + i + '">' +
-        '<span class="sg-cat-icon">📁</span>' +
-        '<span class="sg-cat-name">' + escHtml(cat.name) + '</span>' +
-        '<span class="sg-cat-count">' + cat.total + ' 首</span>' +
-        '<span class="sg-cat-arrow">›</span>' +
-        '</div>';
+      if (cat.group === 'personal' || _PERSONAL_CATS.indexOf(cat.name) !== -1) {
+        group2.push({ cat: cat, idx: i });
+      } else {
+        group1.push({ cat: cat, idx: i });
+      }
     });
-    grid.innerHTML = html;
+    function renderGroup(label, items) {
+      if (!items.length) return '';
+      var h = '<div class="sg-cat-group-header">' + escHtml(label) + '</div>';
+      items.forEach(function (item) {
+        h += '<div class="sg-cat-card" data-idx="' + item.idx + '">' +
+          '<span class="sg-cat-icon">📁</span>' +
+          '<span class="sg-cat-name">' + escHtml(item.cat.name) + '</span>' +
+          '<span class="sg-cat-count">' + item.cat.total + ' 首</span>' +
+          '<span class="sg-cat-arrow">›</span>' +
+          '</div>';
+      });
+      return h;
+    }
+    grid.innerHTML = renderGroup('《一个出版》', group1) + renderGroup('《个人收集》', group2);
     grid.addEventListener('click', function (e) {
       var card = e.target.closest('.sg-cat-card');
       if (!card) return;
@@ -1699,5 +1722,9 @@
   function escAttr(s) { return String(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
+
+  // 全局兜底：10 秒内若 splash 仍未移除（任何异常导致 _revealApp 未执行），强制隐藏
+  setTimeout(function () { _revealApp(); }, 10000);
+
   window.SongApp = { openPdf: openPdf, searchSongs: searchSongs };
 })();
