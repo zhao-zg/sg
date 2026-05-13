@@ -47,17 +47,85 @@
         throw new Error('未知的响应数据类型');
     }
     
-    // 分块下载文件（公共函数）
+    // 模拟下载进度动画（CapacitorHttp 降级时使用，ease-out cubic 曲线）
+    function simulateDownloadProgress(onProgress, fromPct, toPct, estimatedMs) {
+        var stopped = false;
+        var startTime = Date.now();
+        function tick() {
+            if (stopped) return;
+            var elapsed = Date.now() - startTime;
+            var t = Math.min(elapsed / estimatedMs, 0.99);
+            var eased = 1 - Math.pow(1 - t, 3);
+            var pct = Math.round(fromPct + eased * (toPct - fromPct));
+            onProgress('下载中...', pct, 0, 0);
+            setTimeout(tick, 400);
+        }
+        setTimeout(tick, 400);
+        return function stop() { stopped = true; };
+    }
+
+    // 下载 APK 文件，优先使用 fetch 流式读取（实时进度+速度），失败时降级到 CapacitorHttp
     async function downloadApkBlob(downloadUrl, onProgress) {
+        if (onProgress) onProgress('正在连接...', 8, 0, 0);
+
+        // ── 优先：fetch 流式（逐 chunk 读取，实时进度和速度）
+        try {
+            var response = await fetch(downloadUrl, { cache: 'no-cache' });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+
+            var contentLength = parseInt(response.headers.get('content-length') || '0', 10);
+
+            if (response.body) {
+                var reader = response.body.getReader();
+                var chunks = [];
+                var received = 0;
+                var spT0 = Date.now(), spBytes = 0, spKBs = 0;
+
+                for (;;) {
+                    var _r = await reader.read();
+                    if (_r.done) break;
+                    var chunk = _r.value;
+                    chunks.push(chunk);
+                    received += chunk.length;
+                    spBytes += chunk.length;
+                    var now = Date.now(), dt = now - spT0;
+                    if (dt >= 700) {
+                        spKBs = Math.round(spBytes / dt * 1000 / 1024);
+                        spBytes = 0; spT0 = now;
+                    }
+                    if (onProgress) {
+                        var pct = contentLength
+                            ? Math.min(Math.round(received / contentLength * 68) + 10, 78)
+                            : 30;
+                        onProgress('下载中...', pct, spKBs, received);
+                    }
+                }
+
+                var blob = new Blob(chunks, { type: 'application/vnd.android.package-archive' });
+                return { blob: blob, size: blob.size };
+            }
+            // body 不可读（极老 WebView），走降级
+        } catch (fetchErr) {
+            console.warn('[APK下载] fetch 流式失败，降级到 CapacitorHttp:', fetchErr.message);
+        }
+
+        // ── 降级：CapacitorHttp（不支持流式，使用模拟进度动画）
         var CapacitorHttp = getCapacitorHttp();
         if (!CapacitorHttp) throw new Error('CapacitorHttp 不可用');
-        if (onProgress) onProgress('下载中...', 30, 0, 0);
-        var blob = await downloadWithCapacitorHttp(downloadUrl, {
-            connectTimeout: 60000,
-            readTimeout: 300000,
-            mimeType: 'application/vnd.android.package-archive'
-        });
-        return { blob: blob, size: blob.size };
+        if (onProgress) onProgress('正在下载...', 8, 0, 0);
+        var stopSimulate = simulateDownloadProgress(onProgress, 8, 72, 120000);
+        try {
+            var blob2 = await downloadWithCapacitorHttp(downloadUrl, {
+                connectTimeout: 60000,
+                readTimeout: 300000,
+                mimeType: 'application/vnd.android.package-archive'
+            });
+            stopSimulate();
+            return { blob: blob2, size: blob2.size };
+        } catch (e) {
+            stopSimulate();
+            throw e;
+        }
     }
     
     // 分块写入文件到 Capacitor Filesystem
@@ -296,7 +364,6 @@
                         downloadUrl = url;
                     }
                     
-                    if (onProgress) onProgress('正在下载...', 10, 0, 0);
                     var result = await downloadApkBlob(downloadUrl, onProgress);
                     blob = result.blob;
                     
