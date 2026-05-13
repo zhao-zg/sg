@@ -980,9 +980,10 @@
       var totalMB = packs.reduce(function (s, p) { return s + (p.sizeBytes || 0); }, 0);
       var sizeTxt = totalMB ? '约 ' + (totalMB / 1024 / 1024).toFixed(0) + ' MB' : '';
       if (installedCount === total) {
+        var _s = 'min-height:24px;padding:2px 8px;font-size:11px';
         statusEl.textContent = '已下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
         statusEl.style.color = 'var(--brand)';
-        actionsEl.innerHTML  = '';
+        actionsEl.innerHTML  = '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s + '">删除</button>';
       } else if (installedCount === 0) {
         // 检查是否有断点 checkpoint（上次关闭前已部分下载）
         var pausedPct = -1;
@@ -996,20 +997,30 @@
             }
           }
         });
+        var _s2 = 'min-height:24px;padding:2px 8px;font-size:11px';
         if (pausedPct >= 0) {
           var pctTxt = pausedPct > 0 ? pausedPct + '%' : '部分';
           statusEl.textContent = '⏸ 已暂停（续传 ' + pctTxt + (sizeTxt ? '，' + sizeTxt : '') + '）';
           statusEl.style.color = '#e67e22';
-          actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">继续</button>';
+          actionsEl.innerHTML  =
+            '<div style="display:inline-flex;gap:4px">' +
+            '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '" style="' + _s2 + '">继续</button>' +
+            '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s2 + '">删除</button>' +
+            '</div>';
         } else {
           statusEl.textContent = '未下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
           statusEl.style.color = 'var(--text-muted)';
-          actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">下载</button>';
+          actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '" style="' + _s2 + '">下载</button>';
         }
       } else {
+        var _s3 = 'min-height:24px;padding:2px 8px;font-size:11px';
         statusEl.textContent = '部分下载（' + installedCount + '/' + total + ' 包' + (sizeTxt ? '，' + sizeTxt : '') + '）';
         statusEl.style.color = 'var(--text-secondary)';
-        actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '">继续</button>';
+        actionsEl.innerHTML  =
+          '<div style="display:inline-flex;gap:4px">' +
+          '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '" style="' + _s3 + '">继续</button>' +
+          '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s3 + '">删除</button>' +
+          '</div>';
       }
     });
   }
@@ -1594,6 +1605,23 @@
       if (action === 'delete')          _startPackOp(rowKey, dlg, true);
       if (action === 'pause-download')  _pauseDownload(rowKey);
       if (action === 'resume-download') _resumeDownload(rowKey, dlg);
+      if (action === 'delete-ask') {
+        var actEl2 = dlg.mask.querySelector('#sgResActions-' + rowKey);
+        if (actEl2) {
+          var _sc = 'min-height:24px;padding:2px 8px;font-size:11px';
+          actEl2.innerHTML =
+            '<div style="display:inline-flex;gap:4px">' +
+            '<button class="action-btn danger" data-action="delete" data-rowkey="' + rowKey + '" style="' + _sc + '">确认删除</button>' +
+            '<button class="action-btn" data-action="delete-cancel" data-rowkey="' + rowKey + '" style="' + _sc + '">取消</button>' +
+            '</div>';
+        }
+      }
+      if (action === 'delete-cancel') {
+        getManifest().then(function (manifest) {
+          var packs = _resolvePacksForRow(rowKey, manifest.packs || []);
+          _renderPackRow(dlg, rowKey, packs);
+        }).catch(function () {});
+      }
     });
   }
 
@@ -1843,7 +1871,7 @@
     var isPaused = state.paused;
     var pauseBtnHtml = '<button class="action-btn" data-action="' +
       (isPaused ? 'resume-download' : 'pause-download') +
-      '" data-rowkey="' + rowKey + '" style="padding:1px 6px;font-size:11px;margin-left:4px">' +
+      '" data-rowkey="' + rowKey + '" style="min-height:24px;padding:2px 8px;font-size:11px;margin-left:4px">' +
       (isPaused ? '▶' : '⏸') + '</button>';
     actionsEl.innerHTML =
       '<progress id="sgResProg-' + rowKey + '" max="100" value="' + state.progress +
@@ -2128,13 +2156,25 @@
             if (buf) {
               // 已压缩格式（MP3/AAC/OGG 等音频）直接存入，无需再压缩
               // PDF 等可压缩格式用 level:1（最快压缩，节省 20-40% 空间）
+              // 注意：必须分块 push 给 ZipDeflate，一次性推入大文件会触发 fflate 内部 OOM
               var isAlreadyCompressed = /\.(mp3|m4a|aac|ogg|opus|flac|jpg|jpeg|png|gif|webp)$/i.test(key);
+              var u8 = new Uint8Array(buf);
+              buf = null; // 尽早释放 ArrayBuffer 引用
               var entry = isAlreadyCompressed
                 ? new win.fflate.ZipPassThrough(key)
                 : new win.fflate.ZipDeflate(key, { level: 1 });
               zip.add(entry);
-              entry.push(new Uint8Array(buf), true);
-              buf = null; // 立即释放
+              if (isAlreadyCompressed || u8.length === 0) {
+                entry.push(u8, true);
+              } else {
+                // 分块推入：每块 512KB，避免 fflate 内部一次性分配超大中间缓冲区
+                var DEFLATE_CHUNK = 512 * 1024;
+                for (var off = 0; off < u8.length; off += DEFLATE_CHUNK) {
+                  var end = Math.min(off + DEFLATE_CHUNK, u8.length);
+                  entry.push(u8.subarray(off, end), end >= u8.length);
+                }
+              }
+              u8 = null;
             }
             if (onProgress) onProgress(i / total * 0.97);
             if (onChunkAsync) {
