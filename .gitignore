@@ -16,6 +16,9 @@ yarn-error.log*
 package-lock.json
 yarn.lock
 
+# app_config.json 由构建脚本从 package.json 自动生成，不纳入版本控制
+app_config.json
+
 # Capacitor — ignore generated Android/iOS project, but keep all custom plugin sources
 # IMPORTANT: use 'android/*' (NOT 'android/') so git still descends into android/.
 # Trailing-slash 'android/' makes git skip the directory entirely, defeating all '!' rules.

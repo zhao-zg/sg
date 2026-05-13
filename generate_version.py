@@ -10,25 +10,20 @@ from datetime import datetime
 def generate_version_file(output_dir='output', app_version=None, apk_file=None, apk_size=None):
     """生成 version.json 文件"""
     
-    # 读取app_config.json获取APK版本
+    # 从 package.json 读取版本号（唯一真实来源）
     if app_version is None:
         try:
-            # 先尝试从根目录读取（优先）
-            config_file = 'app_config.json'
-            if not os.path.exists(config_file):
-                # 如果不存在，尝试从output目录读取
-                config_file = os.path.join(output_dir, 'app_config.json')
-            
-            if os.path.exists(config_file):
-                with open(config_file, 'r', encoding='utf-8') as f:
-                    config = json.load(f)
-                    app_version = config.get('version', '0.0.0')
-                    print(f"✓ 从 {config_file} 读取 APK 版本: {app_version}")
+            pkg_file = 'package.json'
+            if os.path.exists(pkg_file):
+                with open(pkg_file, 'r', encoding='utf-8') as f:
+                    pkg = json.load(f)
+                    app_version = pkg.get('version', '0.0.0')
+                    print(f"✓ 从 package.json 读取版本: {app_version}")
             else:
                 app_version = '0.0.0'
-                print(f"⚠ 未找到 app_config.json，使用默认版本: {app_version}")
+                print(f"⚠ 未找到 package.json，使用默认版本: {app_version}")
         except Exception as e:
-            print(f"⚠ 无法读取app_config.json: {e}")
+            print(f"⚠ 无法读取 package.json: {e}")
             app_version = '0.0.0'
     
     # 默认APK文件名

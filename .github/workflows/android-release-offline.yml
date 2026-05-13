@@ -45,24 +45,25 @@ jobs:
         echo "VERSION=$VERSION" >> $GITHUB_ENV
         echo "=== 版本号: $VERSION ==="
         
-        # 更新 app_config.json
-        echo "更新 app_config.json..."
+        # 更新 package.json（唯一版本来源，app_config.json 由构建脚本自动生成）
+        echo "更新 package.json..."
         python3 << PYTHON_EOF
         import json
         
-        with open('app_config.json', 'r', encoding='utf-8') as f:
-            config = json.load(f)
+        with open('package.json', 'r', encoding='utf-8') as f:
+            pkg = json.load(f)
         
-        config['version'] = '$VERSION'
+        pkg['version'] = '$VERSION'
         
-        with open('app_config.json', 'w', encoding='utf-8') as f:
-            json.dump(config, f, ensure_ascii=False, indent=2)
+        with open('package.json', 'w', encoding='utf-8') as f:
+            json.dump(pkg, f, ensure_ascii=False, indent=2)
+            f.write('\n')
         
-        print(f'✓ app_config.json 版本号已更新为: $VERSION')
+        print(f'✓ package.json 版本号已更新为: $VERSION')
         PYTHON_EOF
         
         # 验证
-        cat app_config.json | grep version
+        cat package.json | grep '"version"'
         echo ""
       
     - name: 安装 Node.js 依赖

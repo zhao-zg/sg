@@ -15,23 +15,22 @@ SRC_STATIC = ROOT / 'src' / 'static'
 TEMPLATES = ROOT / 'src' / 'templates'
 OUTPUT = ROOT / 'output'
 
-# ── 从 app_config.json 读取版本号（唯一真实来源）──────────────────────────
+# ── 从 package.json 读取版本号（唯一真实来源）──────────────────────────────
 import json as _json
-_app_config_path = ROOT / 'app_config.json'
-APP_VERSION = _json.loads(_app_config_path.read_text('utf-8')).get('version', '0.0.0') if _app_config_path.exists() else '0.0.0'
+_pkg_path = ROOT / 'package.json'
+_pkg = _json.loads(_pkg_path.read_text('utf-8')) if _pkg_path.exists() else {}
+APP_VERSION = _pkg.get('version', '0.0.0')
+APP_NAME    = _pkg.get('app_name', '诗歌')
+APP_ID      = _pkg.get('app_id',   'com.hymn.offline')
 
 
-def sync_package_version():
-    """将 package.json 的 version 与 app_config.json 同步"""
-    pkg_path = ROOT / 'package.json'
-    if not pkg_path.exists():
-        return
-    pkg = _json.loads(pkg_path.read_text('utf-8'))
-    if pkg.get('version') == APP_VERSION:
-        return
-    pkg['version'] = APP_VERSION
-    pkg_path.write_text(_json.dumps(pkg, ensure_ascii=False, indent=2) + '\n', 'utf-8')
-    print(f'✓ package.json version → {APP_VERSION}')
+def generate_app_config():
+    """从 package.json 生成 output/app_config.json（浏览器运行时读取）"""
+    OUTPUT.mkdir(exist_ok=True)
+    cfg = {'app_name': APP_NAME, 'app_id': APP_ID, 'version': APP_VERSION}
+    out = OUTPUT / 'app_config.json'
+    out.write_text(_json.dumps(cfg, ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    print(f'✓ output/app_config.json → {APP_VERSION}')
 
 
 def copy_static():
@@ -228,7 +227,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     print('🔨 开始构建诗歌 App...')
-    sync_package_version()
+    generate_app_config()
     copy_static()
     copy_pdfjs()
     copy_templates()

@@ -8,7 +8,7 @@ echo ============================================================
 echo.
 
 REM 读取当前版本号
-for /f "tokens=2 delims=:, " %%a in ('findstr /C:"\"version\"" app_config.json') do (
+for /f "tokens=2 delims=:, " %%a in ('findstr /C:"\"version\"" package.json') do (
     set CURRENT_VERSION=%%a
     set CURRENT_VERSION=!CURRENT_VERSION:"=!
 )
@@ -24,9 +24,9 @@ if "!NEW_VERSION!"=="" (
 ) else (
     echo 新版本: v!NEW_VERSION!
     
-    REM 更新 app_config.json
-    python -c "import json; f=open('app_config.json','r',encoding='utf-8'); d=json.load(f); f.close(); d['version']='!NEW_VERSION!'; f=open('app_config.json','w',encoding='utf-8'); json.dump(d,f,ensure_ascii=False,indent=2); f.close()"
-    echo ✓ app_config.json 已更新
+    REM 更新 package.json
+    python -c "import json; f=open('package.json','r',encoding='utf-8'); d=json.load(f); f.close(); d['version']='!NEW_VERSION!'; f=open('package.json','w',encoding='utf-8'); json.dump(d,f,ensure_ascii=False,indent=2); f.write('\n'); f.close()"
+    echo ✓ package.json 已更新
 )
 
 echo.
@@ -68,7 +68,7 @@ if /i not "!CONFIRM!"=="y" (
 echo.
 echo === 创建并推送 tag ===
 
-REM 如果版本号有变化，先提交 app_config.json 和 changelog.json
+REM 如果版本号有变化，先提交 package.json 和 changelog.json
 if not "!NEW_VERSION!"=="!CURRENT_VERSION!" goto :commit_version_change
 REM 版本号未变但 changelog 可能有更新，单独提交
 if not "!WRITE_CHANGELOG!"=="1" goto :after_commit
@@ -85,7 +85,7 @@ goto :after_commit
 
 :commit_version_change
 echo 提交版本更新...
-git add app_config.json
+git add package.json
 if exist changelog.json git add changelog.json
 git commit -m "更新版本号到 v!NEW_VERSION!"
 git push
