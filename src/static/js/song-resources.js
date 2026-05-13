@@ -986,7 +986,14 @@
 
   function _generateAndStoreSongsJson(pack) {
     var pinyin = pack.pinyin || pack.id;
-    return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/load-t.txt').then(function (buf) {
+    // 兼容 load-t.txt（诗歌）和 load-p.txt（器乐）等命名
+    var _loadKeys = ['load-t.txt', 'load-p.txt'];
+    function _tryNextLoadKey(idx) {
+      if (idx >= _loadKeys.length) return Promise.resolve(null);
+      return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/' + _loadKeys[idx])
+        .then(function (buf) { return buf || _tryNextLoadKey(idx + 1); });
+    }
+    return _tryNextLoadKey(0).then(function (buf) {
       if (!buf) return;
       var loadTxt = new TextDecoder('utf-8').decode(buf);
       var meta    = _parseLoadTxt(loadTxt);
@@ -1802,12 +1809,13 @@
     });
   }
 
-  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white"
+  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white" | "combined-{pinyin}"
   function _resolvePacksForRow(rowKey, allPacks) {
-    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white']
-    var type   = parts[0];                  // 'mp3' | 'pdf'
-    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white'
+    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white'] | ['combined','tehuibiaoyushige']
+    var type   = parts[0];                  // 'mp3' | 'pdf' | 'combined'
+    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white' | 'tehuibiaoyushige'
     return allPacks.filter(function (p) {
+      if (type === 'combined')  return p.type === 'combined'  && (p.pinyin || p.id) === letter;
       if (type === 'mp3')       return p.type === 'mp3'       && p.bookLetter === letter;
       if (letter === 'white')   return p.type === 'pdf-white';
       if (letter === 'all')     return p.type === 'pdf'       && p.bookLetter === 'all';

@@ -221,7 +221,7 @@ function parseLoadTxt(content) {
   return result;
 }
 
-// ── 综合包打包：扫描 resource/综合包/ 下含 res/load-t.txt 的子目录 ──────────
+// ── 综合包打包：扫描 resource/综合包/ 下含 res/load-*.txt 的子目录 ──────────
 async function scanAndPackCombined() {
   var combinedRoot = path.join(RESOURCE, '综合包');
   var entries;
@@ -234,8 +234,15 @@ async function scanAndPackCombined() {
     var folderPath = path.join(combinedRoot, folderName);
     if (!fs.statSync(folderPath).isDirectory()) continue;
 
+    // 兼容 load-t.txt（诗歌）和 load-p.txt（器乐）等命名
     var loadTxtPath = path.join(folderPath, 'res', 'load-t.txt');
-    if (!fs.existsSync(loadTxtPath)) continue;
+    if (!fs.existsSync(loadTxtPath)) {
+      var resDir = path.join(folderPath, 'res');
+      if (!fs.existsSync(resDir)) continue;
+      var found = fs.readdirSync(resDir).filter(function (f) { return /^load-\w+\.txt$/.test(f); });
+      if (!found.length) continue;
+      loadTxtPath = path.join(resDir, found[0]);
+    }
 
     var content = fs.readFileSync(loadTxtPath, 'utf8');
     var meta    = parseLoadTxt(content);
@@ -244,7 +251,7 @@ async function scanAndPackCombined() {
     var shortname = meta.shortname;
 
     if (!pinyin || !chinese || !shortname) {
-      console.log('  [Combined/' + folderName + '] load-t.txt 缺少 pinyin/chinese/shortname，跳过');
+      console.log('  [Combined/' + folderName + '] ' + path.basename(loadTxtPath) + ' 缺少 pinyin/chinese/shortname，跳过');
       continue;
     }
 
@@ -263,7 +270,9 @@ async function scanAndPackCombined() {
     }
 
     // 2. PDF：{pinyin}/X/NNN.pdf → resource/{pinyin}/X/NNN.pdf
+    //    目录名优先用 pinyin，若不存在则尝试 chinese（如钢琴曲目录用中文名）
     var pdfRootDir = path.join(folderPath, pinyin);
+    if (!fs.existsSync(pdfRootDir)) pdfRootDir = path.join(folderPath, chinese);
     if (fs.existsSync(pdfRootDir)) {
       var pdfFiles = collectFiles(pdfRootDir);
       pdfFiles.forEach(function (f) {
