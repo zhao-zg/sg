@@ -223,6 +223,8 @@
         var fm = document.getElementById('footerMeta');
         if (fm) fm.textContent = '共 ' + data.total + ' 首 · ' + data.generated;
         _tryRestoreLastSong();
+        // 优化：空闲时悄悄预取前3个分类，搜索时无需等待
+        _prefetchTopCats();
       })
       .catch(function (e) {
         var grid = document.getElementById('sgCatGrid');
@@ -261,6 +263,18 @@
     return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) { catCache[catMeta.name] = data; return data; });
+  }
+
+  // 优化：空闲时预取前3个分类 JSON，加速搜索首次响应，避免用户搜索时才开始下载
+  function _prefetchTopCats() {
+    if (!songsData || !songsData.categories) return;
+    var cats = songsData.categories.slice(0, 3);
+    var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 500); };
+    ric(function () {
+      cats.forEach(function (cat) {
+        if (!catCache[cat.name]) loadCat(cat).catch(function () {});
+      });
+    });
   }
 
   // 加载全部未加载的分类（搜索时调用）
