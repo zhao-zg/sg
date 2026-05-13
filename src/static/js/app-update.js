@@ -48,116 +48,16 @@
     }
     
     // 分块下载文件（公共函数）
-    async function downloadFileInChunks(downloadUrl, onProgress) {
+    async function downloadApkBlob(downloadUrl, onProgress) {
         var CapacitorHttp = getCapacitorHttp();
         if (!CapacitorHttp) throw new Error('CapacitorHttp 不可用');
-        
-        // 获取文件大小
-        var contentLength = 0;
-        try {
-            var sizeResponse = await CapacitorHttp.get({
-                url: downloadUrl,
-                headers: { 'Range': 'bytes=0-0' },
-                connectTimeout: 10000,
-                readTimeout: 10000
-            });
-            var contentRange = sizeResponse.headers['content-range'] || sizeResponse.headers['Content-Range'];
-            if (contentRange) {
-                var match = contentRange.match(/\/(\d+)/);
-                if (match) {
-                    contentLength = parseInt(match[1]);
-                    console.log('[APK下载] 文件大小:', (contentLength / 1024 / 1024).toFixed(2), 'MB');
-                }
-            }
-        } catch (e) {
-            console.warn('[APK下载] 无法获取文件大小:', e.message);
-        }
-        
-        var chunkSize = 2 * 1024 * 1024; // 2MB
-        var downloadedBytes = 0;
-        
-        if (contentLength > 0 && contentLength > chunkSize) {
-            // 大文件分块下载（批次并发，每批 CONCURRENCY 块）
-            var CONCURRENCY = 3;
-            var numChunks = Math.ceil(contentLength / chunkSize);
-            var chunks = new Array(numChunks);
-            var lastUpdateTime = Date.now();
-            var lastDownloadedBytes = 0;
-            
-            console.log('[APK下载] 分', numChunks, '块，每批', CONCURRENCY, '块并发下载');
-            
-            // 将单块下载封装为函数（闭包捕获索引）
-            function fetchChunk(chunkIndex) {
-                var start = chunkIndex * chunkSize;
-                var end = Math.min(start + chunkSize - 1, contentLength - 1);
-                return CapacitorHttp.get({
-                    url: downloadUrl,
-                    headers: { 'Range': 'bytes=' + start + '-' + end },
-                    responseType: 'blob',
-                    connectTimeout: 30000,
-                    readTimeout: 60000
-                }).then(function(chunkResponse) {
-                    if (chunkResponse.status !== 200 && chunkResponse.status !== 206) {
-                        throw new Error('分块下载失败: HTTP ' + chunkResponse.status);
-                    }
-                    var chunkBlob;
-                    if (chunkResponse.data instanceof Blob) {
-                        chunkBlob = chunkResponse.data;
-                    } else if (typeof chunkResponse.data === 'string') {
-                        var binaryString = atob(chunkResponse.data);
-                        var bytes = new Uint8Array(binaryString.length);
-                        for (var j = 0; j < binaryString.length; j++) {
-                            bytes[j] = binaryString.charCodeAt(j);
-                        }
-                        chunkBlob = new Blob([bytes]);
-                    } else {
-                        throw new Error('未知的响应数据类型');
-                    }
-                    return { index: chunkIndex, blob: chunkBlob };
-                });
-            }
-            
-            for (var batchStart = 0; batchStart < numChunks; batchStart += CONCURRENCY) {
-                var batchEnd = Math.min(batchStart + CONCURRENCY, numChunks);
-                var batchPromises = [];
-                for (var i = batchStart; i < batchEnd; i++) {
-                    batchPromises.push(fetchChunk(i));
-                }
-                
-                var batchResults = await Promise.all(batchPromises);
-                
-                batchResults.forEach(function(result) {
-                    chunks[result.index] = result.blob;
-                    downloadedBytes += result.blob.size;
-                });
-                
-                // 更新进度
-                if (onProgress) {
-                    var now = Date.now();
-                    var progress = 10 + Math.round((downloadedBytes / contentLength) * 70);
-                    var downloadedMB = (downloadedBytes / 1024 / 1024).toFixed(2);
-                    var totalMB = (contentLength / 1024 / 1024).toFixed(2);
-                    var timeDiff = (now - lastUpdateTime) / 1000;
-                    var bytesDiff = downloadedBytes - lastDownloadedBytes;
-                    var speed = timeDiff > 0 ? Math.round(bytesDiff / 1024 / timeDiff) : 0;
-                    
-                    onProgress('下载中: ' + downloadedMB + ' / ' + totalMB + ' MB', progress, speed, downloadedBytes);
-                    lastUpdateTime = now;
-                    lastDownloadedBytes = downloadedBytes;
-                }
-            }
-            
-            return { blob: new Blob(chunks, { type: 'application/vnd.android.package-archive' }), size: downloadedBytes };
-        } else {
-            // 小文件直接下载
-            if (onProgress) onProgress('下载中...', 30, 0, 0);
-            var blob = await downloadWithCapacitorHttp(downloadUrl, {
-                connectTimeout: 60000,
-                readTimeout: 300000,
-                mimeType: 'application/vnd.android.package-archive'
-            });
-            return { blob: blob, size: blob.size };
-        }
+        if (onProgress) onProgress('下载中...', 30, 0, 0);
+        var blob = await downloadWithCapacitorHttp(downloadUrl, {
+            connectTimeout: 60000,
+            readTimeout: 300000,
+            mimeType: 'application/vnd.android.package-archive'
+        });
+        return { blob: blob, size: blob.size };
     }
     
     // 分块写入文件到 Capacitor Filesystem
@@ -397,7 +297,7 @@
                     }
                     
                     if (onProgress) onProgress('正在下载...', 10, 0, 0);
-                    var result = await downloadFileInChunks(downloadUrl, onProgress);
+                    var result = await downloadApkBlob(downloadUrl, onProgress);
                     blob = result.blob;
                     
                     var downloadTime = ((Date.now() - startDownloadTime) / 1000).toFixed(1);
@@ -525,7 +425,7 @@
         html += '<p style="color: #666; margin-bottom: 10px; text-align: center; font-size: 14px;" id="apkProgressMessage">' + message + '</p>';
         
         html += '<p style="color: #999; margin-bottom: 15px; text-align: center; font-size: 12px;" id="apkProgressInfo">';
-        if (speed > 0) html += '速度: ' + speed + ' KB/s';
+        if (speed > 0) html += '速度: ' + (speed >= 1024 ? (speed / 1024).toFixed(1) + ' MB/s' : speed + ' KB/s');
         if (downloaded > 0) {
             if (speed > 0) html += ' | ';
             html += '已下载: ' + (downloaded / 1024 / 1024).toFixed(2) + ' MB';
@@ -555,7 +455,7 @@
         
         if (infoEl) {
             var info = '';
-            if (speed > 0) info += '速度: ' + speed + ' KB/s';
+            if (speed > 0) info += '速度: ' + (speed >= 1024 ? (speed / 1024).toFixed(1) + ' MB/s' : speed + ' KB/s');
             if (downloaded > 0) {
                 if (info) info += ' | ';
                 info += '已下载: ' + (downloaded / 1024 / 1024).toFixed(2) + ' MB';

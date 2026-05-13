@@ -957,8 +957,10 @@
       if (trackH && e.cancelable) e.preventDefault();
     }, { passive: false });
 
-    el.addEventListener('touchend', function () {
+    el.addEventListener('touchend', function (e) {
       if (pinching) { pinching = false; return; }
+      // 还有手指未抬起时不触发，等待全部手指离屏后统一判断，避免多次 touchend 重复导航
+      if (e.touches.length > 0) return;
       if (trackH && Math.abs(dx) >= 60) {
         if (numTouches >= 2) {
           dx < 0 ? navigateHistory(1) : navigateHistory(-1);
