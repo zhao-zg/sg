@@ -2105,7 +2105,12 @@
           var key = data.fileKeys[i++];
           idbGet(STORE_FILES, key).then(function (buf) {
             if (buf) {
-              var entry = new win.fflate.ZipPassThrough(key);
+              // 已压缩格式（MP3/AAC/OGG 等音频）直接存入，无需再压缩
+              // PDF 等可压缩格式用 level:1（最快压缩，节省 20-40% 空间）
+              var isAlreadyCompressed = /\.(mp3|m4a|aac|ogg|opus|flac|jpg|jpeg|png|gif|webp)$/i.test(key);
+              var entry = isAlreadyCompressed
+                ? new win.fflate.ZipPassThrough(key)
+                : new win.fflate.ZipDeflate(key, { level: 1 });
               zip.add(entry);
               entry.push(new Uint8Array(buf), true);
               buf = null; // 立即释放
