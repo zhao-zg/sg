@@ -2174,13 +2174,6 @@
           }
         });
 
-        // 写入 meta 文件
-        var metaBytes = new TextEncoder().encode(JSON.stringify(data.packMeta));
-        var metaEntry = new win.fflate.ZipPassThrough('sg-backup-meta.json');
-        zip.add(metaEntry);
-        metaEntry.push(metaBytes, true);
-        metaBytes = null;
-
         function nextFile() {
           if (i >= total) { zip.end(); return; }
           var key = data.fileKeys[i++];
@@ -2230,8 +2223,8 @@
   function importBackup(file, onProgress) {
     return ensureUnzipper().then(function () {
       return new Promise(function (resolve, reject) {
-        var packMeta      = {};
         var fileCount     = 0;
+        var importedKeys  = []; // 实际写入 IDB 的文件 key，用于从清单推断 pack
         var pendingWrites = 0;
         var streamDone    = false;
         var writeErr      = null;
@@ -2241,15 +2234,37 @@
         function tryResolve() {
           if (!streamDone || pendingWrites > 0) return;
           if (writeErr) { reject(writeErr); return; }
-          var promises = Object.keys(packMeta).map(function (packId) {
-            return idbPut(STORE_PACKS, packId, packMeta[packId]);
-          });
-          Promise.all(promises).then(function () {
+
+          // 从清单推断已导入的 pack
+          getManifest().then(function (manifest) {
+            var packs    = manifest.packs || [];
+            var inferred = {};
+            var now      = Date.now();
+            packs.forEach(function (p) {
+              var prefix;
+              if (p.type === 'mp3')           prefix = 'resource/MP3/' + p.bookLetter + '/';
+              else if (p.type === 'pdf-white') prefix = 'resource/white/';
+              else prefix = 'resource/' + (p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter) + '/';
+              if (importedKeys.some(function (k) { return k.indexOf(prefix) === 0; })) {
+                inferred[p.id] = { packId: p.id, installedAt: now };
+              }
+            });
+            var promises = Object.keys(inferred).map(function (packId) {
+              return idbPut(STORE_PACKS, packId, inferred[packId]);
+            });
+            return Promise.all(promises).then(function () {
+              Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
+              _objectUrls = {};
+              if (onProgress) onProgress(1);
+              resolve({ fileCount: fileCount, packCount: Object.keys(inferred).length });
+            });
+          }).catch(function () {
+            // 获取清单失败：文件已写入，仅 pack 元数据丢失
             Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
             _objectUrls = {};
             if (onProgress) onProgress(1);
-            resolve({ fileCount: fileCount, packCount: Object.keys(packMeta).length });
-          }).catch(reject);
+            resolve({ fileCount: fileCount, packCount: 0 });
+          });
         }
 
         var unzip = new win.fflate.Unzip();
@@ -2257,13 +2272,11 @@
 
         unzip.onfile = function (f) {
           var name = f.name.replace(/^\/+/, '');
-          // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径，
-          // 使用 escape/decodeURIComponent 将 Latin-1 字节重新解释为 UTF-8
+          // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径
           try {
             var _fixed = decodeURIComponent(escape(name));
             if (_fixed && _fixed !== name) name = _fixed;
-          } catch (e) { /* 已是有效 UTF-8，忽略错误 */ }
-          var isMeta = (name === 'sg-backup-meta.json');
+          } catch (e) { /* 已是有效 UTF-8，忽略 */ }
           var fChunks = [];
 
           f.ondata = function (err, data, final) {
@@ -2276,16 +2289,11 @@
               fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
               fChunks = null;
 
-              if (isMeta) {
-                try { packMeta = JSON.parse(new TextDecoder().decode(merged)); } catch (e) {}
-                merged = null;
-                return;
-              }
-
               pendingWrites++;
               idbPut(STORE_FILES, name, merged.buffer).then(function () {
                 merged = null;
                 fileCount++;
+                importedKeys.push(name);
                 pendingWrites--;
                 tryResolve();
               }).catch(function (e) {
