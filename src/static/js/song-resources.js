@@ -2190,126 +2190,170 @@
   // ── 备份导入 ──────────────────────────────────────────────────────────────
 
   /**
-   * 从 zip 文件流式恢复资源到 IndexedDB。
-   * 分块读取 File（4MB/块）→ fflate.Unzip → 每个文件完成后立即写 IDB，
-   * 写完后立即释放引用。内存峰值：约 1× ZIP 大小 + 1 文件大小
-   * （优化前约 3× ZIP：file buf + JSZip 内部 + entries[] 全积累）。
+   * 辅助：用 FileReader 读取 File 的指定字节范围，返回 Promise<ArrayBuffer>
+   */
+  function _readSlice(file, start, end) {
+    return new Promise(function (resolve, reject) {
+      var slice  = file.slice(start, end);
+      var reader = new FileReader();
+      reader.onload  = function (e) { resolve(e.target.result); };
+      reader.onerror = function () { reject(reader.error || new Error('读取备份文件失败')); };
+      reader.readAsArrayBuffer(slice);
+    });
+  }
+
+  /**
+   * 辅助：解析 ZIP 中央目录，返回条目数组
+   * [ { name, localOff, compSize, uncompSize, method } ]
+   */
+  function _parseCentralDirectory(cdBuf, expectedCount) {
+    var cd      = new Uint8Array(cdBuf);
+    var entries = [];
+    var pos     = 0;
+    var limit   = (expectedCount > 0) ? expectedCount : Infinity;
+
+    while (pos + 46 <= cd.length && entries.length < limit) {
+      var dv = new DataView(cdBuf, pos);
+      if (dv.getUint32(0, true) !== 0x02014B50) break; // 不是中央目录签名，结束
+
+      var flag    = dv.getUint16(8,  true);
+      var method  = dv.getUint16(10, true);
+      var compSz  = dv.getUint32(20, true);
+      var uncompSz= dv.getUint32(24, true);
+      var fnLen   = dv.getUint16(28, true);
+      var extLen  = dv.getUint16(30, true);
+      var cmtLen  = dv.getUint16(32, true);
+      var locOff  = dv.getUint32(42, true);
+
+      var isUtf8  = !!(flag & 2048);
+      var fnBytes = cd.subarray(pos + 46, pos + 46 + fnLen);
+      var name;
+      if (isUtf8) {
+        name = new TextDecoder('utf-8').decode(fnBytes);
+      } else {
+        // Latin-1 字节 → JavaScript 字符（code points 0-255）
+        name = String.fromCharCode.apply(null, fnBytes);
+        // 尝试将 Latin-1 字节重新解释为 UTF-8（处理未设置 EFS 标志的 ZIP 工具）
+        try {
+          var _fixed = decodeURIComponent(escape(name));
+          if (_fixed && _fixed !== name) name = _fixed;
+        } catch (e) { /* 已是有效 UTF-8，保持原样 */ }
+      }
+      name = name.replace(/^\/+/, '');
+
+      entries.push({ name: name, localOff: locOff, compSize: compSz, uncompSize: uncompSz, method: method });
+      pos += 46 + fnLen + extLen + cmtLen;
+    }
+    return entries;
+  }
+
+  /**
+   * 从 zip 文件恢复资源到 IndexedDB。
+   *
+   * 实现：先读取 ZIP 中央目录（Central Directory）获取每个条目的精确偏移和大小，
+   * 再逐条目用 File.slice 按需读取，彻底避免 fflate.Unzip 流式解析时因 STORE+bit3
+   * 条目扫描 PK\\x07\\x08 签名导致误判条目边界的问题（MP3/PDF 内容中偶发此字节序列）。
+   *
+   * 内存峰值：约 1 个条目大小（当前文件 compSize 字节）
    */
   function importBackup(file, onProgress) {
     return ensureUnzipper().then(function () {
-      return new Promise(function (resolve, reject) {
-        var packMeta      = {};
-        var fileCount     = 0;
-        var pendingWrites = 0;
-        var streamDone    = false;
-        var writeErr      = null;
-        var fileSize      = file.size;
-        var bytesRead     = 0;
+      var fileSize    = file.size;
+      // EOCD 最大搜索范围：固定 22 字节 + 最大 65535 字节注释
+      var tailSize    = Math.min(65558, fileSize);
+      var tailStart   = fileSize - tailSize;
 
-        function tryResolve() {
-          if (!streamDone || pendingWrites > 0) return;
-          if (writeErr) { reject(writeErr); return; }
-          var promises = Object.keys(packMeta).map(function (packId) {
-            return idbPut(STORE_PACKS, packId, packMeta[packId]);
-          });
-          Promise.all(promises).then(function () {
-            Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
-            _objectUrls = {};
-            if (onProgress) onProgress(1);
-            resolve({ fileCount: fileCount, packCount: Object.keys(packMeta).length });
-          }).catch(reject);
-        }
-
-        var unzip = new win.fflate.Unzip();
-        unzip.register(win.fflate.UnzipInflate);
-
-        unzip.onfile = function (f) {
-          var name = f.name.replace(/^\/+/, '');
-          // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径，
-          // 使用 escape/decodeURIComponent 将 Latin-1 字节重新解释为 UTF-8
-          try {
-            var _fixed = decodeURIComponent(escape(name));
-            if (_fixed && _fixed !== name) name = _fixed;
-          } catch (e) { /* 已是有效 UTF-8，忽略错误 */ }
-          var isMeta = (name === 'sg-backup-meta.json');
-          var fChunks = [];
-
-          f.ondata = function (err, data, final) {
-            if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
-            fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
-            if (final) {
-              var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
-              var merged = new Uint8Array(total);
-              var off = 0;
-              fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
-              fChunks = null;
-
-              if (isMeta) {
-                try { packMeta = JSON.parse(new TextDecoder().decode(merged)); } catch (e) {}
-                merged = null;
-                return;
-              }
-
-              pendingWrites++;
-              idbPut(STORE_FILES, name, merged.buffer).then(function () {
-                merged = null;
-                fileCount++;
-                pendingWrites--;
-                tryResolve();
-              }).catch(function (e) {
-                merged = null;
-                pendingWrites--;
-                if (!writeErr) writeErr = e;
-                tryResolve();
-              });
-            }
-          };
-          f.start();
-        };
-
-        // 分块读取 File 喂给 fflate.Unzip，避免一次性 arrayBuffer() 占用全量内存
-        var CHUNK_SIZE = 4 * 1024 * 1024; // 4MB/块
-        var offset = 0;
-
-        function readNextChunk() {
-          if (offset >= fileSize) {
-            streamDone = true;
-            tryResolve();
-            return;
+      // 第一步：在文件尾部找 EOCD 签名（PK\x05\x06 = 0x06054B50）
+      return _readSlice(file, tailStart, fileSize).then(function (tailBuf) {
+        var tail    = new Uint8Array(tailBuf);
+        var eocdPos = -1;
+        for (var i = tail.length - 22; i >= 0; i--) {
+          if (tail[i]===0x50 && tail[i+1]===0x4B && tail[i+2]===0x05 && tail[i+3]===0x06) {
+            eocdPos = i; break;
           }
-          var end     = Math.min(offset + CHUNK_SIZE, fileSize);
-          var slice   = file.slice(offset, end);
-          var isFinal = end >= fileSize;
-          offset      = end;
+        }
+        if (eocdPos < 0) throw new Error('无效的备份文件（未找到 ZIP 结尾记录）');
 
-          var reader = new FileReader();
-          reader.onload = function (e) {
-            bytesRead += e.target.result.byteLength;
-            if (onProgress && fileSize) onProgress(Math.min(0.97, bytesRead / fileSize));
-            try {
-              unzip.push(new Uint8Array(e.target.result), isFinal);
-            } catch (ex) {
-              if (!writeErr) writeErr = ex;
-              streamDone = true;
-              tryResolve();
+        var dv       = new DataView(tailBuf, eocdPos);
+        var cdCount  = dv.getUint16(8,  true); // 条目总数
+        var cdSize   = dv.getUint32(12, true); // 中央目录字节数
+        var cdOffset = dv.getUint32(16, true); // 中央目录起始偏移
+
+        // 第二步：读取中央目录
+        return _readSlice(file, cdOffset, cdOffset + cdSize).then(function (cdBuf) {
+          return _parseCentralDirectory(cdBuf, cdCount);
+        });
+
+      }).then(function (entries) {
+        if (!entries || entries.length === 0)
+          throw new Error('备份文件中没有找到任何资源条目');
+
+        // 第三步：逐条目按 localOff + compSize 精确读取并写入 IDB
+        var packMeta = {};
+        var fileCount = 0;
+        var total = entries.length;
+        var idx   = 0;
+
+        function processEntry(entry) {
+          // 读 local file header（30 字节）→ 获取 fnLen / extraLen → 确定数据起始
+          return _readSlice(file, entry.localOff, entry.localOff + 30).then(function (lhBuf) {
+            var lhDv = new DataView(lhBuf);
+            if (lhDv.getUint32(0, true) !== 0x04034B50)
+              throw new Error('备份文件损坏（本地文件头签名错误：' + entry.name + '）');
+            var fnLen    = lhDv.getUint16(26, true);
+            var extLen   = lhDv.getUint16(28, true);
+            var dataStart = entry.localOff + 30 + fnLen + extLen;
+
+            if (entry.compSize === 0) {
+              // 空文件
+              if (entry.name !== 'sg-backup-meta.json') {
+                return idbPut(STORE_FILES, entry.name, new ArrayBuffer(0))
+                  .then(function () { fileCount++; });
+              }
+              return Promise.resolve();
+            }
+            return _readSlice(file, dataStart, dataStart + entry.compSize);
+          }).then(function (dataBuf) {
+            if (!dataBuf) return; // 空文件分支已处理，dataBuf 为 undefined
+            var data   = new Uint8Array(dataBuf);
+            var isMeta = (entry.name === 'sg-backup-meta.json');
+
+            if (isMeta) {
+              try { packMeta = JSON.parse(new TextDecoder().decode(data)); } catch (e) {}
               return;
             }
-            if (isFinal) {
-              streamDone = true;
-              tryResolve();
+
+            var finalBuf;
+            if (entry.method === 8) {
+              // DEFLATE（备份 ZIP 极少见，但仍需支持）
+              try { finalBuf = win.fflate.inflateSync(data).buffer; }
+              catch (e) { throw new Error('解压 ' + entry.name + ' 失败：' + e.message); }
             } else {
-              setTimeout(readNextChunk, 0); // 让出主线程，让 IDB 写入推进
+              finalBuf = dataBuf; // STORE：数据即原文
             }
-          };
-          reader.onerror = function () {
-            writeErr = reader.error || new Error('读取备份文件失败');
-            streamDone = true;
-            tryResolve();
-          };
-          reader.readAsArrayBuffer(slice);
+
+            return idbPut(STORE_FILES, entry.name, finalBuf).then(function () { fileCount++; });
+          });
         }
 
-        readNextChunk();
+        function processNext() {
+          if (idx >= total) {
+            if (onProgress) onProgress(1);
+            var promises = Object.keys(packMeta).map(function (packId) {
+              return idbPut(STORE_PACKS, packId, packMeta[packId]);
+            });
+            return Promise.all(promises).then(function () {
+              Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
+              _objectUrls = {};
+              return { fileCount: fileCount, packCount: Object.keys(packMeta).length };
+            });
+          }
+          var entry = entries[idx++];
+          if (onProgress) onProgress(Math.min(0.97, (idx - 1) / total));
+          return processEntry(entry).then(processNext);
+        }
+
+        return processNext();
       });
     });
   }

@@ -916,10 +916,59 @@
         if (btn && currentSong && currentSong.path === song.path) {
           btn.style.visibility = localUrl ? 'visible' : 'hidden';
         }
+        // 确认本地可用后，立即后台预加载白版 PDF doc + 预渲染目标页，
+        // 这样用户点"白版"时直接命中缓存，首次切换近乎零等待
+        if (localUrl && song.whitePdf && song.whitePage) {
+          _preloadWhitePdf(song.whitePdf, song.whitePage, localUrl);
+        }
       });
     } else {
       wBtn.style.visibility = 'visible';
+      // 网络模式：也尝试预加载（pdfPath 直接作为 src）
+      if (song.whitePdf && song.whitePage) {
+        _preloadWhitePdf(song.whitePdf, song.whitePage, null);
+      }
     }
+  }
+
+  /**
+   * 后台预加载白版 PDF 并离屏预渲染目标页到 _pdfPageCache。
+   * 调用时机：_updateWhiteBtn 确认资源可用后，静默执行，不干扰当前渲染。
+   */
+  function _preloadWhitePdf(whitePdf, whitePage, localUrl) {
+    var pageKey = whitePdf + ':' + whitePage;
+    if (_pdfDocCache[whitePdf] && _pdfPageCache[pageKey]) return; // 已缓存，跳过
+    loadPdfJs().then(function (lib) {
+      var resolveP = localUrl
+        ? Promise.resolve(localUrl)
+        : (window.SongResources && window.SongResources.resolvePdf
+            ? window.SongResources.resolvePdf(whitePdf)
+            : Promise.resolve(whitePdf));
+      resolveP.then(function (src) {
+        if (!src) return;
+        var getDoc = _pdfDocCache[whitePdf]
+          ? Promise.resolve(_pdfDocCache[whitePdf])
+          : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
+              _pdfDocCache[whitePdf] = pdf; return pdf;
+            });
+        getDoc.then(function (pdf) {
+          if (_pdfPageCache[pageKey]) return; // 已渲染，跳过
+          var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
+          pdf.getPage(whitePage).then(function (page) {
+            if (_pdfPageCache[pageKey]) return;
+            var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
+            var canvas = document.createElement('canvas');
+            canvas.className = 'sg-pdf-page';
+            canvas.width = vp.width; canvas.height = vp.height;
+            canvas.style.width = (vp.width / dpr) + 'px';
+            canvas.style.height = (vp.height / dpr) + 'px';
+            page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+              _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+            });
+          });
+        }).catch(function () {});
+      }).catch(function () {});
+    }).catch(function () {});
   }
 
   function updateNavButtons() {
