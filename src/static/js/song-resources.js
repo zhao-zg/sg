@@ -1105,7 +1105,7 @@
   function _showBackupExportDlg() {
     if (!win.CX || !win.CX.openDialog) return;
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
-    var filename = 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip';
+    var filename = 'sg-backup-' + new Date().toISOString().slice(0, 10) + '.zip'; // 占位，选择完后再更新
 
     // ── 先加载已安装的 pack 列表，显示选择对话框 ──
     Promise.all([getManifest(), openDb()]).then(function (results) {
@@ -1179,9 +1179,7 @@
             } catch (e) { /* API 不支持时降级 */ }
           }
           dlgSel.close();
-          // 按资源 id 生成文件名（含资源标识，便于区分不同资源的备份）
-          var _selPack = allPacks.find(function (x) { return x.id === selectedIds[0]; });
-          var _labelText = _selPack ? _packLabel(_selPack).replace(/^[\s\S]{1,2}\s/, '') : selectedIds[0];
+          // 按所选资源 id 生成最终文件名
           filename = 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip';
           // 计算文件前缀（PDF 文件存储路径为 resource/中文本名/...，需用 BOOK_NAMES 映射）
           var filePrefixes = [];
