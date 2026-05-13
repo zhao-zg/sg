@@ -256,9 +256,11 @@
                 var down  = e.touches[0].clientY < _tsY;
                 var atTop = scrollable.scrollTop <= 0;
                 var atBot = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
-                if ((atTop && !down) || (atBot && down)) e.preventDefault();
+                if ((atTop && !down) || (atBot && down)) {
+                    if (e.cancelable) e.preventDefault();
+                }
             } else {
-                e.preventDefault();
+                if (e.cancelable) e.preventDefault();
             }
         }
         function _onTouchEnd(e) {

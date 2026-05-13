@@ -1105,7 +1105,7 @@
   function _showBackupExportDlg() {
     if (!win.CX || !win.CX.openDialog) return;
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
-    var filename = 'sg-resources-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
+    var filename = 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip';
 
     // ── 先加载已安装的 pack 列表，显示选择对话框 ──
     Promise.all([getManifest(), openDb()]).then(function (results) {
@@ -1144,9 +1144,9 @@
           return p.name || p.id;
         }
 
-        var checkboxRows = installedPacks.map(function (p) {
+        var checkboxRows = installedPacks.map(function (p, idx) {
           return '<label style="display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer">' +
-            '<input type="checkbox" class="sg-backup-chk" value="' + p.id + '" checked style="width:16px;height:16px">' +
+            '<input type="radio" name="sg-backup-sel" class="sg-backup-chk" value="' + p.id + '"' + (idx === 0 ? ' checked' : '') + ' style="width:16px;height:16px">' +
             '<span style="font-size:13px">' + _packLabel(p) + '</span>' +
           '</label>';
         }).join('');
@@ -1154,7 +1154,7 @@
         var dlgSel = win.CX.openDialog({
           id: 'sgBackupSelectDlg',
           html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
-            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的内容</div>' +
+            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的资源<br><small style="font-weight:400;color:var(--text-muted)">每次备份一种资源，文件更小</small></div>' +
             '<div style="max-height:220px;overflow-y:auto;margin-bottom:12px">' + checkboxRows + '</div>' +
             '<div style="display:flex;gap:8px">' +
               '<button id="sgBackupSelCancel" class="action-btn" style="flex:1">取消</button>' +
@@ -1165,9 +1165,9 @@
         if (!dlgSel) return;
         dlgSel.mask.querySelector('#sgBackupSelCancel').addEventListener('click', dlgSel.close);
         dlgSel.mask.querySelector('#sgBackupSelOk').addEventListener('click', function () {
-          var checked = Array.prototype.slice.call(dlgSel.mask.querySelectorAll('.sg-backup-chk:checked'));
-          var selectedIds = checked.map(function (el) { return el.value; });
-          if (selectedIds.length === 0) { alert('请至少选择一项。'); return; }
+          var checkedEl = dlgSel.mask.querySelector('.sg-backup-chk:checked');
+          if (!checkedEl) { alert('请选择一项。'); return; }
+          var selectedIds = [checkedEl.value];
           // ── File System Access API，在用户点击手势中立即发起（不能在 async 后）──
           var pickerPromise = null;
           if (win.showSaveFilePicker && !isCapacitorEnv) {
@@ -1179,6 +1179,10 @@
             } catch (e) { /* API 不支持时降级 */ }
           }
           dlgSel.close();
+          // 按资源 id 生成文件名（含资源标识，便于区分不同资源的备份）
+          var _selPack = allPacks.find(function (x) { return x.id === selectedIds[0]; });
+          var _labelText = _selPack ? _packLabel(_selPack).replace(/^[\s\S]{1,2}\s/, '') : selectedIds[0];
+          filename = 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip';
           // 计算文件前缀（PDF 文件存储路径为 resource/中文本名/...，需用 BOOK_NAMES 映射）
           var filePrefixes = [];
           selectedIds.forEach(function (id) {
@@ -1443,6 +1447,8 @@
         if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
         _needsReload = true;
         if (closeEl) closeEl.style.display = '';
+        // 立即刷新资源管理对话框中每行的安装状态
+        if (_resourcesDlg) _refreshAllPackRows(_resourcesDlg);
       }).catch(function (err) {
         var errMsg = (err && err.message) ? String(err.message) : '恢复失败';
         // 防止错误消息中含乱码字节：截断至合理长度
@@ -1451,6 +1457,33 @@
         if (closeEl) closeEl.style.display = '';
       });
     }
+  }
+
+  /** 刷新已打开的资源管理对话框中所有行的状态（用于下载/导入完成后） */
+  function _refreshAllPackRows(dlg) {
+    if (!dlg) return;
+    getManifest().then(function (manifest) {
+      var packs = manifest.packs || [];
+      var bookLetters = ['d', 'b', 'x', 'q', 'e', 'c'];
+      var mp3Groups = {}, pdfGroups = {};
+      packs.forEach(function (p) {
+        if (p.type === 'mp3') {
+          if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
+          mp3Groups[p.bookLetter].push(p);
+        } else if (p.type === 'pdf') {
+          if (!pdfGroups[p.bookLetter]) pdfGroups[p.bookLetter] = [];
+          pdfGroups[p.bookLetter].push(p);
+        } else if (p.type === 'pdf-white') {
+          if (!pdfGroups['white']) pdfGroups['white'] = [];
+          pdfGroups['white'].push(p);
+        }
+      });
+      if (pdfGroups['all'])   _renderPackRow(dlg, 'pdf-all',   pdfGroups['all']);
+      if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
+      bookLetters.forEach(function (letter) {
+        if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
+      });
+    }).catch(function () {});
   }
 
   function showDialog() {
@@ -1489,12 +1522,12 @@
 
     function _doLoad() {
       var body = dlg.mask.querySelector('#sgResDlgBody');
-      if (body) body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>';
+      if (!body) return;
 
-      getManifest().then(function (manifest) {
+      function _applyManifest(manifest) {
+        var b = dlg.mask.querySelector('#sgResDlgBody');
+        if (!b) return;
         var packs = manifest.packs || [];
-        var body  = dlg.mask.querySelector('#sgResDlgBody');
-        if (!body) return;
 
         // 显示已选服务器（若已测速完毕）
         if (_r2SelectedLabel) {
@@ -1535,28 +1568,17 @@
         }
 
         // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）──
-
-        // 1. 蓝版PDF合集（pdf-all）
-        if (pdfGroups['all']) {
-          html += _row('pdf-all', '📘 ' + BOOK_NAMES['all'], 'PDF');
-        }
-
-        // 2. 白版PDF合集
-        if (pdfGroups['white']) {
-          html += _row('pdf-white', '📄 ' + BOOK_NAMES['white'], 'PDF');
-        }
-
-        // 3. MP3（按诗歌本）
+        if (pdfGroups['all'])   html += _row('pdf-all',   '📘 ' + BOOK_NAMES['all'],  'PDF');
+        if (pdfGroups['white']) html += _row('pdf-white', '📄 ' + BOOK_NAMES['white'], 'PDF');
         bookLetters.forEach(function (letter) {
-          if (!mp3Groups[letter]) return;
-          html += _row('mp3-' + letter, '🎵 ' + (BOOK_NAMES[letter] || letter), 'MP3');
+          if (mp3Groups[letter]) html += _row('mp3-' + letter, '🎵 ' + (BOOK_NAMES[letter] || letter), 'MP3');
         });
 
         if (!hasAny) {
-          body.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
+          b.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
           return;
         }
-        body.innerHTML = html;
+        b.innerHTML = html;
 
         // 异步刷新每行状态
         if (pdfGroups['all'])   _renderPackRow(dlg, 'pdf-all',   pdfGroups['all']);
@@ -1564,12 +1586,25 @@
         bookLetters.forEach(function (letter) {
           if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
         });
+      }
 
+      // 若已有缓存，立即同步渲染，无加载闪烁
+      var _rendered = false;
+      if (_manifestCache) {
+        _rendered = true;
+        _applyManifest(_manifestCache);
+      } else {
+        body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>';
+      }
+
+      getManifest().then(function (manifest) {
+        if (!_rendered) _applyManifest(manifest);
       }).catch(function (err) {
+        if (_rendered) return; // 已有缓存内容，忽略网络错误
         console.error('[SongResources] showDialog 加载失败:', err);
-        var body = dlg.mask.querySelector('#sgResDlgBody');
-        if (!body) return;
-        body.innerHTML =
+        var b = dlg.mask.querySelector('#sgResDlgBody');
+        if (!b) return;
+        b.innerHTML =
           '<div style="padding:10px 0 6px;color:#e53e3e;font-size:13px">加载失败：' + err.message + '</div>' +
           '<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">所有服务器不可用，可手动输入地址重试：</div>' +
           '<div style="display:flex;gap:6px;align-items:center">' +
@@ -1578,17 +1613,16 @@
               'font-size:12px;background:var(--bg-card,var(--bg));color:var(--text);min-width:0;outline:none">' +
             '<button id="sgResCustomUrlBtn" class="action-btn primary" style="white-space:nowrap">连接</button>' +
           '</div>';
-        body.querySelector('#sgResCustomUrlBtn').addEventListener('click', function () {
-          var input = body.querySelector('#sgResCustomUrl');
+        b.querySelector('#sgResCustomUrlBtn').addEventListener('click', function () {
+          var input = b.querySelector('#sgResCustomUrl');
           var url = (input.value || '').trim().replace(/\/$/, '');
           if (!url) { input.focus(); return; }
           _r2BestCache = url;
           _manifestCache = null;
           _doLoad();
         });
-        // 回车也触发
-        body.querySelector('#sgResCustomUrl').addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') body.querySelector('#sgResCustomUrlBtn').click();
+        b.querySelector('#sgResCustomUrl').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') b.querySelector('#sgResCustomUrlBtn').click();
         });
       });
     }
@@ -2190,170 +2224,126 @@
   // ── 备份导入 ──────────────────────────────────────────────────────────────
 
   /**
-   * 辅助：用 FileReader 读取 File 的指定字节范围，返回 Promise<ArrayBuffer>
-   */
-  function _readSlice(file, start, end) {
-    return new Promise(function (resolve, reject) {
-      var slice  = file.slice(start, end);
-      var reader = new FileReader();
-      reader.onload  = function (e) { resolve(e.target.result); };
-      reader.onerror = function () { reject(reader.error || new Error('读取备份文件失败')); };
-      reader.readAsArrayBuffer(slice);
-    });
-  }
-
-  /**
-   * 辅助：解析 ZIP 中央目录，返回条目数组
-   * [ { name, localOff, compSize, uncompSize, method } ]
-   */
-  function _parseCentralDirectory(cdBuf, expectedCount) {
-    var cd      = new Uint8Array(cdBuf);
-    var entries = [];
-    var pos     = 0;
-    var limit   = (expectedCount > 0) ? expectedCount : Infinity;
-
-    while (pos + 46 <= cd.length && entries.length < limit) {
-      var dv = new DataView(cdBuf, pos);
-      if (dv.getUint32(0, true) !== 0x02014B50) break; // 不是中央目录签名，结束
-
-      var flag    = dv.getUint16(8,  true);
-      var method  = dv.getUint16(10, true);
-      var compSz  = dv.getUint32(20, true);
-      var uncompSz= dv.getUint32(24, true);
-      var fnLen   = dv.getUint16(28, true);
-      var extLen  = dv.getUint16(30, true);
-      var cmtLen  = dv.getUint16(32, true);
-      var locOff  = dv.getUint32(42, true);
-
-      var isUtf8  = !!(flag & 2048);
-      var fnBytes = cd.subarray(pos + 46, pos + 46 + fnLen);
-      var name;
-      if (isUtf8) {
-        name = new TextDecoder('utf-8').decode(fnBytes);
-      } else {
-        // Latin-1 字节 → JavaScript 字符（code points 0-255）
-        name = String.fromCharCode.apply(null, fnBytes);
-        // 尝试将 Latin-1 字节重新解释为 UTF-8（处理未设置 EFS 标志的 ZIP 工具）
-        try {
-          var _fixed = decodeURIComponent(escape(name));
-          if (_fixed && _fixed !== name) name = _fixed;
-        } catch (e) { /* 已是有效 UTF-8，保持原样 */ }
-      }
-      name = name.replace(/^\/+/, '');
-
-      entries.push({ name: name, localOff: locOff, compSize: compSz, uncompSize: uncompSz, method: method });
-      pos += 46 + fnLen + extLen + cmtLen;
-    }
-    return entries;
-  }
-
-  /**
-   * 从 zip 文件恢复资源到 IndexedDB。
-   *
-   * 实现：先读取 ZIP 中央目录（Central Directory）获取每个条目的精确偏移和大小，
-   * 再逐条目用 File.slice 按需读取，彻底避免 fflate.Unzip 流式解析时因 STORE+bit3
-   * 条目扫描 PK\\x07\\x08 签名导致误判条目边界的问题（MP3/PDF 内容中偶发此字节序列）。
-   *
-   * 内存峰值：约 1 个条目大小（当前文件 compSize 字节）
+   * 从 zip 文件流式恢复资源到 IndexedDB。
+   * 分块读取 File（4MB/块）→ fflate.Unzip → 每个文件完成后立即写 IDB，
+   * 写完后立即释放引用。内存峰值：约 1× ZIP 大小 + 1 文件大小
+   * （优化前约 3× ZIP：file buf + JSZip 内部 + entries[] 全积累）。
    */
   function importBackup(file, onProgress) {
     return ensureUnzipper().then(function () {
-      var fileSize    = file.size;
-      // EOCD 最大搜索范围：固定 22 字节 + 最大 65535 字节注释
-      var tailSize    = Math.min(65558, fileSize);
-      var tailStart   = fileSize - tailSize;
+      return new Promise(function (resolve, reject) {
+        var packMeta      = {};
+        var fileCount     = 0;
+        var pendingWrites = 0;
+        var streamDone    = false;
+        var writeErr      = null;
+        var fileSize      = file.size;
+        var bytesRead     = 0;
 
-      // 第一步：在文件尾部找 EOCD 签名（PK\x05\x06 = 0x06054B50）
-      return _readSlice(file, tailStart, fileSize).then(function (tailBuf) {
-        var tail    = new Uint8Array(tailBuf);
-        var eocdPos = -1;
-        for (var i = tail.length - 22; i >= 0; i--) {
-          if (tail[i]===0x50 && tail[i+1]===0x4B && tail[i+2]===0x05 && tail[i+3]===0x06) {
-            eocdPos = i; break;
-          }
+        function tryResolve() {
+          if (!streamDone || pendingWrites > 0) return;
+          if (writeErr) { reject(writeErr); return; }
+          var promises = Object.keys(packMeta).map(function (packId) {
+            return idbPut(STORE_PACKS, packId, packMeta[packId]);
+          });
+          Promise.all(promises).then(function () {
+            Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
+            _objectUrls = {};
+            if (onProgress) onProgress(1);
+            resolve({ fileCount: fileCount, packCount: Object.keys(packMeta).length });
+          }).catch(reject);
         }
-        if (eocdPos < 0) throw new Error('无效的备份文件（未找到 ZIP 结尾记录）');
 
-        var dv       = new DataView(tailBuf, eocdPos);
-        var cdCount  = dv.getUint16(8,  true); // 条目总数
-        var cdSize   = dv.getUint32(12, true); // 中央目录字节数
-        var cdOffset = dv.getUint32(16, true); // 中央目录起始偏移
+        var unzip = new win.fflate.Unzip();
+        unzip.register(win.fflate.UnzipInflate);
 
-        // 第二步：读取中央目录
-        return _readSlice(file, cdOffset, cdOffset + cdSize).then(function (cdBuf) {
-          return _parseCentralDirectory(cdBuf, cdCount);
-        });
+        unzip.onfile = function (f) {
+          var name = f.name.replace(/^\/+/, '');
+          // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径，
+          // 使用 escape/decodeURIComponent 将 Latin-1 字节重新解释为 UTF-8
+          try {
+            var _fixed = decodeURIComponent(escape(name));
+            if (_fixed && _fixed !== name) name = _fixed;
+          } catch (e) { /* 已是有效 UTF-8，忽略错误 */ }
+          var isMeta = (name === 'sg-backup-meta.json');
+          var fChunks = [];
 
-      }).then(function (entries) {
-        if (!entries || entries.length === 0)
-          throw new Error('备份文件中没有找到任何资源条目');
+          f.ondata = function (err, data, final) {
+            if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+            fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
+            if (final) {
+              var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
+              var merged = new Uint8Array(total);
+              var off = 0;
+              fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
+              fChunks = null;
 
-        // 第三步：逐条目按 localOff + compSize 精确读取并写入 IDB
-        var packMeta = {};
-        var fileCount = 0;
-        var total = entries.length;
-        var idx   = 0;
-
-        function processEntry(entry) {
-          // 读 local file header（30 字节）→ 获取 fnLen / extraLen → 确定数据起始
-          return _readSlice(file, entry.localOff, entry.localOff + 30).then(function (lhBuf) {
-            var lhDv = new DataView(lhBuf);
-            if (lhDv.getUint32(0, true) !== 0x04034B50)
-              throw new Error('备份文件损坏（本地文件头签名错误：' + entry.name + '）');
-            var fnLen    = lhDv.getUint16(26, true);
-            var extLen   = lhDv.getUint16(28, true);
-            var dataStart = entry.localOff + 30 + fnLen + extLen;
-
-            if (entry.compSize === 0) {
-              // 空文件
-              if (entry.name !== 'sg-backup-meta.json') {
-                return idbPut(STORE_FILES, entry.name, new ArrayBuffer(0))
-                  .then(function () { fileCount++; });
+              if (isMeta) {
+                try { packMeta = JSON.parse(new TextDecoder().decode(merged)); } catch (e) {}
+                merged = null;
+                return;
               }
-              return Promise.resolve();
-            }
-            return _readSlice(file, dataStart, dataStart + entry.compSize);
-          }).then(function (dataBuf) {
-            if (!dataBuf) return; // 空文件分支已处理，dataBuf 为 undefined
-            var data   = new Uint8Array(dataBuf);
-            var isMeta = (entry.name === 'sg-backup-meta.json');
 
-            if (isMeta) {
-              try { packMeta = JSON.parse(new TextDecoder().decode(data)); } catch (e) {}
+              pendingWrites++;
+              idbPut(STORE_FILES, name, merged.buffer).then(function () {
+                merged = null;
+                fileCount++;
+                pendingWrites--;
+                tryResolve();
+              }).catch(function (e) {
+                merged = null;
+                pendingWrites--;
+                if (!writeErr) writeErr = e;
+                tryResolve();
+              });
+            }
+          };
+          f.start();
+        };
+
+        // 分块读取 File 喂给 fflate.Unzip，避免一次性 arrayBuffer() 占用全量内存
+        var CHUNK_SIZE = 4 * 1024 * 1024; // 4MB/块
+        var offset = 0;
+
+        function readNextChunk() {
+          if (offset >= fileSize) {
+            streamDone = true;
+            tryResolve();
+            return;
+          }
+          var end     = Math.min(offset + CHUNK_SIZE, fileSize);
+          var slice   = file.slice(offset, end);
+          var isFinal = end >= fileSize;
+          offset      = end;
+
+          var reader = new FileReader();
+          reader.onload = function (e) {
+            bytesRead += e.target.result.byteLength;
+            if (onProgress && fileSize) onProgress(Math.min(0.97, bytesRead / fileSize));
+            try {
+              unzip.push(new Uint8Array(e.target.result), isFinal);
+            } catch (ex) {
+              if (!writeErr) writeErr = ex;
+              streamDone = true;
+              tryResolve();
               return;
             }
-
-            var finalBuf;
-            if (entry.method === 8) {
-              // DEFLATE（备份 ZIP 极少见，但仍需支持）
-              try { finalBuf = win.fflate.inflateSync(data).buffer; }
-              catch (e) { throw new Error('解压 ' + entry.name + ' 失败：' + e.message); }
+            if (isFinal) {
+              streamDone = true;
+              tryResolve();
             } else {
-              finalBuf = dataBuf; // STORE：数据即原文
+              setTimeout(readNextChunk, 0); // 让出主线程，让 IDB 写入推进
             }
-
-            return idbPut(STORE_FILES, entry.name, finalBuf).then(function () { fileCount++; });
-          });
+          };
+          reader.onerror = function () {
+            writeErr = reader.error || new Error('读取备份文件失败');
+            streamDone = true;
+            tryResolve();
+          };
+          reader.readAsArrayBuffer(slice);
         }
 
-        function processNext() {
-          if (idx >= total) {
-            if (onProgress) onProgress(1);
-            var promises = Object.keys(packMeta).map(function (packId) {
-              return idbPut(STORE_PACKS, packId, packMeta[packId]);
-            });
-            return Promise.all(promises).then(function () {
-              Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
-              _objectUrls = {};
-              return { fileCount: fileCount, packCount: Object.keys(packMeta).length };
-            });
-          }
-          var entry = entries[idx++];
-          if (onProgress) onProgress(Math.min(0.97, (idx - 1) / total));
-          return processEntry(entry).then(processNext);
-        }
-
-        return processNext();
+        readNextChunk();
       });
     });
   }
