@@ -87,24 +87,11 @@
     });
   }
 
-  function idbGetAllKeys(store) {
-    return openDb().then(function (db) {
-      return new Promise(function (resolve, reject) {
-        var tx  = db.transaction(store, 'readonly');
-        var req = tx.objectStore(store).getAllKeys();
-        req.onsuccess = function () { resolve(req.result || []); };
-        req.onerror   = function () { reject(req.error); };
-      });
-    });
-  }
-
-  /** 断点续传：保存/读取/删除临时下载数据 */
-  function idbSavePartial(packId, received, buf) {
-    return idbPut(STORE_TEMP, packId, { received: received, buf: buf });
-  }
-  /** 文件级断点续传检查点（v2 格式，替代旧字节级 checkpoint） */
-  function idbSaveFileCheckpoint(packId, extractedFiles) {
-    return idbPut(STORE_TEMP, packId, { v: 2, extractedFiles: extractedFiles });
+  /** 保存断点续传 checkpoint（v2: {v,extractedFiles} | v3: {v,cdEntries,extractedFiles}） */
+  function idbSaveFileCheckpoint(packId, data) {
+    // 兼容旧调用：传数组时包装成 v2 格式
+    var record = Array.isArray(data) ? { v: 2, extractedFiles: data } : data;
+    return idbPut(STORE_TEMP, packId, record);
   }
   function idbLoadPartial(packId) {
     return idbGet(STORE_TEMP, packId);
@@ -276,9 +263,7 @@
    * 内存峰值：约 1× 当前提取文件大小，不再合并全量 ZIP 缓冲。
    *
    * opts.signal         — AbortSignal（可选，用于暂停/取消）
-   * opts.extractedFiles — 已提取文件列表（文件级断点续传，v2 格式）
-   * opts.resumeFrom     — [旧格式兼容] 已下载字节数
-   * opts.resumeBuf      — [旧格式兼容] 已下载 ArrayBuffer（触发一次性迁移）
+   * opts.extractedFiles — 已提取文件列表（跳过已入库的文件）
    *
    * 暂停/中断时保存文件级 checkpoint 到 IDB，reject err.aborted=true。
    */
@@ -286,39 +271,7 @@
     opts = opts || {};
     var signal         = opts.signal         || null;
     var extractedFiles = opts.extractedFiles || null;
-    var resumeFrom     = opts.resumeFrom     || 0;
-    var resumeBuf      = opts.resumeBuf      || null;
     if (onProgress) onProgress(0);
-
-    // ── 旧格式兼容：有字节级 buf 时先用 fflate.unzipSync 提取，再切换到文件级续传 ──
-    if (resumeBuf && resumeFrom > 0) {
-      return ensureUnzipper().then(function () {
-        var partialExtracted = {};
-        try {
-          var result = win.fflate.unzipSync(new Uint8Array(resumeBuf));
-          var entries = Object.keys(result).map(function (name) {
-            var key = name.replace(/^\/+/, '');
-            partialExtracted[key] = true;
-            return { key: key, buf: result[name].buffer };
-          });
-          result = null; resumeBuf = null;
-          return idbPutFiles(entries).then(function () {
-            return idbSaveFileCheckpoint(pack.id, Object.keys(partialExtracted));
-          }).then(function () {
-            return downloadPack(pack, onProgress, {
-              signal: signal,
-              extractedFiles: Object.keys(partialExtracted),
-            });
-          });
-        } catch (e) {
-          console.warn('[SongResources] 旧格式断点数据解析失败，重新下载:', e.message);
-          resumeBuf = null;
-          return idbDelPartial(pack.id).then(function () {
-            return downloadPack(pack, onProgress, { signal: signal });
-          });
-        }
-      });
-    }
 
     // ── 构建已提取文件 Set ──
     var extractedSet = {};
@@ -457,6 +410,425 @@
     });
   }
 
+  // ── ZIP Range 断点续传 ────────────────────────────────────────────────────
+
+  /**
+   * 读取 ZIP 中央目录（Central Directory），返回每个条目的字节偏移信息。
+   * 最多 3 次小 HTTP 请求（HEAD + 1~2 条 Range），总流量 << 1 MB。
+   * 若服务端不支持 Range 或请求失败，返回 null（触发降级到流式下载）。
+   *
+   * 返回：{ fileSize, entries: [{name, localHeaderOffset, compressedSize, method}] }
+   */
+  function _fetchZipCentralDir(url) {
+    var fileSize;
+    var tailBuf;     // 从文件末尾读取的字节
+    var tailOffset;  // tailBuf 在整个文件中的起始偏移
+
+    // ── Step 1: HEAD 取文件大小，确认 Range 支持 ──
+    return fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HEAD 失败 ' + r.status);
+      var ar = r.headers.get('Accept-Ranges');
+      if (ar && ar.toLowerCase() === 'none') return null; // 明确禁止
+      var cl = parseInt(r.headers.get('Content-Length') || '0', 10);
+      if (!cl || cl < 22) return null; // 文件太小或无 Content-Length
+      fileSize = cl;
+
+      // ── Step 2: 读尾部 65536 字节，定位 EOCD ──
+      var tailLen = Math.min(65536, fileSize);
+      tailOffset  = fileSize - tailLen;
+      return fetch(url, {
+        cache: 'no-store',
+        headers: { 'Range': 'bytes=' + tailOffset + '-' + (fileSize - 1) },
+      }).then(function (r2) {
+        if (r2.status !== 206 && r2.status !== 200) return null; // 不支持 Range
+        return r2.arrayBuffer();
+      });
+    }).then(function (ab) {
+      if (!ab) return null;
+      tailBuf = new DataView(ab);
+
+      // ── Step 3: 从尾部向前搜索 EOCD 签名 0x06054b50 ──
+      var eocdPos = -1;
+      for (var i = tailBuf.byteLength - 22; i >= 0; i--) {
+        if (tailBuf.getUint32(i, true) === 0x06054b50) { eocdPos = i; break; }
+      }
+      if (eocdPos === -1) return null;
+
+      var cdSize   = tailBuf.getUint32(eocdPos + 12, true);
+      var cdOffset = tailBuf.getUint32(eocdPos + 16, true);
+
+      // ── ZIP64 检测：如果 cdOffset/cdSize 是 0xFFFFFFFF，需要解析 Zip64 EOCD ──
+      if (cdOffset === 0xFFFFFFFF || cdSize === 0xFFFFFFFF) {
+        // 搜索 Zip64 EOCD Locator 签名 0x07064b50（在 EOCD 前 20 字节）
+        if (eocdPos < 20 || tailBuf.getUint32(eocdPos - 20, true) !== 0x07064b50) return null;
+        var z64EocdOffset = _readUint64LE(tailBuf, eocdPos - 20 + 8);
+        // 如果 Zip64 EOCD 在 tail 范围内，直接读；否则再发一次 Range
+        var z64InTail = (z64EocdOffset >= tailOffset);
+        var getZ64 = z64InTail
+          ? Promise.resolve(tailBuf.buffer)
+          : fetch(url, { cache: 'no-store', headers: { 'Range': 'bytes=' + z64EocdOffset + '-' + (z64EocdOffset + 55) } })
+              .then(function (r) { return r.status === 206 ? r.arrayBuffer() : null; });
+        return getZ64.then(function (z64ab) {
+          if (!z64ab) return null;
+          var z64dv = new DataView(z64ab);
+          var off   = z64InTail ? (z64EocdOffset - tailOffset) : 0;
+          if (z64dv.getUint32(off, true) !== 0x06064b50) return null;
+          cdSize   = _readUint64LE(z64dv, off + 40);
+          cdOffset = _readUint64LE(z64dv, off + 48);
+          return _fetchCdSection(url, cdOffset, cdSize, tailBuf, tailOffset, fileSize);
+        });
+      }
+
+      return _fetchCdSection(url, cdOffset, cdSize, tailBuf, tailOffset, fileSize);
+    }).catch(function (e) {
+      console.warn('[SongResources] _fetchZipCentralDir 失败:', e.message);
+      return null;
+    });
+  }
+
+  /** 读 Uint64 LE（JS 只有 53-bit 安全整数，足够处理合理大小的文件） */
+  function _readUint64LE(dv, offset) {
+    var lo = dv.getUint32(offset, true);
+    var hi = dv.getUint32(offset + 4, true);
+    return hi * 0x100000000 + lo;
+  }
+
+  /** 取 Central Directory 字节段并解析所有条目 */
+  function _fetchCdSection(url, cdOffset, cdSize, tailBuf, tailOffset, fileSize) {
+    var cdEnd    = cdOffset + cdSize - 1;
+    var cdInTail = (cdOffset >= tailOffset);
+
+    var getCd = cdInTail
+      ? Promise.resolve(tailBuf.buffer.slice(cdOffset - tailOffset, cdOffset - tailOffset + cdSize))
+      : fetch(url, { cache: 'no-store', headers: { 'Range': 'bytes=' + cdOffset + '-' + cdEnd } })
+          .then(function (r) { return r.status === 206 ? r.arrayBuffer() : null; });
+
+    return getCd.then(function (cdab) {
+      if (!cdab) return null;
+      var dv      = new DataView(cdab);
+      var entries = [];
+      var pos     = 0;
+      var dec     = (typeof TextDecoder !== 'undefined') ? new TextDecoder('utf-8', { fatal: false }) : null;
+
+      while (pos + 46 <= cdab.byteLength) {
+        if (dv.getUint32(pos, true) !== 0x02014b50) break; // not a CD entry
+        var method           = dv.getUint16(pos + 10, true);
+        var compressedSize   = dv.getUint32(pos + 20, true);
+        var localHeaderOffset= dv.getUint32(pos + 42, true);
+        var fileNameLen      = dv.getUint16(pos + 28, true);
+        var extraLen         = dv.getUint16(pos + 30, true);
+        var commentLen       = dv.getUint16(pos + 32, true);
+
+        var nameBytes = new Uint8Array(cdab, pos + 46, fileNameLen);
+        var name = dec
+          ? dec.decode(nameBytes)
+          : String.fromCharCode.apply(null, nameBytes);
+
+        // Zip64 扩展字段：compressedSize / localHeaderOffset 可能在 extra 中
+        var gpFlag = dv.getUint16(pos + 8, true);
+        if (compressedSize === 0xFFFFFFFF || localHeaderOffset === 0xFFFFFFFF) {
+          var extraStart = pos + 46 + fileNameLen;
+          var extraEnd   = extraStart + extraLen;
+          var ep = extraStart;
+          while (ep + 4 <= extraEnd) {
+            var tag = dv.getUint16(ep, true);
+            var sz  = dv.getUint16(ep + 2, true);
+            if (tag === 0x0001) { // Zip64 extended info
+              var ei = ep + 4, eiEnd = ei + sz;
+              if (compressedSize    === 0xFFFFFFFF && ei + 8 <= eiEnd) { compressedSize    = _readUint64LE(dv, ei); ei += 8; }  // uncompressed (skip)
+              if (compressedSize    === 0xFFFFFFFF && ei + 8 <= eiEnd) { compressedSize    = _readUint64LE(dv, ei); ei += 8; }
+              if (localHeaderOffset === 0xFFFFFFFF && ei + 8 <= eiEnd) { localHeaderOffset = _readUint64LE(dv, ei); }
+              break;
+            }
+            ep += 4 + sz;
+          }
+        }
+
+        // 修正 Latin-1 误编码的中文路径（ZIP spec: UTF-8 flag bit 11）
+        var isUtf8 = !!(gpFlag & 0x0800);
+        if (!isUtf8 && dec) {
+          try {
+            var fixed = decodeURIComponent(escape(name));
+            if (fixed && fixed !== name) name = fixed;
+          } catch (e) { /* already valid */ }
+        }
+
+        entries.push({
+          name:              name.replace(/^\/+/, ''),
+          localHeaderOffset: localHeaderOffset,
+          compressedSize:    compressedSize,
+          method:            method,
+        });
+        pos += 46 + fileNameLen + extraLen + commentLen;
+      }
+
+      if (entries.length === 0) return null;
+      return { fileSize: fileSize, entries: entries };
+    });
+  }
+
+  /**
+   * 基于 ZIP Range 请求的真正断点续传下载。
+   *
+   * 首次全量下载：HEAD + ≤2 次小 Range（取 CD）+ 1 次 Range（数据）
+   * 断点恢复：若 checkpoint v3 已缓存 cdEntries，直接跳到数据 Range，
+   *           计算仍缺少的文件的最小 localHeaderOffset，只下载那之后的字节。
+   *
+   * 若 Range 不支持（服务端或网络拦截），返回 null，调用方降级到流式下载。
+   *
+   * opts: { cdEntries?, extractedFiles?, signal? }
+   */
+  function _downloadPackRanged(pack, onProgress, opts) {
+    opts = opts || {};
+    var signal         = opts.signal         || null;
+    var extractedFiles = opts.extractedFiles || [];
+    var cdEntries      = opts.cdEntries      || null;
+
+    if (onProgress) onProgress(0);
+
+    return getManifest().then(function (manifest) {
+      return pickFastestR2(manifest);
+    }).then(function (r2Base) {
+      var url = r2Base + '/r2-packs/' + pack.file;
+
+      // ── 1. 获取 Central Directory（可能复用缓存） ──
+      var getCd = cdEntries
+        ? Promise.resolve({ fileSize: 0, entries: cdEntries })
+        : _fetchZipCentralDir(url);
+
+      return getCd.then(function (cd) {
+        if (!cd || !cd.entries || cd.entries.length === 0) return null; // 降级
+
+        cdEntries = cd.entries;
+
+        // ── 2. 立即保存 v3 checkpoint（含 cdEntries），防止崩溃丢失 ──
+        var ckpt = { v: 3, cdEntries: cdEntries, extractedFiles: extractedFiles };
+        idbSaveFileCheckpoint(pack.id, ckpt).catch(function () {});
+
+        // ── 3. 构建 extractedSet ──
+        var extractedSet = {};
+        extractedFiles.forEach(function (f) { extractedSet[f] = true; });
+
+        // ── 4. 找出所有"还需要下载"的条目，按 localHeaderOffset 升序排列 ──
+        var needed = cdEntries.filter(function (e) {
+          return e.name && e.name.slice(-1) !== '/' && !extractedSet[e.name];
+        }).sort(function (a, b) { return a.localHeaderOffset - b.localHeaderOffset; });
+
+        if (needed.length === 0) {
+          // 全部已提取，只需写 STORE_PACKS 记录
+          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+            .then(function () { return idbDelPartial(pack.id); })
+            .then(function () { if (onProgress) onProgress(1, 0, 'done'); });
+        }
+
+        var firstOffset = needed[0].localHeaderOffset;
+        // 总字节数（近似）：从 firstOffset 到所有 needed 文件数据结束
+        var lastNeeded  = needed[needed.length - 1];
+        // local header = 30B + fileNameLen（未知，但 compressedSize 已知）
+        // 估算总需 bytes≈ 所有 needed compressedSize 之和 + 头部
+        var totalNeededBytes = needed.reduce(function (s, e) { return s + e.compressedSize + 200; }, 0);
+
+        // ── 5. 单次 Range 请求：从 firstOffset 到文件末尾 ──
+        var rangeHeader = 'bytes=' + firstOffset + '-';
+        return new Promise(function (resolve, reject) {
+          var newlyExtracted   = [];
+          var _checkpointedCount = 0;
+          var CHECKPOINT_EVERY   = 10;
+          var bytesReceived    = 0;
+          var fatalErr         = null;
+
+          function _checkpoint() {
+            var all = extractedFiles.concat(newlyExtracted);
+            idbSaveFileCheckpoint(pack.id, { v: 3, cdEntries: cdEntries, extractedFiles: all }).catch(function () {});
+            _checkpointedCount = newlyExtracted.length;
+          }
+
+          function _saveAndReject(err) {
+            _checkpoint();
+            reject(err);
+          }
+
+          var fetchOpts = { cache: 'no-store', headers: { 'Range': rangeHeader } };
+          if (signal) fetchOpts.signal = signal;
+
+          fetch(url, fetchOpts).then(function (r) {
+            if (r.status !== 206 && r.status !== 200) {
+              // Range 不支持，返回 null 触发降级
+              resolve(null);
+              return;
+            }
+            if (signal && signal.aborted) { reject(_makeAbortErr()); return; }
+
+            var reader = r.body ? r.body.getReader() : null;
+            if (!reader) { resolve(null); return; }
+
+            // ── Buffer Accumulator ──
+            // accumBuf: Uint8Array，保存已读但未处理的字节
+            var accumBuf = new Uint8Array(0);
+            var streamDone = false;
+
+            /** 从 reader 读入更多数据，追加到 accumBuf */
+            function _feed() {
+              if (streamDone) return Promise.resolve(false);
+              return reader.read().then(function (result) {
+                if (result.done) { streamDone = true; return false; }
+                var chunk = result.value;
+                bytesReceived += chunk.length;
+                if (onProgress) {
+                  var ratio = Math.min(0.95, bytesReceived / totalNeededBytes);
+                  onProgress(ratio, 0, 'download');
+                }
+                // 将 chunk 追加到 accumBuf
+                var merged = new Uint8Array(accumBuf.length + chunk.length);
+                merged.set(accumBuf);
+                merged.set(chunk, accumBuf.length);
+                accumBuf = merged;
+                return true;
+              });
+            }
+
+            /**
+             * 确保 accumBuf 中有至少 n 字节可用。
+             * 返回 Promise<bool>：true=成功，false=流已结束且字节不足
+             */
+            function ensureBytes(n) {
+              if (accumBuf.length >= n) return Promise.resolve(true);
+              return _feed().then(function (got) {
+                if (!got && accumBuf.length < n) return false;
+                return ensureBytes(n);
+              });
+            }
+
+            /** 从 accumBuf 取 n 字节并推进游标（返回 Uint8Array slice） */
+            function consumeBytes(n) {
+              var out = accumBuf.slice(0, n);
+              accumBuf = accumBuf.subarray(n);
+              return out;
+            }
+
+            /**
+             * 丢弃 n 字节，分批 feed，不积累内存。
+             * 返回 Promise<bool>：false=提前遇到流结束
+             */
+            function skipBytes(n) {
+              if (n <= 0) return Promise.resolve(true);
+              if (accumBuf.length >= n) {
+                accumBuf = accumBuf.subarray(n);
+                return Promise.resolve(true);
+              }
+              var toSkip = n - accumBuf.length;
+              accumBuf = new Uint8Array(0);
+              return _feed().then(function (got) {
+                if (!got) return false;
+                return skipBytes(toSkip);
+              });
+            }
+
+            // ── 流式解析：按 localHeaderOffset 顺序处理每个 needed 条目 ──
+            // 当前在文件中的绝对偏移 = firstOffset + (bytesConsumed)
+            var bytesConsumed = 0; // 已从 accumBuf 取走的字节数（用于定位）
+
+            /** pos 当前处于 absoluteOffset，跳到目标 absoluteTarget */
+            function seekTo(absoluteTarget) {
+              var absoluteCur = firstOffset + bytesConsumed;
+              var skip = absoluteTarget - absoluteCur;
+              if (skip < 0) return Promise.reject(new Error('ZIP Range 解析：目标偏移在当前位置之前'));
+              if (skip === 0) return Promise.resolve();
+              return skipBytes(skip).then(function (ok) {
+                bytesConsumed = absoluteTarget - firstOffset;
+                if (!ok) throw new Error('ZIP Range 解析：流提前结束（seekTo）');
+              });
+            }
+
+            // 顺序处理 needed 数组
+            var needIdx = 0;
+
+            function processNext() {
+              if (fatalErr) return Promise.reject(fatalErr);
+              if (needIdx >= needed.length) {
+                // 全部完成
+                if (onProgress) onProgress(0.97, 0, 'write');
+                return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+                  .then(function () { return idbDelPartial(pack.id); })
+                  .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); });
+              }
+
+              var entry = needed[needIdx++];
+
+              // 1. 跳到 local header
+              return seekTo(entry.localHeaderOffset).then(function () {
+                // 2. 读 local header（固定 30 字节）
+                return ensureBytes(30);
+              }).then(function (ok) {
+                if (!ok) throw new Error('ZIP Range：local header 数据不足');
+                var lhBytes = consumeBytes(30);
+                bytesConsumed += 30;
+                var lhDv = new DataView(lhBytes.buffer, lhBytes.byteOffset, 30);
+                if (lhDv.getUint32(0, true) !== 0x04034b50) {
+                  throw new Error('ZIP Range：local header 签名错误 at ' + entry.localHeaderOffset);
+                }
+                var fnLen    = lhDv.getUint16(26, true);
+                var extraLen = lhDv.getUint16(28, true);
+                // 3. 跳过 filename + extra
+                return skipBytes(fnLen + extraLen).then(function () {
+                  bytesConsumed += fnLen + extraLen;
+                  // 4. 收集文件数据（compressedSize 字节）
+                  var size = entry.compressedSize;
+                  if (size === 0) {
+                    // 空文件
+                    newlyExtracted.push(entry.name);
+                    if (newlyExtracted.length - _checkpointedCount >= CHECKPOINT_EVERY) _checkpoint();
+                    return processNext();
+                  }
+                  return _collectBytes(size).then(function (dataBuf) {
+                    bytesConsumed += size;
+                    var finalBuf;
+                    if (entry.method === 8) {
+                      // DEFLATE（极少见，降级用 fflate）
+                      try { finalBuf = win.fflate ? win.fflate.inflateSync(dataBuf).buffer : dataBuf.buffer; }
+                      catch (e) { throw new Error('DEFLATE 解压失败: ' + entry.name + ' ' + e.message); }
+                    } else {
+                      finalBuf = dataBuf.buffer.slice(dataBuf.byteOffset, dataBuf.byteOffset + dataBuf.byteLength);
+                    }
+                    return idbPut(STORE_FILES, entry.name, finalBuf).then(function () {
+                      newlyExtracted.push(entry.name);
+                      if (newlyExtracted.length - _checkpointedCount >= CHECKPOINT_EVERY) _checkpoint();
+                      return processNext();
+                    });
+                  });
+                });
+              });
+            }
+
+            /** 从 accumBuf/reader 中收集精确 n 字节（返回 Promise<Uint8Array>） */
+            function _collectBytes(n) {
+              return ensureBytes(n).then(function (ok) {
+                if (!ok && accumBuf.length < n) {
+                  throw new Error('ZIP Range 解析：流提前结束（collectBytes ' + n + '）');
+                }
+                return consumeBytes(n);
+              });
+            }
+
+            processNext().catch(function (err) {
+              err = err instanceof Error ? err : new Error(String(err));
+              err.aborted = !!(err.name === 'AbortError' || (signal && signal.aborted));
+              _saveAndReject(err);
+            });
+          }).catch(function (err) {
+            err = err instanceof Error ? err : new Error(String(err));
+            err.aborted = !!(err.name === 'AbortError' || (signal && signal.aborted));
+            _saveAndReject(err);
+          });
+        });
+      });
+    });
+  }
+
+  function _makeAbortErr() {
+    var e = new Error('AbortError'); e.name = 'AbortError'; e.aborted = true; return e;
+  }
+
   /**
    * 带自动重试（最多 2 次）的下载。
    * 支持文件级断点续传（v2 格式）及旧字节级 checkpoint（v1，一次性迁移）。
@@ -472,18 +844,30 @@
       : Promise.resolve(null);
 
     return loadPartial.then(function (partial) {
-      var downloadOpts = { signal: signal };
+      var rangedOpts = { signal: signal };
+
       if (partial) {
-        if (partial.v === 2 && partial.extractedFiles) {
-          // 新格式：文件级 checkpoint
-          downloadOpts.extractedFiles = partial.extractedFiles;
-        } else if (partial.received > 0 && partial.buf) {
-          // 旧格式：字节级 checkpoint（downloadPack 内部会完成迁移）
-          downloadOpts.resumeFrom = partial.received;
-          downloadOpts.resumeBuf  = partial.buf;
+        if (partial.v === 3 && partial.cdEntries) {
+          // v3：Range 续传，携带已缓存的 Central Directory
+          rangedOpts.cdEntries      = partial.cdEntries;
+          rangedOpts.extractedFiles = partial.extractedFiles || [];
+        } else if (partial.v === 2 && partial.extractedFiles) {
+          // v2：有 extractedFiles，无 cdEntries → Range 续传，触发 CD 重解析（一次）
+          rangedOpts.extractedFiles = partial.extractedFiles;
         }
       }
-      return downloadPack(pack, onProgress, downloadOpts);
+
+      // ── 优先尝试 Range 断点续传 ──
+      return _downloadPackRanged(pack, onProgress, rangedOpts).then(function (result) {
+        if (result !== null) return result; // null = Range 不支持，降级
+        // ── 降级：原有流式下载 ──
+        console.warn('[SongResources] Range 下载不可用，降级为流式下载: ' + pack.id);
+        var fallbackOpts = { signal: signal };
+        if (rangedOpts.extractedFiles && rangedOpts.extractedFiles.length > 0) {
+          fallbackOpts.extractedFiles = rangedOpts.extractedFiles;
+        }
+        return downloadPack(pack, onProgress, fallbackOpts);
+      });
     }).catch(function (err) {
       var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
       if (isAbort || (signal && signal.aborted)) return Promise.reject(err);
@@ -497,8 +881,8 @@
           return _downloadPackWithRetry(pack, onProgress, signal, retryState);
         });
       }
-      // 重试耗尽：清除断点数据，把错误上报
-      return idbDelPartial(pack.id).then(function () { return Promise.reject(err); });
+      // 重试耗尽：保留 checkpoint（不删除），让下次启动仍可续传
+      return Promise.reject(err);
     });
   }
 
@@ -603,9 +987,6 @@
     });
   }
 
-  /**
-   * Blob 路径：将备份 Blob 保存到磁盘（Capacitor Filesystem 或 <a> 触发下载）。
-   */
   /**
    * 将 ArrayBuffer 转换为 base64 字符串（不含 data:xxx; 前缀）。
    * 使用 Uint8Array + btoa 实现，避免 FileReader.readAsDataURL 一次性占满内存。
@@ -1185,7 +1566,7 @@
       if (action === 'download')        _startPackOp(rowKey, dlg, false);
       if (action === 'delete')          _startPackOp(rowKey, dlg, true);
       if (action === 'pause-download')  _pauseDownload(rowKey);
-      if (action === 'resume-download') _resumeDownload(rowKey, dlg, null);
+      if (action === 'resume-download') _resumeDownload(rowKey, dlg);
     });
   }
 
@@ -1325,7 +1706,7 @@
   }
 
   /** 继续某行已暂停的下载（从断点 IDB 恢复） */
-  function _resumeDownload(rowKey, dlg, allPacks) {
+  function _resumeDownload(rowKey, dlg) {
     var st = _activeDownloads[rowKey];
     if (!st || !st.paused) return;
     st.paused = false;
@@ -1509,14 +1890,6 @@
   // ── 备份导出 ──────────────────────────────────────────────────────────────
 
   /**
-   * 内部：流式构建备份 ZIP（fflate.Zip + ZipPassThrough，STORE 无压缩）。
-   * onChunk(chunk: Uint8Array) — fflate 每生成一段输出时调用（可直接写文件流）
-   * onProgress(0~1)           — 可选进度回调
-   * 返回 Promise<void>（zip.end() final 后 resolve）
-   *
-   * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
-   */
-  /**
    * Capacitor 专用：流式打包 + 逐文件立即写盘，彻底避免 Blob 堆积。
    * 背压机制：每个文件 entry.push() 后，等 appendFile 完成再处理下一文件。
    * 内存峰值 ≈ 1 个文件大小（而非 ZIP 总大小）。
@@ -1626,6 +1999,14 @@
     }).catch(onErr);
   }
 
+  /**
+   * 内部：流式构建备份 ZIP（fflate.Zip + ZipPassThrough，STORE 无压缩）。
+   * onChunk(chunk: Uint8Array) — fflate 每生成一段输出时调用（可直接写文件流）
+   * onProgress(0~1)           — 可选进度回调
+   * 返回 Promise<void>（zip.end() final 后 resolve）
+   *
+   * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
+   */
   function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes, onChunkAsync) {
     return ensureUnzipper().then(function () {
       return openDb();

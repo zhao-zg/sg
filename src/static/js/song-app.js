@@ -85,6 +85,10 @@
     '大本': 'D', '补充本': 'B', '新歌颂咏': 'X',
     '青年诗歌': 'Q', '儿童诗歌': 'E', '唱诗人': 'C', '特会标语': 'T'
   };
+  // 分类字母（用于资源包下载提示）
+  var _CAT_LETTERS = {
+    '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c','white':'white'
+  };
   function getCatPrefix(name) { return CAT_PREFIX[name] || name.charAt(0); }
 
   function getSectionKey(song) {
@@ -513,10 +517,6 @@
     }
   }
 
-  function handleViewerBack() {
-    openTocOverlay();
-  }
-
   function hideBars() {
     clearTimeout(_barHideTimer);
     var b = document.getElementById('sgViewerBar');
@@ -546,9 +546,8 @@
     if (window.SongResources && window.SongResources.resolvePdf) {
       window.SongResources.resolvePdf(song.path).then(function (localUrl) {
         if (!localUrl) {
-          var _bookLetters = { '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c' };
           var _bm = song.path.match(/^\.\.\/resource\/([^/]+)\//);
-          var _letter = _bm ? (_bookLetters[_bm[1]] || '') : '';
+          var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
           if (_letter && window.SongResources.promptDownload) {
             window.SongResources.promptDownload(_letter, 'pdf');
           } else {
@@ -681,7 +680,6 @@
     }); // loadSharedData
   }
 
-  // ── 浏览历史（双指滑动用）──────────────────────────────────────────────
   // ── 启动恢复：上次阅读记录 / D001 ──────────────────────────────────────
   var _LAST_SONG_KEY = 'sg_last_song';
 
@@ -838,7 +836,7 @@
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
     var pdfPath   = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-    var singlePage = isWhiteMode && s.whitePdf ? s.whitePdf ? s.whitePage : null : null;
+    var singlePage = isWhiteMode && s.whitePdf ? s.whitePage : null;
     renderPdf(pdfPath, singlePage, delta > 0 ? 'left' : 'right');
   }
 
@@ -1170,9 +1168,8 @@
       resolveP.then(function (localUrl) {
         if (!localUrl && window.SongResources) {
           // PDF 未下载到本地，提示去资源管理下载
-          var _bookLetters = {'大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c','white':'white'};
           var _bm = pdfPath.match(/^\.\.\/resource\/([^/]+)\//);
-          var _letter = _bm ? (_bookLetters[_bm[1]] || '') : '';
+          var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
           if (_letter && window.SongResources.promptDownload) {
             window.SongResources.promptDownload(_letter, 'pdf');
           } else if (window.SongResources.showDialog) {
