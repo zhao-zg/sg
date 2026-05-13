@@ -99,7 +99,7 @@
 
   function getSectionKey(song) {
     if (song.no < 0) return '附';
-    return String(Math.floor((song.no - 1) / 100));
+    return String(Math.floor(song.no / 100));
   }
 
   function extractTitle(rawText) {
