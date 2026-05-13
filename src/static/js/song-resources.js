@@ -903,6 +903,10 @@
         prefixList.push('resource/MP3/' + pack.bookLetter + '/');
       } else if (pack.type === 'pdf-white') {
         prefixList.push('resource/white/');
+      } else if (pack.type === 'combined') {
+        var _pinyin = pack.pinyin || pack.id;
+        prefixList.push('resource/MP3/' + pack.bookLetter + '/');
+        prefixList.push('resource/' + _pinyin + '/');
       } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
         ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
           prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
@@ -916,6 +920,12 @@
         return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
       }, Promise.resolve())
         .then(function () {
+          // combined 包：同时删除生成的 songs JSON
+          if (pack.type === 'combined' && pack.book) {
+            return idbDeleteByPrefix(STORE_FILES, 'songs/' + pack.book + '.json');
+          }
+        })
+        .then(function () {
           return openDb().then(function (db) {
             return new Promise(function (resolve, reject) {
               var tx  = db.transaction(STORE_PACKS, 'readwrite');
@@ -926,6 +936,110 @@
           });
         });
     });
+  }
+
+  // ── combined 包：load-t.txt 解析 + 歌词 JSON 自动生成 ─────────────────────
+
+  function _parseLoadTxt(text) {
+    var result = {};
+    text.replace(/\r/g, '').split('\n').forEach(function (line) {
+      var eq = line.indexOf('=');
+      if (eq > 0) result[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+    });
+    return result;
+  }
+
+  function _parseSongsFromTxt(text, meta) {
+    var pinyin = meta.pinyin;
+    var songs  = [];
+    // 按"序号："切割每首
+    var blocks = text.split(/(?=^序号[：:])/m);
+    blocks.forEach(function (block) {
+      block = block.trim();
+      if (!block) return;
+      var noMatch    = block.match(/^序号[：:]\s*([A-Za-z]\d+)/);
+      var titleMatch = block.match(/^标题[：:]\s*(.+)/m);
+      var lyricMatch = block.match(/^歌词[：:]([\s\S]*)/);
+      if (!noMatch) return;
+      var rawNo  = noMatch[1];                   // e.g. T011
+      var digits = rawNo.replace(/[^0-9]/g, ''); // "011"
+      var no     = parseInt(digits, 10);
+      var noStr  = digits;
+      var subdir = digits.charAt(0);             // 首位数字 = 子目录
+      var title  = titleMatch ? titleMatch[1].trim() : rawNo;
+      var lyrics = lyricMatch ? lyricMatch[1].trim() : '';
+      var firstVerse = lyrics
+        .replace(/^[一二三四五六七八九十]+[、，,.。]\s*/, '')
+        .split(/[。\n]/)[0]
+        .slice(0, 40);
+      songs.push({
+        no:         no,
+        noStr:      noStr,
+        path:       '../resource/' + pinyin + '/' + subdir + '/' + noStr + '.pdf',
+        title:      title,
+        firstVerse: firstVerse,
+        lyrics:     lyrics,
+      });
+    });
+    return songs;
+  }
+
+  function _generateAndStoreSongsJson(pack) {
+    var pinyin = pack.pinyin || pack.id;
+    return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/load-t.txt').then(function (buf) {
+      if (!buf) return;
+      var loadTxt = new TextDecoder('utf-8').decode(buf);
+      var meta    = _parseLoadTxt(loadTxt);
+      if (!meta.msg) return;
+      return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/' + meta.msg).then(function (songBuf) {
+        if (!songBuf) return;
+        var text    = new TextDecoder('utf-8').decode(songBuf);
+        meta.pinyin = pinyin;
+        var songs   = _parseSongsFromTxt(text, meta);
+        var json    = JSON.stringify(songs);
+        var encoded = new TextEncoder().encode(json);
+        return idbPut(STORE_FILES, 'songs/' + pack.book + '.json', encoded.buffer);
+      });
+    }).catch(function (e) {
+      console.warn('[SongResources] 生成歌词JSON失败:', pack.id, e);
+    });
+  }
+
+  // ── 动态分类 API ──────────────────────────────────────────────────────────
+
+  function getDynamicCats() {
+    return getManifest().then(function (manifest) {
+      var combinedPacks = (manifest.packs || []).filter(function (p) { return p.type === 'combined'; });
+      if (combinedPacks.length === 0) return [];
+      return openDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx  = db.transaction(STORE_PACKS, 'readonly');
+          var req = tx.objectStore(STORE_PACKS).getAllKeys();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror   = function () { reject(req.error); };
+        });
+      }).then(function (installedIds) {
+        var activePacks = combinedPacks.filter(function (p) {
+          return installedIds.indexOf(p.id) !== -1;
+        });
+        return Promise.all(activePacks.map(function (p) {
+          return idbGet(STORE_FILES, 'songs/' + p.book + '.json').then(function (buf) {
+            if (!buf) return null;
+            try {
+              var songs = JSON.parse(new TextDecoder('utf-8').decode(buf));
+              return { id: p.book, name: p.book, letter: p.bookLetter, total: songs.length };
+            } catch (e) { return null; }
+          });
+        }));
+      }).then(function (cats) { return cats.filter(Boolean); });
+    }).catch(function () { return []; });
+  }
+
+  function resolveSongData(catName) {
+    return idbGet(STORE_FILES, 'songs/' + catName + '.json').then(function (buf) {
+      if (!buf) return null;
+      return JSON.parse(new TextDecoder('utf-8').decode(buf));
+    }).catch(function () { return null; });
   }
 
   // ── 资源解析 ──────────────────────────────────────────────────────────────
@@ -1130,7 +1244,7 @@
           }
         });
         // 排序：PDF 类（pdf-all / pdf / pdf-white）在前，MP3 在后
-        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3 };
+        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3, 'combined': 4 };
         installedPacks.sort(function (a, b) {
           var oa = (_typeOrder[a.type] !== undefined ? _typeOrder[a.type] : 4);
           var ob = (_typeOrder[b.type] !== undefined ? _typeOrder[b.type] : 4);
@@ -1141,6 +1255,7 @@
           if (p.type === 'mp3') return '🎵 ' + (BOOK_NAMES[p.bookLetter] || p.bookLetter) + ' MP3';
           if (p.type === 'pdf-white') return '📄 ' + BOOK_NAMES['white'] + ' PDF';
           if (p.type === 'pdf-all' || p.type === 'pdf') return '📘 ' + (BOOK_NAMES[p.bookLetter] || BOOK_NAMES['all'] || p.id) + ' PDF';
+          if (p.type === 'combined') return '📦 ' + (p.book || p.id);
           return p.name || p.id;
         }
 
@@ -1188,6 +1303,12 @@
             if (!p) { filePrefixes.push(id + '/'); return; }
             if (p.type === 'mp3') { filePrefixes.push('resource/MP3/' + p.bookLetter + '/'); return; }
             if (p.type === 'pdf-white') { filePrefixes.push('resource/white/'); return; }
+            if (p.type === 'combined') {
+              var _pinyin = p.pinyin || p.id;
+              filePrefixes.push('resource/MP3/' + p.bookLetter + '/');
+              filePrefixes.push('resource/' + _pinyin + '/');
+              return;
+            }
             // 蓝版 PDF：bookLetter 'all' = 合集，需展开为各本路径
             if (p.bookLetter === 'all' || p.type === 'pdf-all') {
               ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
@@ -1447,6 +1568,12 @@
         if (closeEl) closeEl.style.display = '';
         // 立即刷新资源管理对话框中每行的安装状态
         if (_resourcesDlg) _refreshAllPackRows(_resourcesDlg);
+        // combined 包：异步生成歌词 JSON
+        getManifest().then(function (manifest) {
+          (manifest.packs || []).forEach(function (p) {
+            if (p.type === 'combined') _generateAndStoreSongsJson(p);
+          });
+        }).catch(function () {});
       }).catch(function (err) {
         var errMsg = (err && err.message) ? String(err.message) : '恢复失败';
         // 防止错误消息中含乱码字节：截断至合理长度
@@ -1463,7 +1590,7 @@
     getManifest().then(function (manifest) {
       var packs = manifest.packs || [];
       var bookLetters = ['d', 'b', 'x', 'q', 'e', 'c'];
-      var mp3Groups = {}, pdfGroups = {};
+      var mp3Groups = {}, pdfGroups = {}, combinedGroups = {};
       packs.forEach(function (p) {
         if (p.type === 'mp3') {
           if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
@@ -1474,12 +1601,19 @@
         } else if (p.type === 'pdf-white') {
           if (!pdfGroups['white']) pdfGroups['white'] = [];
           pdfGroups['white'].push(p);
+        } else if (p.type === 'combined') {
+          var _key = p.pinyin || p.id;
+          if (!combinedGroups[_key]) combinedGroups[_key] = [];
+          combinedGroups[_key].push(p);
         }
       });
       if (pdfGroups['all'])   _renderPackRow(dlg, 'pdf-all',   pdfGroups['all']);
       if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
       bookLetters.forEach(function (letter) {
         if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
+      });
+      Object.keys(combinedGroups).forEach(function (key) {
+        _renderPackRow(dlg, 'combined-' + key, combinedGroups[key]);
       });
     }).catch(function () {});
   }
@@ -1533,7 +1667,7 @@
           if (titleEl) titleEl.title = '已选线路：' + _r2SelectedLabel;
         }
         var bookLetters = ['d','b','x','q','e','c'];
-        var mp3Groups = {}, pdfGroups = {};
+        var mp3Groups = {}, pdfGroups = {}, combinedGroups = {};
         packs.forEach(function (p) {
           if (p.type === 'mp3') {
             if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
@@ -1544,6 +1678,10 @@
           } else if (p.type === 'pdf-white') {
             if (!pdfGroups['white']) pdfGroups['white'] = [];
             pdfGroups['white'].push(p);
+          } else if (p.type === 'combined') {
+            var _ckey = p.pinyin || p.id;
+            if (!combinedGroups[_ckey]) combinedGroups[_ckey] = [];
+            combinedGroups[_ckey].push(p);
           }
         });
 
@@ -1565,11 +1703,15 @@
           '</div>';
         }
 
-        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）──
+        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）→ 综合包 ──
         if (pdfGroups['all'])   html += _row('pdf-all',   '📘 ' + BOOK_NAMES['all'],  'PDF');
         if (pdfGroups['white']) html += _row('pdf-white', '📄 ' + BOOK_NAMES['white'], 'PDF');
         bookLetters.forEach(function (letter) {
           if (mp3Groups[letter]) html += _row('mp3-' + letter, '🎵 ' + (BOOK_NAMES[letter] || letter), 'MP3');
+        });
+        Object.keys(combinedGroups).forEach(function (key) {
+          var p0 = combinedGroups[key][0];
+          html += _row('combined-' + key, '📦 ' + (p0.book || key), '综合包');
         });
 
         if (!hasAny) {
@@ -1583,6 +1725,9 @@
         if (pdfGroups['white']) _renderPackRow(dlg, 'pdf-white', pdfGroups['white']);
         bookLetters.forEach(function (letter) {
           if (mp3Groups[letter]) _renderPackRow(dlg, 'mp3-' + letter, mp3Groups[letter]);
+        });
+        Object.keys(combinedGroups).forEach(function (key) {
+          _renderPackRow(dlg, 'combined-' + key, combinedGroups[key]);
         });
       }
 
@@ -1746,6 +1891,10 @@
             delete _activeDownloads[rowKey];
             _updateFloatingIndicator();
             if (_resourcesDlg) _renderPackRow(_resourcesDlg, rowKey, packs);
+            // combined 包：异步生成歌词 JSON
+            packs.forEach(function (p) {
+              if (p.type === 'combined') _generateAndStoreSongsJson(p);
+            });
             return;
           }
           var pack = needPacks[idx++];
@@ -2241,6 +2390,16 @@
             var inferred = {};
             var now      = Date.now();
             packs.forEach(function (p) {
+              if (p.type === 'combined') {
+                var _pinyin = p.pinyin || p.id;
+                if (importedKeys.some(function (k) {
+                  return k.indexOf('resource/MP3/' + p.bookLetter + '/') === 0 ||
+                         k.indexOf('resource/' + _pinyin + '/') === 0;
+                })) {
+                  inferred[p.id] = { packId: p.id, installedAt: now };
+                }
+                return;
+              }
               var prefix;
               if (p.type === 'mp3')           prefix = 'resource/MP3/' + p.bookLetter + '/';
               else if (p.type === 'pdf-white') prefix = 'resource/white/';
@@ -2404,6 +2563,8 @@
     promptDownload:  promptDownload,
     exportBackup:    exportBackup,
     importBackup:    importBackup,
+    getDynamicCats:  getDynamicCats,
+    resolveSongData: resolveSongData,
   };
 
 }(window));

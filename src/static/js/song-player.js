@@ -405,7 +405,8 @@
     toggleMode: toggleMode,
     initControls: initControls,
     isActive: function () { return _playerShown; },
-    _navigateTo: _navigateTo   // 由 song-app 覆盖
+    _navigateTo: _navigateTo,   // 由 song-app 覆盖
+    registerCat: function (name, letter) { CAT_LETTER[name] = letter; },
   };
 
 })(window);

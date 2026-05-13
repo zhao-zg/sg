@@ -31,7 +31,8 @@ const RESOURCE     = path.join(ROOT, 'resource');
 const CDN_DIST     = path.join(ROOT, 'cdn-dist');
 const R2_PACKS_DIR = path.join(CDN_DIST, 'r2-packs'); // → 全部上传 Cloudflare R2
 
-const DRY_RUN = process.argv.includes('--dry-run');
+const DRY_RUN      = process.argv.includes('--dry-run');
+const COMBINED_ONLY = process.argv.includes('--combined-only');
 
 // 诗歌本 letter → 中文名
 const LETTER_MAP = {
@@ -210,6 +211,106 @@ async function packWhitePdf() {
 
 // ── 主流程 ──────────────────────────────────────────────────────────────────
 
+// ── 工具：解析 load-t.txt（key=value 格式）──────────────────────────────────
+function parseLoadTxt(content) {
+  var result = {};
+  content.replace(/\r/g, '').split('\n').forEach(function (line) {
+    var eq = line.indexOf('=');
+    if (eq > 0) result[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+  });
+  return result;
+}
+
+// ── 综合包打包：扫描 resource/ 下含 res/load-t.txt 的子目录 ─────────────────
+async function scanAndPackCombined() {
+  var entries;
+  try { entries = fs.readdirSync(RESOURCE); }
+  catch (e) { return []; }
+
+  var results = [];
+  for (var i = 0; i < entries.length; i++) {
+    var folderName = entries[i];
+    var folderPath = path.join(RESOURCE, folderName);
+    if (!fs.statSync(folderPath).isDirectory()) continue;
+
+    var loadTxtPath = path.join(folderPath, 'res', 'load-t.txt');
+    if (!fs.existsSync(loadTxtPath)) continue;
+
+    var content = fs.readFileSync(loadTxtPath, 'utf8');
+    var meta    = parseLoadTxt(content);
+    var pinyin  = meta.pinyin;
+    var chinese = meta.chinese;
+    var shortname = meta.shortname;
+
+    if (!pinyin || !chinese || !shortname) {
+      console.log('  [Combined/' + folderName + '] load-t.txt 缺少 pinyin/chinese/shortname，跳过');
+      continue;
+    }
+
+    console.log('\n[Combined] ' + chinese + ' (' + folderName + ')');
+    var allFiles = [];
+
+    // 1. MP3：{shortname}/X/NNN.mp3 → resource/MP3/{shortname}/X/NNN.mp3
+    var mp3RootDir = path.join(folderPath, shortname);
+    if (fs.existsSync(mp3RootDir)) {
+      var mp3Files = collectFiles(mp3RootDir);
+      mp3Files.forEach(function (f) {
+        f.zipEntry = 'resource/MP3/' + shortname + '/' + f.relPath;
+      });
+      allFiles = allFiles.concat(mp3Files);
+      console.log('  [MP3/' + shortname + '] ' + mp3Files.length + ' 文件');
+    }
+
+    // 2. PDF：{pinyin}/X/NNN.pdf → resource/{pinyin}/X/NNN.pdf
+    var pdfRootDir = path.join(folderPath, pinyin);
+    if (fs.existsSync(pdfRootDir)) {
+      var pdfFiles = collectFiles(pdfRootDir);
+      pdfFiles.forEach(function (f) {
+        f.zipEntry = 'resource/' + pinyin + '/' + f.relPath;
+      });
+      allFiles = allFiles.concat(pdfFiles);
+      console.log('  [PDF/' + pinyin + '] ' + pdfFiles.length + ' 文件');
+    }
+
+    // 3. res/：res/*.txt → resource/{pinyin}/res/*.txt
+    var resDir = path.join(folderPath, 'res');
+    if (fs.existsSync(resDir)) {
+      var resFiles = collectFiles(resDir);
+      resFiles.forEach(function (f) {
+        f.zipEntry = 'resource/' + pinyin + '/res/' + f.relPath;
+      });
+      allFiles = allFiles.concat(resFiles);
+      console.log('  [res] ' + resFiles.length + ' 文件');
+    }
+
+    if (allFiles.length === 0) {
+      console.log('  无文件，跳过');
+      continue;
+    }
+
+    var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
+    var zipName = pinyin + '-pack.zip';
+    var zipPath = path.join(R2_PACKS_DIR, zipName);
+    process.stdout.write('  打包中 (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+    var info = await buildZip(zipPath, allFiles);
+    console.log(' → ' + fmtMB(info.sizeBytes));
+
+    results.push({
+      id:         pinyin,
+      type:       'combined',
+      book:       chinese,
+      bookLetter: shortname,
+      pinyin:     pinyin,
+      file:       zipName,
+      fileCount:  allFiles.length,
+      sizeBytes:  info.sizeBytes,
+      storage:    'r2',
+    });
+  }
+  return results;
+}
+
+
 async function main() {
   console.log('=== pack-resources.js' + (DRY_RUN ? ' [DRY RUN]' : '') + ' ===\n');
 
@@ -229,20 +330,27 @@ async function main() {
 
   var allPacks = [];
 
-  // ── MP3 ──
-  console.log('[MP3]');
-  var letters = Object.keys(LETTER_MAP);
-  for (var i = 0; i < letters.length; i++) {
-    var packs = await packMp3(letters[i]);
-    allPacks = allPacks.concat(packs);
+  if (!COMBINED_ONLY) {
+    // ── MP3 ──
+    console.log('[MP3]');
+    var letters = Object.keys(LETTER_MAP);
+    for (var i = 0; i < letters.length; i++) {
+      var packs = await packMp3(letters[i]);
+      allPacks = allPacks.concat(packs);
+    }
+
+    // ── PDF（蓝版合并为一包，白版单独一包）──
+    console.log('\n[PDF]');
+    var cp = await packColoredPdf();
+    allPacks = allPacks.concat(cp);
+    var wp = await packWhitePdf();
+    allPacks = allPacks.concat(wp);
   }
 
-  // ── PDF（蓝版合并为一包，白版单独一包）──
-  console.log('\n[PDF]');
-  var cp = await packColoredPdf();
-  allPacks = allPacks.concat(cp);
-  var wp = await packWhitePdf();
-  allPacks = allPacks.concat(wp);
+  // ── 综合包（扫描 resource/ 下含 res/load-t.txt 的目录）──
+  console.log('\n[综合包]');
+  var cp2 = await scanAndPackCombined();
+  allPacks = allPacks.concat(cp2);
 
   // ── 生成清单 ──
   var manifest = {

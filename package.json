@@ -6,6 +6,8 @@
     "scan:songs": "node tools/scan-songs.js",
     "merge:hymns": "node tools/merge-hymn-info.js",
     "build:data": "npm run scan:songs && npm run merge:hymns",
+    "pack:resources": "node tools/pack-resources.js",
+    "pack:combined": "node tools/pack-resources.js --combined-only",
     "cap:sync": "npx cap sync",
     "cap:open": "npx cap open android",
     "android:build": "npm run cap:sync && cd android && ./gradlew assembleRelease",

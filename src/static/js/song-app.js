@@ -225,6 +225,26 @@
         _tryRestoreLastSong();
         // 优化：空闲时悄悄预取前3个分类，搜索时无需等待
         _prefetchTopCats();
+        // 注入已安装的 combined 包分类（数据驱动，无需硬编码）
+        if (window.SongResources && window.SongResources.getDynamicCats) {
+          window.SongResources.getDynamicCats().then(function (dynCats) {
+            if (!dynCats || !dynCats.length) return;
+            var changed = false;
+            dynCats.forEach(function (cat) {
+              if (!songsData.categories.some(function (c) { return c.id === cat.id; })) {
+                songsData.categories.push(cat);
+                _CAT_LETTERS[cat.name] = cat.letter;
+                changed = true;
+              }
+            });
+            if (changed) {
+              renderHomeCategories();
+              if (window.SongPlayer && window.SongPlayer.registerCat) {
+                dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
+              }
+            }
+          }).catch(function () {});
+        }
       })
       .catch(function (e) {
         var grid = document.getElementById('sgCatGrid');
@@ -260,6 +280,15 @@
   // ── 加载单个分类数据 ────────────────────────────────────────────────────
   function loadCat(catMeta) {
     if (catCache[catMeta.name]) return Promise.resolve(catCache[catMeta.name]);
+    // 优先从 IDB 读取（combined 包安装后存于此）
+    if (window.SongResources && window.SongResources.resolveSongData) {
+      return window.SongResources.resolveSongData(catMeta.name).then(function (data) {
+        if (data) { catCache[catMeta.name] = data; return data; }
+        return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (d) { catCache[catMeta.name] = d; return d; });
+      });
+    }
     return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) { catCache[catMeta.name] = data; return data; });
