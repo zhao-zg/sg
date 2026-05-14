@@ -19,6 +19,32 @@
   var _appShown = false;    // 首帧渲染后才淡入 #app
   var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染的首屏 canvas（离屏）
                             // 蓝版 key: pdfPath; 白版单页 key: pdfPath+':'+pageNo
+  var _pdfPageCacheOrder = [];  // LRU 插入顺序（上限 _PDF_PAGE_CACHE_MAX 条）
+  var _pdfDocCacheOrder  = [];  // LRU 插入顺序（上限 _PDF_DOC_CACHE_MAX 条）
+  var _PDF_PAGE_CACHE_MAX = 8;  // 每张离屏 canvas 约 7-10 MB，8 张约 56-80 MB GPU 内存
+  var _PDF_DOC_CACHE_MAX  = 20; // PDF 文档对象较小，保留 20 个
+
+  /** 写入 _pdfPageCache，超出上限时驱逐最旧条目（防 canvas GPU 内存堆积导致乱码）*/
+  function _pdfCacheSet(key, val) {
+    var idx = _pdfPageCacheOrder.indexOf(key);
+    if (idx !== -1) _pdfPageCacheOrder.splice(idx, 1);
+    _pdfPageCacheOrder.push(key);
+    _pdfPageCache[key] = val;
+    while (_pdfPageCacheOrder.length > _PDF_PAGE_CACHE_MAX) {
+      delete _pdfPageCache[_pdfPageCacheOrder.shift()];
+    }
+  }
+
+  /** 写入 _pdfDocCache，超出上限时驱逐最旧条目 */
+  function _pdfDocCacheSet(key, val) {
+    if (!_pdfDocCache[key]) {
+      _pdfDocCacheOrder.push(key);
+      while (_pdfDocCacheOrder.length > _PDF_DOC_CACHE_MAX) {
+        delete _pdfDocCache[_pdfDocCacheOrder.shift()];
+      }
+    }
+    _pdfDocCache[key] = val;
+  }
 
   function _revealApp() {
     if (_appShown) return;
@@ -1005,7 +1031,7 @@
         var getDoc = _pdfDocCache[whitePdf]
           ? Promise.resolve(_pdfDocCache[whitePdf])
           : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
-              _pdfDocCache[whitePdf] = pdf; return pdf;
+              _pdfDocCacheSet(whitePdf, pdf); return pdf;
             });
         getDoc.then(function (pdf) {
           if (_pdfPageCache[pageKey]) return; // 已渲染，跳过
@@ -1019,7 +1045,7 @@
             canvas.style.width = (vp.width / dpr) + 'px';
             canvas.style.height = (vp.height / dpr) + 'px';
             page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-              _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+              _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
             });
           });
         }).catch(function () {});
@@ -1185,7 +1211,7 @@
     // ── 加载 PDF（优先使用缓存）────────────────────────────────────────
     function doRender(pdf) {
       if (token !== _renderToken) return;
-      _pdfDocCache[pdfPath] = pdf;
+      _pdfDocCacheSet(pdfPath, pdf);
       inner.innerHTML = '';
       if (singlePage) {
         // 白版单页模式：查预缓存（key = pdfPath:pageNo）
@@ -1217,7 +1243,7 @@
           }
           // waitFill=true 时：_onFirstCanvas 留给 renderAllPages 在积累高度 >= wh 后触发
         }
-        renderAllPages(pdf, inner, token, cached1, waitFill);
+        renderAllPages(pdf, inner, token, cached1, waitFill, pdfPath);
       }
       _preloadAdjacentPdfs();
     }
@@ -1384,7 +1410,7 @@
           var getDoc = _pdfDocCache[p]
             ? Promise.resolve(_pdfDocCache[p])
             : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
-                _pdfDocCache[p] = pdf; return pdf;
+                _pdfDocCacheSet(p, pdf); return pdf;
               });
           getDoc.then(function (pdf) {
             if (_pdfPageCache[pageKey]) return;
@@ -1399,7 +1425,7 @@
               canvas.style.width = (vp.width / dpr) + 'px';
               canvas.style.height = (vp.height / dpr) + 'px';
               page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-                _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+                _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
               });
             });
           }).catch(function () {});
@@ -1429,7 +1455,7 @@
           if (wrap && cachedPage.canvas.parentNode === wrap) {
             wrap.replaceChild(canvas, cachedPage.canvas);
           }
-          if (pageKey) _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+          if (pageKey) _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
           // _onFirstCanvas 已在 doRender 中触发，此处无需再触
         });
       } else {
@@ -1473,7 +1499,7 @@
 
   // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
   // waitForFill: true 时等累积高度 >= 屏幕再触发 _onFirstCanvas（防底部白边）
-  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill) {
+  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill, pdfPath) {
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
     var dpr = window.devicePixelRatio || 1;
     // 已累积的 CSS 像素高度（cachedPage1 已 append，从其高度起算）
@@ -1507,6 +1533,8 @@
                 if (wrap && cachedPage1.canvas.parentNode === wrap) {
                   wrap.replaceChild(canvas, cachedPage1.canvas);
                 }
+                // 用最新渲染结果更新缓存，防止下次复用过期 canvas 出现乱码
+                if (pdfPath) _pdfCacheSet(pdfPath, { canvas: canvas, vp: vp, dpr: dpr });
                 // page1 重渲染完；accCssH 已含 page1 高度，检查是否已可触发
                 _tryFireReady(n === pdf.numPages);
               });
