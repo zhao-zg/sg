@@ -1516,6 +1516,12 @@
       (function (n) {
         chain = chain.then(function () {
           if (token !== _renderToken) return; // 已取代，停止渲染后续页
+          // 第1页已用预渲染 canvas 占位且像素有效（LRU 保证），直接跳过重渲：
+          // 避免与后台预加载任务并发调用 page.render() → InvalidStateError
+          if (n === 1 && cachedPage1) {
+            _tryFireReady(n === pdf.numPages);
+            return;
+          }
           return pdf.getPage(n).then(function (page) {
             if (token !== _renderToken) return;
             var baseScale = vw / page.getViewport({ scale: 1 }).width;
@@ -1526,19 +1532,6 @@
             canvas.height = vp.height;
             canvas.style.width  = (vp.width  / dpr) + 'px';
             canvas.style.height = (vp.height / dpr) + 'px';
-            if (n === 1 && cachedPage1) {
-              // 第1页已用预渲染 canvas 占位，渲染完后无感替换（精确尺寸）
-              return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-                if (token !== _renderToken) return;
-                if (wrap && cachedPage1.canvas.parentNode === wrap) {
-                  wrap.replaceChild(canvas, cachedPage1.canvas);
-                }
-                // 用最新渲染结果更新缓存，防止下次复用过期 canvas 出现乱码
-                if (pdfPath) _pdfCacheSet(pdfPath, { canvas: canvas, vp: vp, dpr: dpr });
-                // page1 重渲染完；accCssH 已含 page1 高度，检查是否已可触发
-                _tryFireReady(n === pdf.numPages);
-              });
-            }
             if (wrap) wrap.appendChild(canvas);
             accCssH += vp.height / dpr;
             // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
