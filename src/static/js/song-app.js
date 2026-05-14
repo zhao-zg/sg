@@ -23,6 +23,10 @@
   var _pdfDocCacheOrder  = [];  // LRU 插入顺序（上限 _PDF_DOC_CACHE_MAX 条）
   var _PDF_PAGE_CACHE_MAX = 8;  // 每张离屏 canvas 约 7-10 MB，8 张约 56-80 MB GPU 内存
   var _PDF_DOC_CACHE_MAX  = 20; // PDF 文档对象较小，保留 20 个
+  var _preloadPageRenders = {}; // pageKey → 进行中的预加载 RenderTask
+                               // 主渲染开始前先取消对应任务，防止并发 page.render() 导致 InvalidStateError
+  var _mainRenderActive  = {}; // pdfPath → renderToken，同步标志：主渲染开始时立即设置
+                               // 预加载在 pdf.getPage().then 回调中检测此标志，避免并发 page.render()
 
   /** 写入 _pdfPageCache，超出上限时驱逐最旧条目（防 canvas GPU 内存堆积导致乱码）*/
   function _pdfCacheSet(key, val) {
@@ -1038,15 +1042,19 @@
           var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
           pdf.getPage(whitePage).then(function (page) {
             if (_pdfPageCache[pageKey]) return;
+            if (_mainRenderActive[whitePdf] !== undefined) return; // 主渲染运行中，放弃预加载
             var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
             var canvas = document.createElement('canvas');
             canvas.className = 'sg-pdf-page';
             canvas.width = vp.width; canvas.height = vp.height;
             canvas.style.width = (vp.width / dpr) + 'px';
             canvas.style.height = (vp.height / dpr) + 'px';
-            page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+            var _preloadTask = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+            _preloadPageRenders[pageKey] = _preloadTask;
+            _preloadTask.promise.then(function () {
+              delete _preloadPageRenders[pageKey];
               _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
-            });
+            }).catch(function () { delete _preloadPageRenders[pageKey]; });
           });
         }).catch(function () {});
       }).catch(function () {});
@@ -1212,6 +1220,7 @@
     function doRender(pdf) {
       if (token !== _renderToken) return;
       _pdfDocCacheSet(pdfPath, pdf);
+      _mainRenderActive[pdfPath] = token; // 同步标志：预加载任务在 pdf.getPage().then 中检测此标志并放弃
       inner.innerHTML = '';
       if (singlePage) {
         // 白版单页模式：查预缓存（key = pdfPath:pageNo）
@@ -1224,7 +1233,7 @@
           _revealApp();
           if (inner._onFirstCanvas) { var cb = inner._onFirstCanvas; inner._onFirstCanvas = null; cb(); }
         }
-        renderSinglePage(pdf, inner, singlePage, token, cachedW);
+        renderSinglePage(pdf, inner, singlePage, token, cachedW, pdfPath);
       } else {
         // 若有离屏预渲染的第1页，立即 append 触发首帧回调（动画零延迟启动）
         var cached1 = _pdfPageCache[pdfPath] || null;
@@ -1418,15 +1427,19 @@
             var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
             pdf.getPage(pageNo).then(function (page) {
               if (_pdfPageCache[pageKey]) return;
+              if (_mainRenderActive[p] !== undefined) return; // 主渲染运行中，放弃预加载避免并发 page.render()
               var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
               var canvas = document.createElement('canvas');
               canvas.className = 'sg-pdf-page';
               canvas.width = vp.width; canvas.height = vp.height;
               canvas.style.width = (vp.width / dpr) + 'px';
               canvas.style.height = (vp.height / dpr) + 'px';
-              page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+              var _adjTask = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+              _preloadPageRenders[pageKey] = _adjTask;
+              _adjTask.promise.then(function () {
+                delete _preloadPageRenders[pageKey];
                 _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
-              });
+              }).catch(function () { delete _preloadPageRenders[pageKey]; });
             });
           }).catch(function () {});
         });
@@ -1434,44 +1447,54 @@
     });
   }
 
-  function renderSinglePage(pdf, wrap, pageNo, token, cachedPage) {
+  function renderSinglePage(pdf, wrap, pageNo, token, cachedPage, pdfPath) {
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
     var dpr = window.devicePixelRatio || 1;
-    pdf.getPage(pageNo).then(function (page) {
-      if (token !== _renderToken) return;
-      var baseScale = vw / page.getViewport({ scale: 1 }).width;
-      var vp = page.getViewport({ scale: baseScale * dpr });
-      var canvas = document.createElement('canvas');
-      canvas.className = 'sg-pdf-page';
-      canvas.width = vp.width;
-      canvas.height = vp.height;
-      canvas.style.width  = (vp.width  / dpr) + 'px';
-      canvas.style.height = (vp.height / dpr) + 'px';
-      var pageKey = (wrap && wrap._pageCacheKey) || null;
-      if (cachedPage) {
-        // 预缓存 canvas 已占位，渲染完后无感替换
-        page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-          if (token !== _renderToken) return;
-          if (wrap && cachedPage.canvas.parentNode === wrap) {
-            wrap.replaceChild(canvas, cachedPage.canvas);
-          }
-          if (pageKey) _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
-          // _onFirstCanvas 已在 doRender 中触发，此处无需再触
-        });
-      } else {
-        if (wrap) wrap.appendChild(canvas);
-        // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
-        page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-          if (token !== _renderToken) return;
-          _revealApp();
-          // 触发首帧回调（Phase 2/3 的滑动/淡入）
-          if (wrap && wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
-        });
-      }
-    }).catch(function (e) {
-      if (token !== _renderToken) return;
-      if (wrap) wrap.innerHTML = '<div class="sg-loading error">页面加载失败</div>';
-      console.error('[PDF single page]', e);
+    var pageKey = (wrap && wrap._pageCacheKey) || null;
+    // 拦截进行中的预加载渲染，防止并发 page.render() 导致 InvalidStateError
+    var _spCancelP = (function () {
+      if (cachedPage || !pageKey) return Promise.resolve();
+      var pt = _preloadPageRenders[pageKey];
+      if (!pt) return Promise.resolve();
+      delete _preloadPageRenders[pageKey];
+      try { pt.cancel(); } catch (e) {}
+      return pt.promise.then(function () {}, function () {});
+    }());
+    _spCancelP.then(function () {
+      pdf.getPage(pageNo).then(function (page) {
+        if (token !== _renderToken) return;
+        var baseScale = vw / page.getViewport({ scale: 1 }).width;
+        var vp = page.getViewport({ scale: baseScale * dpr });
+        var canvas = document.createElement('canvas');
+        canvas.className = 'sg-pdf-page';
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        canvas.style.width  = (vp.width  / dpr) + 'px';
+        canvas.style.height = (vp.height / dpr) + 'px';
+        if (cachedPage) {
+          page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+            if (token !== _renderToken) return;
+            if (wrap && cachedPage.canvas.parentNode === wrap) {
+              wrap.replaceChild(canvas, cachedPage.canvas);
+            }
+            if (pageKey) _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
+            if (pdfPath && _mainRenderActive[pdfPath] === token) delete _mainRenderActive[pdfPath];
+          });
+        } else {
+          if (wrap) wrap.appendChild(canvas);
+          page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+            if (token !== _renderToken) return;
+            if (pdfPath && _mainRenderActive[pdfPath] === token) delete _mainRenderActive[pdfPath];
+            _revealApp();
+            if (wrap && wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
+          });
+        }
+      }).catch(function (e) {
+        if (token !== _renderToken) return;
+        if (pdfPath && _mainRenderActive[pdfPath] === token) delete _mainRenderActive[pdfPath];
+        if (wrap) wrap.innerHTML = '<div class="sg-loading error">页面加载失败</div>';
+        console.error('[PDF single page]', e);
+      });
     });
   }
 
@@ -1522,31 +1545,45 @@
             _tryFireReady(n === pdf.numPages);
             return;
           }
-          return pdf.getPage(n).then(function (page) {
+          // page1 需拦截进行中的预加载渲染，防止并发 page.render() 导致 InvalidStateError
+          var _p1CancelP = (function () {
+            if (n !== 1 || !pdfPath) return Promise.resolve();
+            var pt = _preloadPageRenders[pdfPath];
+            if (!pt) return Promise.resolve();
+            delete _preloadPageRenders[pdfPath];
+            try { pt.cancel(); } catch (e) {}
+            return pt.promise.then(function () {}, function () {});
+          }());
+          return _p1CancelP.then(function () {
             if (token !== _renderToken) return;
-            var baseScale = vw / page.getViewport({ scale: 1 }).width;
-            var vp = page.getViewport({ scale: baseScale * dpr });
-            var canvas = document.createElement('canvas');
-            canvas.className = 'sg-pdf-page';
-            canvas.width = vp.width;
-            canvas.height = vp.height;
-            canvas.style.width  = (vp.width  / dpr) + 'px';
-            canvas.style.height = (vp.height / dpr) + 'px';
-            if (wrap) wrap.appendChild(canvas);
-            accCssH += vp.height / dpr;
-            // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
-            return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+            return pdf.getPage(n).then(function (page) {
               if (token !== _renderToken) return;
-              if (n === 1) {
-                _revealApp();
-              }
-              _tryFireReady(n === pdf.numPages);
+              var baseScale = vw / page.getViewport({ scale: 1 }).width;
+              var vp = page.getViewport({ scale: baseScale * dpr });
+              var canvas = document.createElement('canvas');
+              canvas.className = 'sg-pdf-page';
+              canvas.width = vp.width;
+              canvas.height = vp.height;
+              canvas.style.width  = (vp.width  / dpr) + 'px';
+              canvas.style.height = (vp.height / dpr) + 'px';
+              if (wrap) wrap.appendChild(canvas);
+              accCssH += vp.height / dpr;
+              return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+                if (token !== _renderToken) return;
+                if (n === 1) { _revealApp(); }
+                _tryFireReady(n === pdf.numPages);
+              });
             });
           });
         });
       })(i);
     }
-    chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render]', e); });
+    chain.then(function () {
+      if (pdfPath && _mainRenderActive[pdfPath] === token) delete _mainRenderActive[pdfPath];
+    }).catch(function (e) {
+      if (pdfPath && _mainRenderActive[pdfPath] === token) delete _mainRenderActive[pdfPath];
+      if (token === _renderToken) console.error('[PDF render]', e);
+    });
   }
 
   // ── 搜索视图（内嵌于 tocOverlay）─────────────────────────────────────
