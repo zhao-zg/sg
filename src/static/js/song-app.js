@@ -1539,16 +1539,32 @@
       (function (n) {
         chain = chain.then(function () {
           if (token !== _renderToken) return; // 已取代，停止渲染后续页
-          // 第1页已用预渲染 canvas 占位且像素有效（LRU 保证），直接跳过重渲：
-          // 避免与后台预加载任务并发调用 page.render() → InvalidStateError
           if (n === 1 && cachedPage1) {
             _tryFireReady(n === pdf.numPages);
             return;
           }
-          // page1 需拦截进行中的预加载渲染，防止并发 page.render() 导致 InvalidStateError
+          if (n > 1) {
+            // 非 page1 页的普通渲染路径
+            return pdf.getPage(n).then(function (page) {
+              if (token !== _renderToken) return;
+              var baseScale = vw / page.getViewport({ scale: 1 }).width;
+              var vp = page.getViewport({ scale: baseScale * dpr });
+              var canvas = document.createElement('canvas');
+              canvas.className = 'sg-pdf-page';
+              canvas.width = vp.width; canvas.height = vp.height;
+              canvas.style.width  = (vp.width  / dpr) + 'px';
+              canvas.style.height = (vp.height / dpr) + 'px';
+              if (wrap) wrap.appendChild(canvas);
+              accCssH += vp.height / dpr;
+              return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+                if (token !== _renderToken) return;
+                _tryFireReady(n === pdf.numPages);
+              });
+            });
+          }
+          // page1：先取消任何进行中的预加载/旧主渲染，再拿页渲染，再二次取消，最后注册自身
           var _p1CancelP = (function () {
-            if (n !== 1 || !pdfPath) return Promise.resolve();
-            var pt = _preloadPageRenders[pdfPath];
+            var pt = pdfPath ? _preloadPageRenders[pdfPath] : null;
             if (!pt) return Promise.resolve();
             delete _preloadPageRenders[pdfPath];
             try { pt.cancel(); } catch (e) {}
@@ -1556,23 +1572,38 @@
           }());
           return _p1CancelP.then(function () {
             if (token !== _renderToken) return;
-            return pdf.getPage(n).then(function (page) {
+            return pdf.getPage(1).then(function (page) {
               if (token !== _renderToken) return;
-              var baseScale = vw / page.getViewport({ scale: 1 }).width;
-              var vp = page.getViewport({ scale: baseScale * dpr });
-              var canvas = document.createElement('canvas');
-              canvas.className = 'sg-pdf-page';
-              canvas.width = vp.width;
-              canvas.height = vp.height;
-              canvas.style.width  = (vp.width  / dpr) + 'px';
-              canvas.style.height = (vp.height / dpr) + 'px';
-              if (wrap) wrap.appendChild(canvas);
-              accCssH += vp.height / dpr;
-              return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-                if (token !== _renderToken) return;
-                if (n === 1) { _revealApp(); }
-                _tryFireReady(n === pdf.numPages);
-              });
+              // 二次取消：pdf.getPage() 异步期间可能有新任务注册（另一主渲染或预加载）
+              var latePt = pdfPath ? _preloadPageRenders[pdfPath] : null;
+              if (latePt) {
+                delete _preloadPageRenders[pdfPath];
+                try { latePt.cancel(); } catch (e) {}
+                return latePt.promise.then(function () {}, function () {}).then(function () {
+                  if (token !== _renderToken) return;
+                  return _execPage1Render(page);
+                });
+              }
+              return _execPage1Render(page);
+              function _execPage1Render(pg) {
+                var vp1 = pg.getViewport({ scale: vw / pg.getViewport({ scale: 1 }).width * dpr });
+                var c1 = document.createElement('canvas');
+                c1.className = 'sg-pdf-page';
+                c1.width = vp1.width; c1.height = vp1.height;
+                c1.style.width  = (vp1.width  / dpr) + 'px';
+                c1.style.height = (vp1.height / dpr) + 'px';
+                if (wrap) wrap.appendChild(c1);
+                accCssH += vp1.height / dpr;
+                var task1 = pg.render({ canvasContext: c1.getContext('2d'), viewport: vp1 });
+                // 注册当前任务，供后续主渲染/预加载取消（这是防白屏的关键）
+                if (pdfPath) _preloadPageRenders[pdfPath] = task1;
+                return task1.promise.then(function () {
+                  if (pdfPath && _preloadPageRenders[pdfPath] === task1) delete _preloadPageRenders[pdfPath];
+                  if (token !== _renderToken) return;
+                  _revealApp();
+                  _tryFireReady(1 === pdf.numPages);
+                });
+              }
             });
           });
         });
