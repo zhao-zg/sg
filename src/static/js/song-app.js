@@ -1043,6 +1043,7 @@
           pdf.getPage(whitePage).then(function (page) {
             if (_pdfPageCache[pageKey]) return;
             if (_mainRenderActive[whitePdf] !== undefined) return; // 主渲染运行中，放弃预加载
+            if (_preloadPageRenders[pageKey]) return; // 已有进行中的预加载，跳过，防重复并发渲染
             var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
             var canvas = document.createElement('canvas');
             canvas.className = 'sg-pdf-page';
@@ -1428,6 +1429,8 @@
             pdf.getPage(pageNo).then(function (page) {
               if (_pdfPageCache[pageKey]) return;
               if (_mainRenderActive[p] !== undefined) return; // 主渲染运行中，放弃预加载避免并发 page.render()
+              var _adjKey = p + ':' + pageNo;
+              if (_preloadPageRenders[_adjKey]) return; // 已有进行中的预加载，跳过，防重复并发渲染
               var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
               var canvas = document.createElement('canvas');
               canvas.className = 'sg-pdf-page';
@@ -1435,11 +1438,11 @@
               canvas.style.width = (vp.width / dpr) + 'px';
               canvas.style.height = (vp.height / dpr) + 'px';
               var _adjTask = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
-              _preloadPageRenders[p + ':1'] = _adjTask;
+              _preloadPageRenders[_adjKey] = _adjTask;
               _adjTask.promise.then(function () {
-                delete _preloadPageRenders[p + ':1'];
+                delete _preloadPageRenders[_adjKey];
                 _pdfCacheSet(pageKey, { canvas: canvas, vp: vp, dpr: dpr });
-              }).catch(function () { delete _preloadPageRenders[p + ':1']; });
+              }).catch(function () { delete _preloadPageRenders[_adjKey]; });
             });
           }).catch(function () {});
         });
