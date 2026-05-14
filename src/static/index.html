@@ -97,9 +97,10 @@
                 #searchView{display:none;flex:1;flex-direction:column;min-height:0}
                 .sg-search-view-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
                 .sg-search-view-back{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
-                .sg-search-view-input-wrap{flex:1;display:flex;align-items:center;background:var(--surface-alt);border:1px solid var(--border);border-radius:18px;padding:5px 12px;min-width:0}
+                .sg-search-view-input-wrap{flex:1;display:flex;align-items:center;background:var(--surface-alt);border:1px solid var(--border);border-radius:18px;padding:5px 10px;min-width:0}
                 .sg-search-view-icon{font-size:18px;flex-shrink:0;line-height:1}
-                .sg-search-view-input{flex:1;border:none;background:none;font:inherit;font-size:15px;color:var(--text);outline:none;min-width:0}
+                .sg-search-view-input{flex:1;border:none;background:none;font:inherit;font-size:15px;color:var(--text);outline:none;min-width:0;padding:0 4px;-webkit-appearance:none;appearance:none}
+                .sg-search-view-input::-webkit-search-decoration,.sg-search-view-input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
                 .sg-search-view-results{overflow-y:auto;flex:1}
                 .sg-cat-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
                 .sg-cat-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
@@ -240,16 +241,16 @@
         #app{min-height:100vh}        /* 冷启动加载面 */
         #sgSplash{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--surface,#fafbff);transition:opacity .45s ease;pointer-events:none}
         #sgSplash.hide{opacity:0}
-        .sg-splash-inner{text-align:center;padding:48px 40px;max-width:340px;display:flex;flex-direction:column;gap:24px}
-        .sg-splash-text{font-size:20px;color:var(--text,#1a1a1a);line-height:1.9;font-weight:400;letter-spacing:.02em}
-        .sg-splash-ref{font-size:14px;color:var(--brand,#007aff);font-weight:600;letter-spacing:.1em}    </style>
+        .sg-splash-inner{text-align:center;padding:40px 36px;max-width:320px}
+        .sg-splash-ref{font-size:14px;color:var(--brand,#007aff);font-weight:600;letter-spacing:.08em;margin-bottom:10px;text-transform:uppercase}
+        .sg-splash-text{font-size:16px;color:var(--text,#1a1a1a);line-height:2;font-weight:400}    </style>
 </head>
 <body>
     <!-- 冷启动加载面 -->
     <div id="sgSplash">
         <div class="sg-splash-inner">
+            <div class="sg-splash-ref">诗篇 28:7</div>
             <div class="sg-splash-text">耶和华是我的力量，是我的盾牌；<br>我的心信靠祂，我就得帮助；<br>所以我的心欢乐；<br>我必用诗歌称谢祂。</div>
-            <div class="sg-splash-ref">— 诗篇 28:7</div>
         </div>
     </div>
     <!-- 原生 SplashScreen 接力：#sgSplash 已在 DOM 中可见，立即隐藏原生启动画面 -->
