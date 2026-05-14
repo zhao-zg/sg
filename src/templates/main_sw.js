@@ -1,10 +1,10 @@
 /**
  * Service Worker for 特会信息合集
- * 纯路由版：不管理版本，缓存生命周期由安装对话框负责
  * App 版本: {{APP_VERSION}}
  */
 
-const CACHE_NAME = 'cx-main';
+// 缓存名包含版本号，版本升级时自动淘汰旧缓存，强制取新资源
+const CACHE_NAME = 'cx-main-{{APP_VERSION}}';
 
 const CONFIG = {
   TIMEOUT: 5000,
