@@ -158,10 +158,10 @@ self.addEventListener('message', event => {
     if (!port) return;
     event.waitUntil(
       caches.keys().catch(() => []).then(allKeys => {
-        const trainingCacheCount = allKeys.filter(k => k.startsWith('cx-') && k !== 'cx-main').length;
+        const trainingCacheCount = allKeys.filter(k => k.startsWith('cx-') && k !== CACHE_NAME).length;
         port.postMessage({
           trainingCacheCount: trainingCacheCount,
-          ok: allKeys.includes('cx-main')
+          ok: allKeys.includes(CACHE_NAME)
         });
       }).catch(err => {
         port.postMessage({ ok: false });
