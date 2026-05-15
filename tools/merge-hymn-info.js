@@ -293,8 +293,14 @@ function main() {
         if (meta.background) song.background = meta.background;
         if (meta.scripture)  song.scripture  = meta.scripture;
         if (meta.whitePage)  {
-          song.whitePage = meta.whitePage;
-          song.whitePdf  = '../resource/white/' + info.white;
+          // 白版已切割为逐页 PDF：../resource/white/split/{letter}/{NNN}.pdf
+          var letter = info.white.replace('.pdf', '');
+          var noStr  = String(Math.abs(song.no)).padStart(3, '0');
+          song.whitePdf = '../resource/white/split/' + letter + '/' + noStr + '.pdf';
+          delete song.whitePage; // 单页 PDF 不再需要页码字段
+        } else {
+          delete song.whitePdf;
+          delete song.whitePage;
         }
         updated++;
       }

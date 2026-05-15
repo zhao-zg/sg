@@ -414,7 +414,7 @@
       var fNo = songFullNo(cat.name, song);
       var t = song.title || '';
       _catSongList.push({
-        path: song.path, whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
+        path: song.path, whitePdf: song.whitePdf || null,
         label: fNo + (t ? ' ' + t : ''),
         lyrics: song.lyrics || '',
         author: song.author || '',
@@ -462,8 +462,7 @@
           '<div class="sg-song-card"' +
             ' data-path="' + escAttr(song.path) + '"' +
             ' data-label="' + escAttr(fullNo + (title ? ' ' + title : '')) + '"' +
-            ' data-white-pdf="' + escAttr(song.whitePdf || '') + '"' +
-            ' data-white-page="' + (song.whitePage || '') + '">' +
+            ' data-white-pdf="' + escAttr(song.whitePdf || '') + '">' +
             '<div class="sg-song-card-no">' + escHtml(fullNo) + '</div>' +
             (title ? '<div class="sg-song-card-title">' + escHtml(title) + '</div>' : '') +
             (firstLine ? '<div class="sg-song-card-lyrics">' + escHtml(firstLine) + '</div>' : '') +
@@ -482,7 +481,7 @@
       var path = card.getAttribute('data-path');
       var s = songByPath[path] || {};
       openPdf(
-        { path: path, whitePdf: card.getAttribute('data-white-pdf') || null, whitePage: parseInt(card.getAttribute('data-white-page'), 10) || 0,
+        { path: path, whitePdf: card.getAttribute('data-white-pdf') || null,
           lyrics: s.lyrics || '',
           author: s.author || '', thought: s.thought || '',
           background: s.background || '', scripture: s.scripture || '', catName: cat.name },
@@ -613,7 +612,7 @@
   }
 
   function openPdf(songOrPath, label) {
-    var song = (typeof songOrPath === 'string') ? { path: songOrPath, whitePdf: null, whitePage: 0 } : songOrPath;
+    var song = (typeof songOrPath === 'string') ? { path: songOrPath, whitePdf: null } : songOrPath;
     if (label && !song.label) song.label = label;
 
     // ── 先检查本地资源是否可用，无资源则弹框拦截，不进入阅读页 ──────────
@@ -662,7 +661,7 @@
     updateNavButtons();
     _updateWhiteBtn(song);
     revealBars();
-    renderPdf(song.path, null);
+    renderPdf(song.path);
     if (window.SongPlayer) {
       window.SongPlayer.load(currentSong, false, navigateSong, _catSongList);
     }
@@ -674,12 +673,12 @@
     if (isWhiteMode) {
       isWhiteMode = false;
       if (wBtn) { wBtn.textContent = '白版'; wBtn.classList.remove('active'); }
-      renderPdf(currentSong.path, null);
+      renderPdf(currentSong.path);
     } else {
-      if (!currentSong.whitePdf || !currentSong.whitePage) return;
+      if (!currentSong.whitePdf) return;
       isWhiteMode = true;
       if (wBtn) { wBtn.textContent = '蓝版'; wBtn.classList.add('active'); }
-      renderPdf(currentSong.whitePdf, currentSong.whitePage);
+      renderPdf(currentSong.whitePdf);
     }
   }
 
@@ -952,9 +951,8 @@
     _saveLastSong(s, s.label || '');
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
-    var pdfPath   = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-    var singlePage = isWhiteMode && s.whitePdf ? s.whitePage : null;
-    renderPdf(pdfPath, singlePage, delta > 0 ? 'left' : 'right');
+    var pdfPath = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
+    renderPdf(pdfPath, delta > 0 ? 'left' : 'right');
   }
 
   /**
@@ -964,7 +962,7 @@
   function _updateWhiteBtn(song) {
     var wBtn = document.getElementById('sgBtnWhite');
     if (!wBtn) return;
-    if (!song || !song.whitePdf || !song.whitePage) {
+    if (!song || !song.whitePdf) {
       wBtn.style.visibility = 'hidden';
       return;
     }
@@ -978,15 +976,16 @@
         }
         // 确认本地可用后，立即后台预加载白版 PDF doc + 预渲染目标页，
         // 这样用户点"白版"时直接命中缓存，首次切换近乎零等待
-        if (localUrl && song.whitePdf && song.whitePage) {
-          _preloadWhitePdf(song.whitePdf, song.whitePage, localUrl);
+        if (localUrl && song.whitePdf) {
+          // 白版已切割为单页 PDF，预加载第1页
+          _preloadWhitePdf(song.whitePdf, localUrl);
         }
       });
     } else {
       wBtn.style.visibility = 'visible';
       // 网络模式：也尝试预加载（pdfPath 直接作为 src）
-      if (song.whitePdf && song.whitePage) {
-        _preloadWhitePdf(song.whitePdf, song.whitePage, null);
+      if (song.whitePdf) {
+        _preloadWhitePdf(song.whitePdf, null);
       }
     }
   }
@@ -995,9 +994,9 @@
    * 后台预加载白版 PDF 并离屏预渲染目标页到 _pdfPageCache。
    * 调用时机：_updateWhiteBtn 确认资源可用后，静默执行，不干扰当前渲染。
    */
-  function _preloadWhitePdf(whitePdf, whitePage, localUrl) {
-    var pageKey = whitePdf + ':' + whitePage;
-    if (_pdfDocCache[whitePdf] && _pdfPageCache[pageKey]) return; // 已缓存，跳过
+  function _preloadWhitePdf(whitePdf, localUrl) {
+    // 白版已切割为单页 PDF，始终预渲染第1页，pageKey = 路径
+    if (_pdfDocCache[whitePdf] && _pdfPageCache[whitePdf]) return; // 已缓存，跳过
     loadPdfJs().then(function (lib) {
       var resolveP = localUrl
         ? Promise.resolve(localUrl)
@@ -1012,11 +1011,11 @@
               _setDocCache(whitePdf, pdf); return pdf;
             });
         getDoc.then(function (pdf) {
-          if (_pdfPageCache[pageKey]) return; // 已渲染，跳过
+          if (_pdfPageCache[whitePdf]) return; // 已渲染，跳过
           if (whitePdf === _activePdfPath) return; // 主渲染器正在用此文档，跳过
           var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
-          pdf.getPage(whitePage).then(function (page) {
-            if (_pdfPageCache[pageKey]) return;
+          pdf.getPage(1).then(function (page) { // 白版单页 PDF，始终取第1页
+            if (_pdfPageCache[whitePdf]) return;
             if (whitePdf === _activePdfPath) return; // 二次检查
             var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
             var canvas = document.createElement('canvas');
@@ -1161,7 +1160,7 @@
   // 骨架占位 HTML（A4 空白纸页，视觉比 spinner 更自然）
   var _SKEL_HTML = '<div class="sg-pdf-skeleton"><div class="sg-skel-page"></div></div>';
 
-  function renderPdf(pdfPath, singlePage, slideDir) {
+  function renderPdf(pdfPath, slideDir) {
     var token = ++_renderToken;
     _cancelActivePreloadTasks(); // 取消所有预加载 render，防止与主渲染器争抢 Worker 字体状态
     _activePdfPath = pdfPath; // 标记主渲染器当前目标，防止预加载器并发取消
@@ -1202,38 +1201,24 @@
       if (token !== _renderToken) return;
       _setDocCache(pdfPath, pdf);
       inner.innerHTML = '';
-      if (singlePage) {
-        // 白版单页模式：查预缓存（key = pdfPath:pageNo）
-        var pageKey = pdfPath + ':' + singlePage;
-        var cachedW = _pdfPageCache[pageKey] || null;
-        inner._pageCacheKey = pageKey;  // 供 renderSinglePage 重渲后更新缓存
-        if (slideDir) inner.style.justifyContent = '';
-        if (cachedW) {
-          inner.appendChild(cachedW.canvas);
-          _revealApp();
+      // 蓝版多页和白版单页 PDF 统一走 renderAllPages（key 均为 pdfPath）
+      var cached1 = _pdfPageCache[pdfPath] || null;
+      var page1CssH = cached1 ? (cached1.canvas.height / (cached1.dpr || 1)) : 0;
+      var estH = page1CssH * pdf.numPages;
+      // 动画模式下：
+      //   内容 < 屏幕 → 立即触发，safe center 居中，无白边
+      //   内容 >= 屏幕 → 等 renderAllPages 累积高度填满屏幕后触发，防底部白边
+      var waitFill = !!(slideDir && cached1 && estH >= window.innerHeight);
+      if (slideDir && cached1 && estH < window.innerHeight) inner.style.justifyContent = '';
+      if (cached1) {
+        inner.appendChild(cached1.canvas);
+        _revealApp();
+        if (!waitFill) {
           if (inner._onFirstCanvas) { var cb = inner._onFirstCanvas; inner._onFirstCanvas = null; cb(); }
         }
-        renderSinglePage(pdf, inner, singlePage, token, cachedW);
-      } else {
-        // 若有离屏预渲染的第1页，立即 append 触发首帧回调（动画零延迟启动）
-        var cached1 = _pdfPageCache[pdfPath] || null;
-        var page1CssH = cached1 ? (cached1.canvas.height / (cached1.dpr || 1)) : 0;
-        var estH = page1CssH * pdf.numPages;
-        // 动画模式下：
-        //   内容 < 屏幕 → 立即触发，safe center 居中，无白边
-        //   内容 >= 屏幕 → 等 renderAllPages 累积高度填满屏幕后触发，防底部白边
-        var waitFill = !!(slideDir && cached1 && estH >= window.innerHeight);
-        if (slideDir && cached1 && estH < window.innerHeight) inner.style.justifyContent = '';
-        if (cached1) {
-          inner.appendChild(cached1.canvas);
-          _revealApp();
-          if (!waitFill) {
-            if (inner._onFirstCanvas) { var cb = inner._onFirstCanvas; inner._onFirstCanvas = null; cb(); }
-          }
-          // waitFill=true 时：_onFirstCanvas 留给 renderAllPages 在积累高度 >= wh 后触发
-        }
-        renderAllPages(pdf, inner, token, cached1, waitFill);
+        // waitFill=true 时：_onFirstCanvas 留给 renderAllPages 在积累高度 >= wh 后触发
       }
+      renderAllPages(pdf, inner, token, cached1, waitFill);
       _preloadAdjacentPdfs();
     }
 
@@ -1383,9 +1368,8 @@
       if (idx < 0 || idx >= _catSongList.length) return;
       var s = _catSongList[idx];
       var p = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-      // 白版 key 包含页码，区分同文件不同页；蓝版 key 即文件路径
-      var pageNo = isWhiteMode && s.whitePdf && s.whitePage ? s.whitePage : 1;
-      var pageKey = isWhiteMode && s.whitePdf ? (p + ':' + pageNo) : p;
+      // 蓝版多页和白版单页 PDF 统一以路径为 key，预渲染第1页
+      var pageKey = p;
       // 已有 doc 且已预渲染目标页，跳过
       if (_pdfDocCache[p] && _pdfPageCache[pageKey]) return;
       var resolveP = (window.SongResources && window.SongResources.resolvePdf)
@@ -1404,9 +1388,9 @@
           getDoc.then(function (pdf) {
             if (_pdfPageCache[pageKey]) return;
             if (p === _activePdfPath) return; // 主渲染器正在用此文档，跳过避免竞争取消
-            // 离屏预渲染目标页（蓝版第1页，白版对应白版页）
+            // 离屏预渲染目标页（第1页）
             var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
-            pdf.getPage(pageNo).then(function (page) {
+            pdf.getPage(1).then(function (page) {
               if (_pdfPageCache[pageKey]) return;
               if (p === _activePdfPath) return; // 二次检查：getPage 是异步的
               var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
@@ -1420,7 +1404,7 @@
               renderTask2.promise.then(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
-                _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+              _pdfPageCache[whitePdf] = { canvas: canvas, vp: vp, dpr: dpr };
               }).catch(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
@@ -1429,47 +1413,6 @@
           }).catch(function () {});
         });
       }).catch(function () {});
-    });
-  }
-
-  function renderSinglePage(pdf, wrap, pageNo, token, cachedPage) {
-    var vw = wrap ? wrap.clientWidth : window.innerWidth;
-    var dpr = window.devicePixelRatio || 1;
-    pdf.getPage(pageNo).then(function (page) {
-      if (token !== _renderToken) return;
-      var baseScale = vw / page.getViewport({ scale: 1 }).width;
-      var vp = page.getViewport({ scale: baseScale * dpr });
-      var canvas = document.createElement('canvas');
-      canvas.className = 'sg-pdf-page';
-      canvas.width = vp.width;
-      canvas.height = vp.height;
-      canvas.style.width  = (vp.width  / dpr) + 'px';
-      canvas.style.height = (vp.height / dpr) + 'px';
-      var pageKey = (wrap && wrap._pageCacheKey) || null;
-      if (cachedPage) {
-        // 预缓存 canvas 已占位，渲染完后无感替换
-        page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-          if (token !== _renderToken) return;
-          if (wrap && cachedPage.canvas.parentNode === wrap) {
-            wrap.replaceChild(canvas, cachedPage.canvas);
-          }
-          if (pageKey) _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
-          // _onFirstCanvas 已在 doRender 中触发，此处无需再触
-        });
-      } else {
-        if (wrap) wrap.appendChild(canvas);
-        // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
-        page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-          if (token !== _renderToken) return;
-          _revealApp();
-          // 触发首帧回调（Phase 2/3 的滑动/淡入）
-          if (wrap && wrap._onFirstCanvas) { var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb(); }
-        });
-      }
-    }).catch(function (e) {
-      if (token !== _renderToken) return;
-      if (wrap) wrap.innerHTML = '<div class="sg-loading error">页面加载失败</div>';
-      console.error('[PDF single page]', e);
     });
   }
 
@@ -1774,10 +1717,9 @@
     function _rerenderCurrent() {
       if (!currentSong || !_appShown) return;
       var path = isWhiteMode && currentSong.whitePdf ? currentSong.whitePdf : currentSong.path;
-      var page = isWhiteMode && currentSong.whitePdf ? currentSong.whitePage : null;
       // 强制重新解码（canvas 内容丢失 = 需要完整重绘）
       _destroyDocCache(path); // 同时清理关联页缓存
-      renderPdf(path, page); // 无 slideDir = 交叉淡入
+      renderPdf(path); // 无 slideDir = 交叉淡入
     }
 
     // iOS Safari / Android Chrome：后台时 canvas 像素可能被系统回收

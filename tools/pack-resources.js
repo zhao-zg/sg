@@ -182,14 +182,15 @@ async function packColoredPdf() {
 }
 
 async function packWhitePdf() {
-  var whiteDir = path.join(RESOURCE, 'white');
+  // 白版已切割为逐页 PDF，从 split/ 子目录收集
+  var whiteDir = path.join(RESOURCE, 'white', 'split');
   var files    = collectFiles(whiteDir);
   if (files.length === 0) {
-    console.log('  [PDF/white] 无文件，跳过');
+    console.log('  [PDF/white] 无文件（split/ 目录为空），跳过');
     return [];
   }
   files.forEach(function (f) {
-    f.zipEntry = 'resource/white/' + f.relPath;
+    f.zipEntry = 'resource/white/split/' + f.relPath;
   });
   var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'pdf-white.zip';
