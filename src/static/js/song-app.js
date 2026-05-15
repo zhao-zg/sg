@@ -19,6 +19,7 @@
   var _appShown = false;    // 首帧渲染后才淡入 #app
   var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染的首屏 canvas（离屏）
                             // 蓝版 key: pdfPath; 白版单页 key: pdfPath+':'+pageNo
+  var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
 
   function _revealApp() {
     if (_appShown) return;
@@ -1009,9 +1010,11 @@
             });
         getDoc.then(function (pdf) {
           if (_pdfPageCache[pageKey]) return; // 已渲染，跳过
+          if (whitePdf === _activePdfPath) return; // 主渲染器正在用此文档，跳过
           var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
           pdf.getPage(whitePage).then(function (page) {
             if (_pdfPageCache[pageKey]) return;
+            if (whitePdf === _activePdfPath) return; // 二次检查
             var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
             var canvas = document.createElement('canvas');
             canvas.className = 'sg-pdf-page';
@@ -1150,6 +1153,7 @@
 
   function renderPdf(pdfPath, singlePage, slideDir) {
     var token = ++_renderToken;
+    _activePdfPath = pdfPath; // 标记主渲染器当前目标，防止预加载器并发取消
     var wrap = document.getElementById('sgCanvasWrap');
 
     // ── 清理上轮动画残留（防止快速连续滑动时 inner 堆积、overflow 卡死）──
@@ -1388,10 +1392,12 @@
               });
           getDoc.then(function (pdf) {
             if (_pdfPageCache[pageKey]) return;
+            if (p === _activePdfPath) return; // 主渲染器正在用此文档，跳过避免竞争取消
             // 离屏预渲染目标页（蓝版第1页，白版对应白版页）
             var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
             pdf.getPage(pageNo).then(function (page) {
               if (_pdfPageCache[pageKey]) return;
+              if (p === _activePdfPath) return; // 二次检查：getPage 是异步的
               var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
               var canvas = document.createElement('canvas');
               canvas.className = 'sg-pdf-page';
@@ -1449,8 +1455,38 @@
     });
   }
 
+  /**
+   * 执行 pdf.js page.render()，遇到 RenderingCancelledException 自动等待并重试一次。
+   * 始终 resolve：true = 渲染成功，false = 渲染失败（调用方不应追加空白 canvas）。
+   * 这样 renderAllPages 的链不会因单页失败而整体中断。
+   */
+  function _renderPageTask(page, canvas, vp, token) {
+    function doRender() {
+      return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise
+        .then(function () { return true; });
+    }
+    return doRender().catch(function (e) {
+      if (token !== _renderToken) return false; // token 已变，静默放弃
+      var isCancelled = e && (
+        e.name === 'RenderingCancelledException' ||
+        (e.message && e.message.toLowerCase().indexOf('cancel') !== -1)
+      );
+      if (!isCancelled) {
+        console.error('[PDF renderPage]', e);
+        return false; // 非取消类错误，跳过此页
+      }
+      // 预加载器竞争导致取消：等 120ms 后重试一次（此时预加载器通常已完成）
+      return new Promise(function (res) { setTimeout(res, 120); }).then(function () {
+        if (token !== _renderToken) return false;
+        return doRender().catch(function (e2) {
+          if (token === _renderToken) console.warn('[PDF renderPage retry]', e2 && e2.message);
+          return false;
+        });
+      });
+    });
+  }
+
   function loadPdfJs() {
-    if (pdfjsLib) return Promise.resolve(pdfjsLib);
     var base = new URL('./vendor/pdfjs/', document.baseURI).href;
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
@@ -1466,9 +1502,11 @@
     });
   }
 
-  /** 构造 getDocument 参数，统一加上 useSystemFonts:false 消除字体警告 */
+  /** 构造 getDocument 参数，统一加上 useSystemFonts:false 消除字体警告，
+   *  cMapUrl 指向本地 bcmap 文件以正确渲染 CID 字体（中文 PDF 必须）。 */
   function _pdfDocParams(src) {
-    return { url: src, useSystemFonts: false };
+    var cMapUrl = new URL('./vendor/pdfjs/cmaps/', document.baseURI).href;
+    return { url: src, useSystemFonts: false, cMapUrl: cMapUrl, cMapPacked: true };
   }
 
   // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
@@ -1502,8 +1540,12 @@
             canvas.style.height = (vp.height / dpr) + 'px';
             if (n === 1 && cachedPage1) {
               // 第1页已用预渲染 canvas 占位，渲染完后无感替换（精确尺寸）
-              return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-                if (token !== _renderToken) return;
+              return _renderPageTask(page, canvas, vp, token).then(function (ok) {
+                if (!ok || token !== _renderToken) {
+                  // 替换失败，保留缓存 canvas（内容仍正确），仍需触发就绪回调
+                  _tryFireReady(n === pdf.numPages);
+                  return;
+                }
                 if (wrap && cachedPage1.canvas.parentNode === wrap) {
                   wrap.replaceChild(canvas, cachedPage1.canvas);
                 }
@@ -1511,21 +1553,24 @@
                 _tryFireReady(n === pdf.numPages);
               });
             }
-            if (wrap) wrap.appendChild(canvas);
-            accCssH += vp.height / dpr;
-            // 等页面真正渲染完再触发首帧回调，避免空白 canvas 导致闪屏
-            return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
-              if (token !== _renderToken) return;
-              if (n === 1) {
-                _revealApp();
+            // 渲染完成后再插入 DOM，彻底杜绝空白 canvas 被用户看到
+            return _renderPageTask(page, canvas, vp, token).then(function (ok) {
+              if (!ok || token !== _renderToken) {
+                // 渲染失败，跳过此页，但最后一页仍需触发就绪（避免动画卡死）
+                if (n === pdf.numPages) _tryFireReady(true);
+                return;
               }
+              if (wrap) wrap.appendChild(canvas);
+              accCssH += vp.height / dpr;
+              if (n === 1) _revealApp();
               _tryFireReady(n === pdf.numPages);
             });
           });
         });
       })(i);
     }
-    chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render]', e); });
+    // chain 不再需要全局 catch 来打 log（_renderPageTask 内部已处理）
+    chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render chain]', e); });
   }
 
   // ── 搜索视图（内嵌于 tocOverlay）─────────────────────────────────────

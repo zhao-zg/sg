@@ -1,0 +1,74 @@
+# TOOLS — Node.js Data Pipeline
+
+## OVERVIEW
+
+Four Node.js scripts forming the song data pipeline. Run via `npm run` scripts. No shared modules — each script is standalone.
+
+## SCRIPTS
+
+| Script | npm Command | Purpose |
+|--------|------------|---------|
+| `scan-songs.js` | `npm run scan:songs` | Reads PDFs from `resource/` → writes `src/static/songs/*.json` |
+| `merge-hymn-info.js` | `npm run merge:hymns` | Merges `resource/raw/*.txt` → enriches songs JSON with author/lyrics/background/verses/score |
+| `pack-resources.js` | `npm run pack:resources` | Packages song resources into `.zip` packs in `cdn-dist/` |
+| `upload-r2.js` | (direct) | Uploads `cdn-dist/` to Cloudflare R2 via AWS SDK S3-compat API |
+
+## PIPELINE ORDER
+
+```
+resource/*.pdf  → scan-songs.js → src/static/songs/*.json
+resource/raw/*.txt → merge-hymn-info.js → (enriches same JSON)
+src/static/songs/*.json → pack-resources.js → cdn-dist/*.zip
+cdn-dist/*.zip → upload-r2.js → Cloudflare R2
+```
+
+## WHEN TO RUN
+
+- **After editing `resource/raw/*.txt`**: `npm run merge:hymns`
+- **After adding/removing PDF files**: `npm run merge:hymns` (or `python main.py --rescan` for full rebuild)
+- **After merge**: commit updated `src/static/songs/*.json` — CI uses pre-committed JSON
+- **For CDN resource packs**: `npm run pack:resources` → then run upload-r2.js
+
+## SONG JSON SCHEMA (src/static/songs/)
+
+```
+src/static/songs/
+├── 大本.json        # 大本诗歌 category
+├── 补充本.json      # 补充本 category
+├── 新歌颂咏.json    # 新歌颂咏 category
+├── 儿童诗歌.json    # Children's hymns
+├── 青年诗歌.json    # Youth hymns
+├── 唱诗人.json      # 唱诗人 category
+├── index.json       # Song list index
+├── authors.json     # Author biographies: { "中文名": {bio, age} }
+└── verses.json      # Scripture verse texts: { "reference": "text" }
+```
+
+## R2 UPLOAD ENV VARS (upload-r2.js)
+
+| Var | Purpose |
+|-----|---------|
+| `R2_ACCOUNT_ID` | Cloudflare account ID |
+| `R2_ACCESS_KEY_ID` | R2 access key |
+| `R2_SECRET_ACCESS_KEY` | R2 secret key |
+| `R2_BUCKET` | Target R2 bucket name |
+
+Run with `--dry-run` flag to validate without uploading.
+
+## CI USAGE (deploy.yml / android-release-offline.yml)
+
+- deploy.yml: runs `python main.py` → builds output/ → deploys to Cloudflare Pages via `wrangler`
+- android-release-offline.yml: runs `python main.py` → `cap sync` → Gradle → produces signed APK
+- CI secrets needed: `GITHUB_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, R2_* vars
+
+## DEPENDENCIES
+
+- `pdf-parse` — PDF text extraction (devDependency)
+- `@aws-sdk/client-s3`, `@aws-sdk/lib-storage` — R2 upload (devDependencies)
+- `archiver` — zip packaging (devDependency)
+
+## ANTI-PATTERNS
+
+- **Never edit `src/static/songs/*.json` by hand** — overwritten by merge-hymn-info.js
+- **Never run scan-songs.js in CI** (no PDFs in repo) — CI uses pre-committed JSON
+- **R2 credentials** expected via env vars — never hardcode in upload-r2.js

@@ -86,3 +86,8 @@ mask.addEventListener('click', function(e) {
 2. 若手动创建：class `cx-dialog-mask`，`touch-action:none;overscroll-behavior:none`
 3. 遮罩点击必须 `e.stopPropagation()`，防止冒泡误触设置面板
 4. 将新弹框加入上表
+
+# 代理行为规范
+- **思考过程**：全程使用简体中文。
+- **日常交流**：全程使用简体中文。
+- **代码注释**：使用简体中文。
