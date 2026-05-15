@@ -240,16 +240,14 @@
         #app{min-height:100vh}        /* 冷启动加载面 */
         #sgSplash{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--surface,#fafbff);transition:opacity .45s ease;pointer-events:none}
         #sgSplash.hide{opacity:0}
-        .sg-splash-inner{text-align:center;padding:40px 36px;max-width:320px}
-        .sg-splash-logo{font-size:30px;font-weight:700;color:var(--text,#1a1a1a);letter-spacing:.05em;margin-bottom:40px}
-        .sg-splash-ref{font-size:12px;color:var(--brand,#007aff);font-weight:600;letter-spacing:.08em;margin-bottom:10px;text-transform:uppercase}
-        .sg-splash-text{font-size:16px;color:var(--text,#1a1a1a);line-height:2;font-weight:400}    </style>
+        .sg-splash-inner{text-align:center;padding:20px 18px;max-width:320px}
+        .sg-splash-ref{font-size:15px;color:var(--brand,#007aff);font-weight:600;letter-spacing:.08em;margin-bottom:10px;text-transform:uppercase}
+        .sg-splash-text{font-size:17px;color:var(--text,#1a1a1a);line-height:2;font-weight:400}    </style>
 </head>
 <body>
     <!-- 冷启动加载面 -->
     <div id="sgSplash">
         <div class="sg-splash-inner">
-            <div class="sg-splash-logo">诗歌</div>
             <div class="sg-splash-ref">诗篇 28:7</div>
             <div class="sg-splash-text">耶和华是我的力量，是我的盾牌；<br>我的心信靠祂，我就得帮助；<br>所以我的心欢乐；<br>我必用诗歌称谢祂。</div>
         </div>
@@ -302,8 +300,8 @@
             <div id="searchView">
                 <div class="sg-search-view-bar">
                     <button class="sg-search-view-back" id="sgSearchViewBack">‹ 返回</button>
+                    <span class="sg-search-view-icon">🔍</span>
                     <div class="sg-search-view-input-wrap">
-                        <span class="sg-search-view-icon">🔍</span>
                         <input class="sg-search-view-input" id="sgSearchViewInput" placeholder="序号/歌词/简谱数字（如 5553）…" type="search" autocomplete="off">
                     </div>
                 </div>
