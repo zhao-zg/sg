@@ -20,6 +20,9 @@
   var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染的首屏 canvas（离屏）
                             // 蓝版 key: pdfPath; 白版单页 key: pdfPath+':'+pageNo
   var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
+  var _docCacheOrder = [];  // _pdfDocCache LRU 访问顺序（最旧→最新）
+  var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
+  var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
 
   function _revealApp() {
     if (_appShown) return;
@@ -1006,7 +1009,7 @@
         var getDoc = _pdfDocCache[whitePdf]
           ? Promise.resolve(_pdfDocCache[whitePdf])
           : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
-              _pdfDocCache[whitePdf] = pdf; return pdf;
+              _setDocCache(whitePdf, pdf); return pdf;
             });
         getDoc.then(function (pdf) {
           if (_pdfPageCache[pageKey]) return; // 已渲染，跳过
@@ -1021,8 +1024,15 @@
             canvas.width = vp.width; canvas.height = vp.height;
             canvas.style.width = (vp.width / dpr) + 'px';
             canvas.style.height = (vp.height / dpr) + 'px';
-            page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+            var renderTask = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+            _activePreloadTasks.push(renderTask);
+            renderTask.promise.then(function () {
+              var ti = _activePreloadTasks.indexOf(renderTask);
+              if (ti !== -1) _activePreloadTasks.splice(ti, 1);
               _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+            }).catch(function () {
+              var ti = _activePreloadTasks.indexOf(renderTask);
+              if (ti !== -1) _activePreloadTasks.splice(ti, 1);
             });
           });
         }).catch(function () {});
@@ -1153,6 +1163,7 @@
 
   function renderPdf(pdfPath, singlePage, slideDir) {
     var token = ++_renderToken;
+    _cancelActivePreloadTasks(); // 取消所有预加载 render，防止与主渲染器争抢 Worker 字体状态
     _activePdfPath = pdfPath; // 标记主渲染器当前目标，防止预加载器并发取消
     var wrap = document.getElementById('sgCanvasWrap');
 
@@ -1189,7 +1200,7 @@
     // ── 加载 PDF（优先使用缓存）────────────────────────────────────────
     function doRender(pdf) {
       if (token !== _renderToken) return;
-      _pdfDocCache[pdfPath] = pdf;
+      _setDocCache(pdfPath, pdf);
       inner.innerHTML = '';
       if (singlePage) {
         // 白版单页模式：查预缓存（key = pdfPath:pageNo）
@@ -1388,7 +1399,7 @@
           var getDoc = _pdfDocCache[p]
             ? Promise.resolve(_pdfDocCache[p])
             : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
-                _pdfDocCache[p] = pdf; return pdf;
+                _setDocCache(p, pdf); return pdf;
               });
           getDoc.then(function (pdf) {
             if (_pdfPageCache[pageKey]) return;
@@ -1404,8 +1415,15 @@
               canvas.width = vp.width; canvas.height = vp.height;
               canvas.style.width = (vp.width / dpr) + 'px';
               canvas.style.height = (vp.height / dpr) + 'px';
-              page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise.then(function () {
+              var renderTask2 = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+              _activePreloadTasks.push(renderTask2);
+              renderTask2.promise.then(function () {
+                var ti = _activePreloadTasks.indexOf(renderTask2);
+                if (ti !== -1) _activePreloadTasks.splice(ti, 1);
                 _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+              }).catch(function () {
+                var ti = _activePreloadTasks.indexOf(renderTask2);
+                if (ti !== -1) _activePreloadTasks.splice(ti, 1);
               });
             });
           }).catch(function () {});
@@ -1484,6 +1502,51 @@
         });
       });
     });
+  }
+
+  /**
+   * 向 _pdfDocCache 写入文档，维护 LRU 顺序；超出 _MAX_DOC_CACHE 时 destroy 最旧的。
+   * 防止多文档共享 PDF.js Worker 时字体缓存相互覆盖导致乱码。
+   */
+  function _setDocCache(path, pdf) {
+    var idx = _docCacheOrder.indexOf(path);
+    if (idx !== -1) _docCacheOrder.splice(idx, 1);
+    _docCacheOrder.push(path);
+    _pdfDocCache[path] = pdf;
+    // 超出上限：evict 最旧的（跳过当前活跃路径，避免 destroy 正在渲染的文档）
+    while (_docCacheOrder.length > _MAX_DOC_CACHE) {
+      var oldest = _docCacheOrder[0];
+      if (oldest === _activePdfPath) break; // 正在渲染，不可 evict
+      _docCacheOrder.shift();
+      _destroyDocCache(oldest, true); // skipOrderUpdate=true，已手动 shift
+    }
+  }
+
+  /**
+   * 销毁并移除指定路径的 PDF 文档缓存（含关联页缓存）。
+   * @param {boolean} [skipOrderUpdate] 内部用，跳过 LRU 顺序更新
+   */
+  function _destroyDocCache(path, skipOrderUpdate) {
+    var doc = _pdfDocCache[path];
+    if (doc) {
+      try { doc.destroy(); } catch (e) {}
+      delete _pdfDocCache[path];
+    }
+    // 清理关联页缓存
+    var prefix = path + ':';
+    Object.keys(_pdfPageCache).forEach(function (k) {
+      if (k === path || k.indexOf(prefix) === 0) delete _pdfPageCache[k];
+    });
+    if (!skipOrderUpdate) {
+      var i = _docCacheOrder.indexOf(path);
+      if (i !== -1) _docCacheOrder.splice(i, 1);
+    }
+  }
+
+  /** 取消所有正在进行的预加载 render 任务（主渲染开始前调用，防字体竞争乱码）。 */
+  function _cancelActivePreloadTasks() {
+    var tasks = _activePreloadTasks.splice(0);
+    tasks.forEach(function (t) { try { t.cancel(); } catch (e) {} });
   }
 
   function loadPdfJs() {
@@ -1713,9 +1776,7 @@
       var path = isWhiteMode && currentSong.whitePdf ? currentSong.whitePdf : currentSong.path;
       var page = isWhiteMode && currentSong.whitePdf ? currentSong.whitePage : null;
       // 强制重新解码（canvas 内容丢失 = 需要完整重绘）
-      delete _pdfDocCache[path];
-      delete _pdfPageCache[path];
-      if (page) delete _pdfPageCache[path + ':' + page];
+      _destroyDocCache(path); // 同时清理关联页缓存
       renderPdf(path, page); // 无 slideDir = 交叉淡入
     }
 
@@ -1747,8 +1808,8 @@
         if (newWidth === _lastWidth) return;
         _lastWidth = newWidth;
         if (currentSong && _appShown) {
-          delete _pdfDocCache[currentSong.path];
-          if (currentSong.whitePdf) delete _pdfDocCache[currentSong.whitePdf];
+          _destroyDocCache(currentSong.path);
+          if (currentSong.whitePdf) _destroyDocCache(currentSong.whitePdf);
           _pdfPageCache = {};
           _rerenderCurrent();
         }
