@@ -18,11 +18,12 @@
   var _pdfZoom = 1.0;       // PDF 缩放级别（捏合手势）
   var _appShown = false;    // 首帧渲染后才淡入 #app
   var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染的首屏 canvas（离屏）
-                            // 蓝版 key: pdfPath; 白版单页 key: pdfPath+':'+pageNo
+                            // key 统一为 pdfPath（蓝版和白版切割后单页 PDF 均以路径为 key）
   var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
   var _docCacheOrder = [];  // _pdfDocCache LRU 访问顺序（最旧→最新）
   var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
+  var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
 
   function _revealApp() {
     if (_appShown) return;
@@ -582,7 +583,7 @@
           resetPdfZoom();
           pushHistory(currentSong, song.label || '');
           if (window.SongPlayer) window.SongPlayer.updateSong(song, _catSongList, autoPlay);
-          renderPdf(song.path, null, 'left');
+          renderPdf(song.path, 'left');
         } else {
           openPdf(song, song.label || song.title || '');
         }
@@ -924,7 +925,7 @@
     resetPdfZoom();
     _saveHistoryToStorage();
     if (window.SongPlayer) window.SongPlayer.updateSong(currentSong, _catSongList);
-    renderPdf(currentSong.path, null, delta > 0 ? 'left' : 'right');
+    renderPdf(currentSong.path, delta > 0 ? 'left' : 'right');
   }
 
   // ── 左右导航切换诗歌 ─────────────────────────────────────────────────────
@@ -1163,6 +1164,7 @@
   function renderPdf(pdfPath, slideDir) {
     var token = ++_renderToken;
     _cancelActivePreloadTasks(); // 取消所有预加载 render，防止与主渲染器争抢 Worker 字体状态
+    _flushPendingDestroys();     // 执行积累的延迟 destroy：保证 Worker 先处理 Terminate 再处理新文档 Open
     _activePdfPath = pdfPath; // 标记主渲染器当前目标，防止预加载器并发取消
     var wrap = document.getElementById('sgCanvasWrap');
 
@@ -1219,7 +1221,8 @@
         // waitFill=true 时：_onFirstCanvas 留给 renderAllPages 在积累高度 >= wh 后触发
       }
       renderAllPages(pdf, inner, token, cached1, waitFill);
-      _preloadAdjacentPdfs();
+      // 延迟预加载：等主渲染第1页完成后再启动，避免与 Worker 字体加载并发竞争
+      setTimeout(function () { if (token === _renderToken) _preloadAdjacentPdfs(); }, 300);
     }
 
     if (slideDir && oldInner && wrap) {
@@ -1404,7 +1407,7 @@
               renderTask2.promise.then(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
-              _pdfPageCache[whitePdf] = { canvas: canvas, vp: vp, dpr: dpr };
+              _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
               }).catch(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
@@ -1472,7 +1475,9 @@
   function _destroyDocCache(path, skipOrderUpdate) {
     var doc = _pdfDocCache[path];
     if (doc) {
-      try { doc.destroy(); } catch (e) {}
+      // 入队延迟销毁：由 renderPdf 开头的 _flushPendingDestroys() 统一执行。
+      // 确保 Worker 先收到 Terminate 消息、再收到新文档的 Open 消息（Issue #16777）。
+      _pendingDestroyDocs.push(doc);
       delete _pdfDocCache[path];
     }
     // 清理关联页缓存
@@ -1490,6 +1495,16 @@
   function _cancelActivePreloadTasks() {
     var tasks = _activePreloadTasks.splice(0);
     tasks.forEach(function (t) { try { t.cancel(); } catch (e) {} });
+  }
+
+  /**
+   * 执行积累的延迟 destroy（在 renderPdf 开头、getDocument 之前调用）。
+   * 原理：JS 单线程保证此函数中的 destroy() 先于后续 getDocument() 向 Worker 发送消息，
+   * Worker 消息队列先处理 Terminate、再处理 Open，避免 Issue #16777 的竞争挂起。
+   */
+  function _flushPendingDestroys() {
+    var docs = _pendingDestroyDocs.splice(0);
+    docs.forEach(function (doc) { try { doc.destroy(); } catch (e) {} });
   }
 
   function loadPdfJs() {
