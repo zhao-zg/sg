@@ -1234,7 +1234,7 @@
       }
       renderAllPages(pdf, inner, token, cached1, waitFill, function () {
         // 第1页渲染完成后再启动预加载，确保主渲染字体解析先完成，消除竞争
-        if (token === _renderToken) _preloadAdjacentPdfs();
+        if (token === _renderToken) _preloadAdjacentPdfs(token);
       });
     }
 
@@ -1386,7 +1386,9 @@
   }
 
   // 预加载相邻歌曲 PDF（静默，不影响当前渲染）
-  function _preloadAdjacentPdfs() {
+  // token 参数：调用时的 _renderToken 快照，任一异步边界检测到 token 变化则放弃，
+  // 防止旧预加载链在新渲染启动后继续向 Worker 投递 getDocument/render 造成字体竞争乱码。
+  function _preloadAdjacentPdfs(token) {
     [-1, 1].forEach(function (d) {
       var idx = _catSongIdx + d;
       if (idx < 0 || idx >= _catSongList.length) return;
@@ -1400,41 +1402,51 @@
         ? window.SongResources.resolvePdf(p)
         : Promise.resolve(null);
       resolveP.then(function (localUrl) {
+        // token 守卫：主渲染已切换则放弃，不再向 Worker 投递任何任务
+        if (token !== _renderToken) return;
         var src = localUrl || p;
         if (!src) return;
         loadPdfJs().then(function (lib) {
+          // token 守卫
+          if (token !== _renderToken) return;
           if (_pdfDocCache[p] && _pdfPageCache[pageKey]) return;
+          if (p === _activePdfPath) return; // 主渲染器正在用此路径，跳过
           var getDoc;
           if (_pdfDocCache[p]) {
             getDoc = Promise.resolve(_pdfDocCache[p]);
           } else {
-            var preTask = lib.getDocument(_pdfDocParams(src));
-            _activePreloadLoadingTasks.push(preTask);
-            getDoc = preTask.promise.then(function (pdf) {
-              var ti = _activePreloadLoadingTasks.indexOf(preTask);
+            var preLoadTask = lib.getDocument(_pdfDocParams(src));
+            _activePreloadLoadingTasks.push(preLoadTask);
+            getDoc = preLoadTask.promise.then(function (pdf) {
+              // 从追踪列表移除
+              var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
               if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
-              // 主渲染器已切走（p 是当前目标），直接 destroy，不入缓存
-              if (p === _activePdfPath) {
+              // token 或路径失效：立即销毁，不入缓存（防止僵尸文档积累）
+              if (token !== _renderToken || p === _activePdfPath) {
                 pdf.destroy().catch(function () {});
                 return null;
               }
               _setDocCache(p, pdf);
               return pdf;
             }).catch(function () {
-              var ti = _activePreloadLoadingTasks.indexOf(preTask);
+              var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
               if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
               return null;
             });
           }
           getDoc.then(function (pdf) {
             if (!pdf) return;
+            // token 守卫
+            if (token !== _renderToken) return;
             if (_pdfPageCache[pageKey]) return;
-            if (p === _activePdfPath) return; // 主渲染器正在用此文档，跳过避免竞争取消
+            if (p === _activePdfPath) return;
             // 离屏预渲染目标页（第1页）
             var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
             pdf.getPage(1).then(function (page) {
+              // token 守卫
+              if (token !== _renderToken) return;
               if (_pdfPageCache[pageKey]) return;
-              if (p === _activePdfPath) return; // 二次检查：getPage 是异步的
+              if (p === _activePdfPath) return;
               var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
               var canvas = document.createElement('canvas');
               canvas.className = 'sg-pdf-page';
@@ -1446,6 +1458,8 @@
               renderTask2.promise.then(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
+                // token 守卫：写入缓存前再确认一次
+                if (token !== _renderToken) return;
                 _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
               }).catch(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
@@ -1537,20 +1551,34 @@
     docs.forEach(function (doc) { try { doc.destroy(); } catch (e) {} });
   }
 
+  var _pdfJsLoadPromise = null; // 单例 Promise，防止并发调用重复插入 script 标签
+
   function loadPdfJs() {
+    // 已加载完成：直接同步返回，消除不必要的异步窗口
+    if (pdfjsLib) return Promise.resolve(pdfjsLib);
+    // 加载中：复用同一个 Promise，防止并发调用各自插入 script
+    if (_pdfJsLoadPromise) return _pdfJsLoadPromise;
     var base = new URL('./vendor/pdfjs/', document.baseURI).href;
-    return new Promise(function (resolve, reject) {
+    _pdfJsLoadPromise = new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = base + 'pdf.min.js';
       s.onload = function () {
         pdfjsLib = window['pdfjs-dist/build/pdf'];
-        if (!pdfjsLib) { reject(new Error('pdfjsLib not found on window')); return; }
+        if (!pdfjsLib) {
+          _pdfJsLoadPromise = null;
+          reject(new Error('pdfjsLib not found on window'));
+          return;
+        }
         pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
         resolve(pdfjsLib);
       };
-      s.onerror = function () { reject(new Error('PDF.js 脚本加载失败')); };
+      s.onerror = function () {
+        _pdfJsLoadPromise = null;
+        reject(new Error('PDF.js 脚本加载失败'));
+      };
       document.head.appendChild(s);
     });
+    return _pdfJsLoadPromise;
   }
 
   /** 构造 getDocument 参数，统一加上 useSystemFonts:false 消除字体警告，
