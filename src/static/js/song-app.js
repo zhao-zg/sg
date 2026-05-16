@@ -23,6 +23,8 @@
   var _docCacheOrder = [];  // _pdfDocCache LRU 访问顺序（最旧→最新）
   var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
+  var _activePreloadLoadingTasks = []; // 正在飞行的预加载 getDocument 任务（主渲染开始前统一 destroy）
+  var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
 
   function _revealApp() {
@@ -1163,7 +1165,13 @@
 
   function renderPdf(pdfPath, slideDir) {
     var token = ++_renderToken;
-    _cancelActivePreloadTasks(); // 取消所有预加载 render，防止与主渲染器争抢 Worker 字体状态
+    // 取消飞行中的主渲染 loading task：防止旧文档字体解析在 Worker 中持续活跃与新渲染竞争
+    if (_activeMainLoadingTask) {
+      var _staleMain = _activeMainLoadingTask;
+      _activeMainLoadingTask = null;
+      _staleMain.destroy().catch(function () {});
+    }
+    _cancelActivePreloadTasks(); // 取消预加载 render 任务 + 飞行 loading tasks
     _flushPendingDestroys();     // 执行积累的延迟 destroy：保证 Worker 先处理 Terminate 再处理新文档 Open
     _activePdfPath = pdfPath; // 标记主渲染器当前目标，防止预加载器并发取消
     var wrap = document.getElementById('sgCanvasWrap');
@@ -1200,7 +1208,11 @@
 
     // ── 加载 PDF（优先使用缓存）────────────────────────────────────────
     function doRender(pdf) {
-      if (token !== _renderToken) return;
+      if (token !== _renderToken) {
+        // token 已失效：立即 destroy 被遗弃的文档，防止 Worker 中字体解析持续活跃产生竞争
+        pdf.destroy().catch(function () {});
+        return;
+      }
       _setDocCache(pdfPath, pdf);
       inner.innerHTML = '';
       // 蓝版多页和白版单页 PDF 统一走 renderAllPages（key 均为 pdfPath）
@@ -1220,9 +1232,10 @@
         }
         // waitFill=true 时：_onFirstCanvas 留给 renderAllPages 在积累高度 >= wh 后触发
       }
-      renderAllPages(pdf, inner, token, cached1, waitFill);
-      // 延迟预加载：等主渲染第1页完成后再启动，避免与 Worker 字体加载并发竞争
-      setTimeout(function () { if (token === _renderToken) _preloadAdjacentPdfs(); }, 300);
+      renderAllPages(pdf, inner, token, cached1, waitFill, function () {
+        // 第1页渲染完成后再启动预加载，确保主渲染字体解析先完成，消除竞争
+        if (token === _renderToken) _preloadAdjacentPdfs();
+      });
     }
 
     if (slideDir && oldInner && wrap) {
@@ -1287,9 +1300,13 @@
           var src = localUrl || pdfPath;
           loadPdfJs().then(function (lib) {
             if (token !== _renderToken) return;
-            lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
+            var loadingTask = lib.getDocument(_pdfDocParams(src));
+            _activeMainLoadingTask = loadingTask;
+            loadingTask.promise.then(function (pdf) {
+              _activeMainLoadingTask = null;
               doRender(pdf);
             }).catch(function (e) {
+              _activeMainLoadingTask = null;
               if (token !== _renderToken) return;
               inner.innerHTML = '<div class="sg-loading error">PDF 加载失败</div>';
               console.error('[PDF slide load]', e);
@@ -1350,9 +1367,13 @@
         var srcToLoad = localUrl || pdfPath;
         loadPdfJs().then(function (lib) {
           if (token !== _renderToken) return;
-          lib.getDocument(_pdfDocParams(srcToLoad)).promise.then(function (pdf) {
+          var mainTask = lib.getDocument(_pdfDocParams(srcToLoad));
+          _activeMainLoadingTask = mainTask;
+          mainTask.promise.then(function (pdf) {
+            _activeMainLoadingTask = null;
             doRender(pdf);
           }).catch(function (err) {
+            _activeMainLoadingTask = null;
             if (token !== _renderToken) return;
             inner.innerHTML = '<div class="sg-loading error">PDF 加载失败<br><small>' + escHtml((err && err.message) || '') + '</small></div>';
           });
@@ -1383,12 +1404,30 @@
         if (!src) return;
         loadPdfJs().then(function (lib) {
           if (_pdfDocCache[p] && _pdfPageCache[pageKey]) return;
-          var getDoc = _pdfDocCache[p]
-            ? Promise.resolve(_pdfDocCache[p])
-            : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
-                _setDocCache(p, pdf); return pdf;
-              });
+          var getDoc;
+          if (_pdfDocCache[p]) {
+            getDoc = Promise.resolve(_pdfDocCache[p]);
+          } else {
+            var preTask = lib.getDocument(_pdfDocParams(src));
+            _activePreloadLoadingTasks.push(preTask);
+            getDoc = preTask.promise.then(function (pdf) {
+              var ti = _activePreloadLoadingTasks.indexOf(preTask);
+              if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
+              // 主渲染器已切走（p 是当前目标），直接 destroy，不入缓存
+              if (p === _activePdfPath) {
+                pdf.destroy().catch(function () {});
+                return null;
+              }
+              _setDocCache(p, pdf);
+              return pdf;
+            }).catch(function () {
+              var ti = _activePreloadLoadingTasks.indexOf(preTask);
+              if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
+              return null;
+            });
+          }
           getDoc.then(function (pdf) {
+            if (!pdf) return;
             if (_pdfPageCache[pageKey]) return;
             if (p === _activePdfPath) return; // 主渲染器正在用此文档，跳过避免竞争取消
             // 离屏预渲染目标页（第1页）
@@ -1407,7 +1446,7 @@
               renderTask2.promise.then(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
-              _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+                _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
               }).catch(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
@@ -1420,34 +1459,22 @@
   }
 
   /**
-   * 执行 pdf.js page.render()，遇到 RenderingCancelledException 自动等待并重试一次。
+   * 执行 pdf.js page.render()。
    * 始终 resolve：true = 渲染成功，false = 渲染失败（调用方不应追加空白 canvas）。
-   * 这样 renderAllPages 的链不会因单页失败而整体中断。
+   * 不再重试：飞行 loadingTask 已在 _cancelActivePreloadTasks 中 destroy，竞争已消除。
    */
   function _renderPageTask(page, canvas, vp, token) {
-    function doRender() {
-      return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise
-        .then(function () { return true; });
-    }
-    return doRender().catch(function (e) {
-      if (token !== _renderToken) return false; // token 已变，静默放弃
-      var isCancelled = e && (
-        e.name === 'RenderingCancelledException' ||
-        (e.message && e.message.toLowerCase().indexOf('cancel') !== -1)
-      );
-      if (!isCancelled) {
-        console.error('[PDF renderPage]', e);
-        return false; // 非取消类错误，跳过此页
-      }
-      // 预加载器竞争导致取消：等 120ms 后重试一次（此时预加载器通常已完成）
-      return new Promise(function (res) { setTimeout(res, 120); }).then(function () {
-        if (token !== _renderToken) return false;
-        return doRender().catch(function (e2) {
-          if (token === _renderToken) console.warn('[PDF renderPage retry]', e2 && e2.message);
-          return false;
-        });
+    return page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise
+      .then(function () { return true; })
+      .catch(function (e) {
+        if (token !== _renderToken) return false; // token 已变，静默放弃
+        var isCancelled = e && (
+          e.name === 'RenderingCancelledException' ||
+          (e.message && e.message.toLowerCase().indexOf('cancel') !== -1)
+        );
+        if (!isCancelled) console.error('[PDF renderPage]', e);
+        return false;
       });
-    });
   }
 
   /**
@@ -1495,6 +1522,9 @@
   function _cancelActivePreloadTasks() {
     var tasks = _activePreloadTasks.splice(0);
     tasks.forEach(function (t) { try { t.cancel(); } catch (e) {} });
+    // 同时取消飞行中的预加载 loading tasks（防遗弃文档在 Worker 中持续解析字体）
+    var loadingTasks = _activePreloadLoadingTasks.splice(0);
+    loadingTasks.forEach(function (t) { t.destroy().catch(function () {}); });
   }
 
   /**
@@ -1532,7 +1562,8 @@
 
   // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
   // waitForFill: true 时等累积高度 >= 屏幕再触发 _onFirstCanvas（防底部白边）
-  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill) {
+  // onPage1Done: 第1页渲染完成后的回调（用于触发预加载，比固定 setTimeout 更精确）
+  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill, onPage1Done) {
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
     var dpr = window.devicePixelRatio || 1;
     // 已累积的 CSS 像素高度（cachedPage1 已 append，从其高度起算）
@@ -1565,6 +1596,8 @@
                 if (!ok || token !== _renderToken) {
                   // 替换失败，保留缓存 canvas（内容仍正确），仍需触发就绪回调
                   _tryFireReady(n === pdf.numPages);
+                  // 即使替换失败，page1 事件已完成（缓存 canvas 仍可见），通知预加载可以开始
+                  if (onPage1Done) onPage1Done();
                   return;
                 }
                 if (wrap && cachedPage1.canvas.parentNode === wrap) {
@@ -1572,6 +1605,8 @@
                 }
                 // page1 重渲染完；accCssH 已含 page1 高度，检查是否已可触发
                 _tryFireReady(n === pdf.numPages);
+                // 第1页渲染完毕，通知预加载开始（字体已被 Worker 加载，不再竞争）
+                if (onPage1Done) onPage1Done();
               });
             }
             // 渲染完成后再插入 DOM，彻底杜绝空白 canvas 被用户看到
@@ -1579,11 +1614,17 @@
               if (!ok || token !== _renderToken) {
                 // 渲染失败，跳过此页，但最后一页仍需触发就绪（避免动画卡死）
                 if (n === pdf.numPages) _tryFireReady(true);
+                // page1 失败也要触发，防止预加载永远不启动
+                if (n === 1 && onPage1Done) onPage1Done();
                 return;
               }
               if (wrap) wrap.appendChild(canvas);
               accCssH += vp.height / dpr;
-              if (n === 1) _revealApp();
+              if (n === 1) {
+                _revealApp();
+                // 第1页渲染完毕，通知预加载开始
+                if (onPage1Done) onPage1Done();
+              }
               _tryFireReady(n === pdf.numPages);
             });
           });
