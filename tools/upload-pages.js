@@ -1,30 +1,21 @@
 #!/usr/bin/env node
 /**
  * upload-pages.js — 将 resource/ 目录直接上传到 Cloudflare Pages
- *
- * 使用 Cloudflare Pages Direct Upload API（无需 wrangler / 无子进程）
- * 仅依赖 Node.js 内置模块：fs / path / https / crypto
- *
- * 环境变量（必填，--dry-run 时可省略）：
- *   CLOUDFLARE_API_TOKEN    Cloudflare API Token
- *   CLOUDFLARE_ACCOUNT_ID   Cloudflare 账户 ID
- *   PAGES_PROJECT_NAME      Pages 项目名称
- *
- * 用法：
- *   node tools/upload-pages.js              # 上传到 Cloudflare Pages
- *   node tools/upload-pages.js --dry-run    # 仅列出文件，不实际上传
- *
- * 流程（与 wrangler 一致）：
- *   1. 扫描 resource/ 目录，构建文件列表
- *   2. 计算每个文件的 SHA-256 哈希，生成 manifest
- *   3. 获取 Pages 上传 JWT（临时令牌，30 分钟有效）
- *   4. check-missing：找出 Cloudflare 上不存在的文件
- *   5. 按文件大小排序，分配到多个 bucket（每个 ≤40MB/≤1000文件）
- *   6. 并发 3 个 bucket 上传（指数退避重试，JWT 过期自动刷新）
- *   7. upsert-hashes：告知 CF 所有哈希已存在（加速下次增量上传）
- *   8. 创建 deployment，触发发布
  */
 'use strict';
+
+// 兜底：捕获一切未处理异常，确保退出码非 0，方便 bat 检测
+process.on('uncaughtException', function(err) {
+  process.stdout.write('\n[UNCAUGHT] ' + (err && err.stack || String(err)) + '\n');
+  process.exitCode = 1;
+});
+process.on('unhandledRejection', function(reason) {
+  process.stdout.write('\n[UNHANDLED REJECTION] ' + (reason && reason.stack || String(reason)) + '\n');
+  process.exitCode = 1;
+});
+process.on('exit', function(code) {
+  process.stdout.write('[EXIT] code=' + code + '\n');
+});
 
 const fs     = require('fs');
 const path   = require('path');
@@ -373,15 +364,20 @@ async function main() {
 
       const doUpload = async () => {
         // 构建 payload：按需读取文件，上传完立即释放
-        const payload = bucket.entries.map(entry => {
-          const buf = entry.buf || fs.readFileSync(entry.filePath);
-          return {
-            key:      entry.hash,
-            value:    buf.toString('base64'),
-            metadata: { contentType: entry.mime },
-            base64:   true,
-          };
-        });
+        let payload;
+        try {
+          payload = bucket.entries.map(entry => {
+            const buf = entry.buf || fs.readFileSync(entry.filePath);
+            return {
+              key:      entry.hash,
+              value:    buf.toString('base64'),
+              metadata: { contentType: entry.mime },
+              base64:   true,
+            };
+          });
+        } catch (readErr) {
+          throw new Error('bucket[' + (bucketIdx+1) + '] file read failed: ' + readErr.message);
+        }
 
         try {
           const resp = await apiRequest({
