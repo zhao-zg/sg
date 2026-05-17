@@ -158,17 +158,30 @@ function scanResourceDir(resourceDir) {
 }
 
 // ── 简易并发队列 ──────────────────────────────────────────────────────────
+// 每个 task 独立执行，单个失败不中断其他 worker
 async function runConcurrent(tasks, concurrency) {
   const results = [];
+  const errors  = [];
   let index = 0;
   async function worker() {
     while (index < tasks.length) {
       const i = index++;
-      results[i] = await tasks[i]();
+      try {
+        results[i] = await tasks[i]();
+      } catch (e) {
+        // 记录错误但继续执行其余 bucket，不让一个失败中断整体
+        errors[i] = e;
+        console.error(`  [任务 ${i + 1}] 出错：${e.message}`);
+      }
     }
   }
   const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
   await Promise.all(workers);
+  // 所有 worker 结束后，若有失败则统一抛出
+  if (errors.filter(Boolean).length > 0) {
+    const failed = errors.map((e, i) => e ? `任务${i + 1}: ${e.message}` : null).filter(Boolean);
+    throw new Error(`${failed.length} 个 bucket 上传失败：\n${failed.join('\n')}`);
+  }
   return results;
 }
 
@@ -347,8 +360,10 @@ async function main() {
           console.log(`  bucket[${bucketIdx + 1}] 完成 ${bucket.entries.length} 个文件 | 累计: ${uploaded}/${totalToUpload}`);
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
-            const delay = Math.pow(2, attempts) * 1000;
-            console.log(`  bucket[${bucketIdx + 1}] 失败（${e.message.slice(0, 80)}），${delay/1000}s 后重试（第 ${attempts + 1} 次）...`);
+            // 429 速率限制时等待更长时间（10s 起步），其他错误指数退避
+            const base  = e.code === 429 ? 10000 : 1000;
+            const delay = base * Math.pow(2, attempts);
+            console.log(`  bucket[${bucketIdx + 1}] 失败（${e.message.slice(0, 100)}），${delay/1000}s 后重试（第 ${attempts + 1} 次）...`);
             await new Promise(res => setTimeout(res, delay));
             attempts++;
             if (e.code === 401 || isJwtExpired(jwt)) {
