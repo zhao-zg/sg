@@ -1064,7 +1064,7 @@
       if (!buf) {
         var pages = window.CX_SERVERS && window.CX_SERVERS.resourcePages;
         if (pages && pages.length > 0) {
-          return pages[0] + '/' + key;
+          return pages[0].replace(/\/$/, '') + '/' + key;
         }
         return null;
       }

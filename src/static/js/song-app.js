@@ -1701,7 +1701,9 @@
     // 若当前在 catView 层，先退出（不压 backStack，直接切换视图）
     toc.classList.remove('cat-open');
     toc.classList.add('search-open');
-    setTimeout(function () { if (_searchInputEl) _searchInputEl.focus(); }, 80);
+    // iOS PWA 要求 focus() 必须在用户手势的同步上下文中调用，否则键盘不弹出
+    // display 切换是同步的，无须延迟
+    if (_searchInputEl) _searchInputEl.focus();
     if (window.CX && window.CX.backStack) window.CX.backStack.push(closeSearchOverlay);
   }
 
