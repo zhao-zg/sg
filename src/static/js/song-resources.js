@@ -1840,13 +1840,22 @@
         Promise.all(packs.map(function (p) { return deletePack(p.id); })).then(function () {
           // 回收 ObjectURL
           packs.forEach(function (p) {
-            var prefix = p.type === 'mp3'
-              ? 'resource/MP3/' + p.bookLetter + '/'
-              : p.type === 'pdf-white'
-                ? 'resource/white/'
-                : 'resource/' + (p.book || p.bookLetter) + '/';
+            var prefixes = [];
+            if (p.type === 'mp3') {
+              prefixes.push('resource/MP3/' + p.bookLetter + '/');
+            } else if (p.type === 'pdf-white') {
+              prefixes.push('resource/white/');
+            } else if (p.type === 'combined') {
+              // combined 包同时包含 MP3 和 PDF（pinyin 路径）两类文件
+              prefixes.push('resource/MP3/' + p.bookLetter + '/');
+              prefixes.push('resource/' + (p.pinyin || p.id) + '/');
+            } else {
+              prefixes.push('resource/' + (p.book || p.bookLetter) + '/');
+            }
             Object.keys(_objectUrls).forEach(function (k) {
-              if (k.startsWith(prefix)) { URL.revokeObjectURL(_objectUrls[k]); delete _objectUrls[k]; }
+              if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
+                URL.revokeObjectURL(_objectUrls[k]); delete _objectUrls[k];
+              }
             });
           });
           _renderPackRow(dlg, rowKey, packs);
@@ -2001,6 +2010,7 @@
       var idx = 0;
       function next() {
         if (idx >= needPacks.length) {
+          _needsReload = true; // 续传完成，关闭弹框时刷新页面
           delete _activeDownloads[rowKey];
           _updateFloatingIndicator();
           // 刷新所有已注册的弹框行
@@ -2008,6 +2018,10 @@
             getManifest().then(function (manifest) {
               var packs2 = _resolvePacksForRow(rowKey, manifest.packs || []);
               _renderPackRow(_resourcesDlg, rowKey, packs2);
+              // combined 包：异步生成歌词 JSON
+              packs2.forEach(function (p) {
+                if (p.type === 'combined') _generateAndStoreSongsJson(p);
+              });
             });
           }
           return;
