@@ -129,8 +129,7 @@ self.addEventListener('fetch', event => {
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
     }
-    // 网络错误（CORS / 超时 / 离线）：返回 503，避免 Uncaught Promise 噪音
-    return new Response('', { status: 503, statusText: 'Service Unavailable' });
+    throw err;
   }));
 });
 
