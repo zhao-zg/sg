@@ -126,6 +126,37 @@ function scanDir(dir, base) {
   return files;
 }
 
+/**
+ * 扫描 resource/ 目录，但对 white/ 子目录只保留 white/split/ 下的文件。
+ * 原始整本白版 PDF（存放于 resource/white/ 根目录）体积过大，
+ * deploy-pages 只需要分割好的逐页 PDF（resource/white/split/）。
+ */
+function scanResourceDir(resourceDir) {
+  const whiteDir      = path.join(resourceDir, 'white');
+  const whiteSplitDir = path.join(resourceDir, 'white', 'split');
+  let files = [];
+
+  for (const name of fs.readdirSync(resourceDir)) {
+    const full = path.join(resourceDir, name);
+    const stat = fs.statSync(full);
+
+    if (stat.isDirectory()) {
+      if (full === whiteDir) {
+        // white/ 目录：只扫描 split/ 子目录，跳过根目录下的整本白版 PDF
+        if (fs.existsSync(whiteSplitDir)) {
+          files = files.concat(scanDir(whiteSplitDir, resourceDir));
+        }
+      } else {
+        files = files.concat(scanDir(full, resourceDir));
+      }
+    } else {
+      const rel = path.relative(resourceDir, full).replace(/\\/g, '/');
+      files.push({ filePath: full, urlPath: '/' + rel, mime: getMime(full) });
+    }
+  }
+  return files;
+}
+
 // ── 简易并发队列 ──────────────────────────────────────────────────────────
 async function runConcurrent(tasks, concurrency) {
   const results = [];
@@ -157,12 +188,13 @@ async function main() {
   }
 
   // 2. 扫描文件：resource/ → /resource/，额外插入 _headers
+  // 注意：白版 PDF（resource/white/）只上传 split/ 子目录，跳过整本原始 PDF
   console.log('正在扫描 resource/ ...');
   const HEADERS_TEXT = '/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=86400\n';
   const entries = [
     { filePath: null, urlPath: '/_headers', mime: 'text/plain; charset=utf-8',
       content: Buffer.from(HEADERS_TEXT, 'utf8') },
-    ...scanDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: '/resource' + f.urlPath, content: null })),
+    ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: '/resource' + f.urlPath, content: null })),
   ];
   console.log(`共 ${entries.length} 个文件`);
 

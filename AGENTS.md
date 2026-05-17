@@ -121,3 +121,8 @@ CI: `encrypt_app_update.py` scrambles it before APK packaging.
 - **思考过程**：全程使用简体中文。
 - **日常交流**：全程使用简体中文。
 - **代码注释**：使用简体中文。
+- **任务完成后必须提交**：每次完成 agent 任务（实现功能、修复 Bug、更新配置等任何代码/文件改动），必须执行以下步骤：
+  1. `git add -A` — 暂存所有改动
+  2. `git commit -m "<简明描述>"` — 提交，消息使用简体中文
+  3. `git push` — 推送到 GitHub 远端
+  不得在未提交状态下声明任务完成。
