@@ -187,17 +187,17 @@ async function runConcurrent(tasks, concurrency) {
 
 // ── 主流程 ────────────────────────────────────────────────────────────────
 async function main() {
-  console.log(`=== upload-pages${DRY_RUN ? ' [DRY RUN]' : ''} ===`);
+  console.log(`=== upload-pages v2 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
 
   // 1. 基本检查
   if (!fs.existsSync(RESOURCE_DIR)) {
-    console.error('❌ resource/ 目录不存在：' + RESOURCE_DIR);
+    process.stderr.write('[ERROR] resource/ not found: ' + RESOURCE_DIR + '\n');
     process.exit(1);
   }
   if (!DRY_RUN) {
-    if (!API_TOKEN)    { console.error('❌ 缺少 CLOUDFLARE_API_TOKEN');  process.exit(1); }
-    if (!ACCOUNT_ID)   { console.error('❌ 缺少 CLOUDFLARE_ACCOUNT_ID'); process.exit(1); }
-    if (!PROJECT_NAME) { console.error('❌ 缺少 PAGES_PROJECT_NAME');    process.exit(1); }
+    if (!API_TOKEN)    { process.stderr.write('[ERROR] missing CLOUDFLARE_API_TOKEN\n');  process.exit(1); }
+    if (!ACCOUNT_ID)   { process.stderr.write('[ERROR] missing CLOUDFLARE_ACCOUNT_ID\n'); process.exit(1); }
+    if (!PROJECT_NAME) { process.stderr.write('[ERROR] missing PAGES_PROJECT_NAME\n');    process.exit(1); }
   }
 
   // 2. 扫描文件：resource/ → /resource/，额外插入 _headers
@@ -395,12 +395,12 @@ async function main() {
     }, JSON.stringify({ hashes: allHashes }));
     if (!upsertResp.body || !upsertResp.body.success) {
       // upsert-hashes 失败不影响发布，只影响下次增量上传速度
-      console.warn('  ⚠️ upsert-hashes 失败（不影响本次发布）:', JSON.stringify(upsertResp.body));
+      console.warn('  [WARN] upsert-hashes failed (non-fatal):', JSON.stringify(upsertResp.body));
     } else {
       console.log('  哈希缓存更新成功');
     }
   } catch (e) {
-    console.warn('  ⚠️ upsert-hashes 出错（不影响本次发布）:', e.message);
+    console.warn('  [WARN] upsert-hashes error (non-fatal):', e.message);
   }
 
   // 8. 创建 deployment（multipart/form-data，manifest 为 JSON 字符串字段）
@@ -447,6 +447,6 @@ async function main() {
 }
 
 main().catch(err => {
-  console.error('\n❌ 错误：', err.message || err);
+  process.stderr.write('\n[UPLOAD FAILED] ' + (err.message || String(err)) + '\n');
   process.exit(1);
 });
