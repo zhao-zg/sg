@@ -1675,6 +1675,14 @@
     document.getElementById('sgSearchViewBack').addEventListener('click', closeSearchOverlay);
     _searchInputEl.addEventListener('input', function () { onSearchInput(_searchInputEl.value.trim()); });
     _searchInputEl.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSearchOverlay(); });
+    // 软键盘弹出时确保搜索结果不被遮住（visualViewport 在键盘弹出时高度缩小）
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', function () {
+        if (!_searchResultsEl) return;
+        var kbHeight = Math.max(0, window.innerHeight - window.visualViewport.height - (window.visualViewport.offsetTop || 0));
+        _searchResultsEl.style.paddingBottom = kbHeight > 50 ? kbHeight + 'px' : '';
+      });
+    }
     _searchResultsEl.addEventListener('click', function (e) {
       var item = e.target.closest('.sg-search-result-item');
       if (!item) return;
@@ -1711,6 +1719,7 @@
     var toc = document.getElementById('tocOverlay');
     if (!toc || !toc.classList.contains('search-open')) return;
     toc.classList.remove('search-open');
+    if (_searchResultsEl) _searchResultsEl.style.paddingBottom = '';
     _clearSearchView();
     if (window.CX && window.CX.backStack) window.CX.backStack.pop();
   }
@@ -1730,8 +1739,13 @@
     var isNum = !isNaN(noMatch) && String(noMatch) === q;
     var isJianpu = /^[1-7]{3,}$/.test(q);
     var numResults = [], jianpuResults = [], textResults = [];
-    Object.keys(catCache).forEach(function (catName) {
+    // 按目录中诗歌本的顺序遍历，与目录排序保持一致
+    var catOrder = (songsData && songsData.categories)
+      ? songsData.categories.map(function (c) { return c.name; })
+      : Object.keys(catCache);
+    catOrder.forEach(function (catName) {
       var cat = catCache[catName];
+      if (!cat) return;
       cat.songs.forEach(function (song) {
         if (isNum && song.no === noMatch) {
           // 序号精确匹配：附带前80字歌词作为预览
@@ -1744,9 +1758,14 @@
             snippet: escHtml((song.firstVerse || '').slice(0, 60))
           });
         } else if (!isNum && !isJianpu && q.length >= 2) {
-          var searchIn = (song.firstVerse || '') + ' ' + (song.title || '');
-          if (searchIn.indexOf(q) !== -1)
-            textResults.push({ cat: cat, song: song, snippet: getSnippet(song.firstVerse || '', q) });
+          // 在完整歌词+歌名中搜索（lyrics 包含所有歌词，不仅是第一节）
+          var lyrics = song.lyrics || song.firstVerse || '';
+          var searchIn = lyrics + ' ' + (song.title || '');
+          if (searchIn.indexOf(q) !== -1) {
+            // 优先从匹配位置提取片段，若关键词只在标题中则显示首节前几句
+            var snippet = getSnippet(lyrics, q) || escHtml((song.firstVerse || '').slice(0, 40));
+            textResults.push({ cat: cat, song: song, snippet: snippet });
+          }
         }
       });
     });
