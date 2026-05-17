@@ -826,6 +826,7 @@
     var hasSong = !!currentSong;
     var dlg = window.CX.openDialog({
       id: 'sgFootprintMenuMask',
+      className: 'cx-dialog-mask sg-fp-bottom-mask',
       html: [
         '<div class="sg-fp-menu">',
           '<div class="sg-fp-menu-title">足迹</div>',
@@ -906,6 +907,7 @@
 
     var dlg = window.CX.openDialog({
       id: 'sgFootprintListMask',
+      className: 'cx-dialog-mask sg-fp-bottom-mask',
       html: [
         '<div class="sg-fp-panel">',
           '<div class="sg-fp-header">',
