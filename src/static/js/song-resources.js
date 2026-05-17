@@ -1061,7 +1061,13 @@
     var key = normalizeKey(relPath);
     if (_objectUrls[key]) return Promise.resolve(_objectUrls[key]);
     return idbGet(STORE_FILES, key).then(function (buf) {
-      if (!buf) return null;
+      if (!buf) {
+        var pages = window.CX_SERVERS && window.CX_SERVERS.resourcePages;
+        if (pages && pages.length > 0) {
+          return pages[0] + '/' + key;
+        }
+        return null;
+      }
       var ext  = key.split('.').pop().toLowerCase();
       var mime = { mp3: 'audio/mpeg', pdf: 'application/pdf', m4a: 'audio/mp4' }[ext] || 'application/octet-stream';
       var url  = URL.createObjectURL(new Blob([buf], { type: mime }));

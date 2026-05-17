@@ -860,7 +860,7 @@
 
     // 赞助对话框
     function showSponsorDialog() {
-        var SPONSOR_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.cloudflare) || [];
+        var SPONSOR_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
         var imgFiles = { wx: 'image/zanzhu-wx.png', zfb: 'image/zanzhu-zfb.jpg' };
 
         var dlg = window.CX.openDialog({

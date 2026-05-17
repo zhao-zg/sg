@@ -1,0 +1,123 @@
+{
+  "schema_version": 2,
+  "active_work_id": "online-resources-pages-6cb7bd2c",
+  "works": {
+    "online-resources-pages-6cb7bd2c": {
+      "work_id": "online-resources-pages-6cb7bd2c",
+      "active_plan": "G:\\zzg\\project\\python\\sg\\.sisyphus\\plans\\online-resources-pages.md",
+      "plan_name": "online-resources-pages",
+      "status": "completed",
+      "started_at": "2026-05-16T13:20:41.513Z",
+      "updated_at": "2026-05-16T15:13:56.321Z",
+      "session_ids": [
+        "ses_1d0e48b99ffe2ItN45ujojxYlI",
+        "ses_1cf04ae8dffeGsljrw2cnL2Ms8",
+        "ses_1cf047e6cffeSbp8ng9JSPIxvr",
+        "ses_1cf045571ffeeX1ZpIC7DB1fGE",
+        "ses_1cefc4f3bffeXQhGYdCEztOMz9",
+        "ses_1cec497bbffeiBqz8Qz66e0Jke",
+        "ses_1cec46baeffefbHZHxmjf7Co3k",
+        "ses_1cec44995ffe2emXfZ44fuK1XC",
+        "ses_1cec40361ffeKc0khv0ZmwAfOS"
+      ],
+      "session_origins": {
+        "ses_1d0e48b99ffe2ItN45ujojxYlI": "direct",
+        "ses_1cf04ae8dffeGsljrw2cnL2Ms8": "appended",
+        "ses_1cf047e6cffeSbp8ng9JSPIxvr": "appended",
+        "ses_1cf045571ffeeX1ZpIC7DB1fGE": "appended",
+        "ses_1cefc4f3bffeXQhGYdCEztOMz9": "direct",
+        "ses_1cec497bbffeiBqz8Qz66e0Jke": "appended",
+        "ses_1cec46baeffefbHZHxmjf7Co3k": "appended",
+        "ses_1cec44995ffe2emXfZ44fuK1XC": "appended",
+        "ses_1cec40361ffeKc0khv0ZmwAfOS": "appended"
+      },
+      "agent": "atlas",
+      "task_sessions": {
+        "todo:1": {
+          "task_key": "todo:1",
+          "task_label": "1",
+          "task_title": "更新 config.yaml — 新增 servers.pages 字段",
+          "session_id": "ses_1cf045571ffeeX1ZpIC7DB1fGE",
+          "agent": "Sisyphus-Junior",
+          "category": "unspecified-high",
+          "started_at": "2026-05-16T13:22:32.174Z",
+          "status": "completed",
+          "updated_at": "2026-05-16T14:40:03.791Z",
+          "ended_at": "2026-05-16T14:40:03.791Z",
+          "elapsed_ms": 4651617
+        },
+        "final-wave:f1": {
+          "task_key": "final-wave:f1",
+          "task_label": "F1",
+          "task_title": "**Plan Compliance Audit** — `oracle`",
+          "session_id": "ses_1cea811b9ffeLTMikoEF9QSU8q",
+          "agent": "oracle",
+          "started_at": "2026-05-16T15:11:29.609Z",
+          "status": "completed",
+          "updated_at": "2026-05-16T15:13:23.138Z",
+          "ended_at": "2026-05-16T15:13:23.138Z",
+          "elapsed_ms": 113529
+        }
+      },
+      "ended_at": "2026-05-16T15:13:56.321Z",
+      "elapsed_ms": 6794808
+    }
+  },
+  "active_plan": "G:\\zzg\\project\\python\\sg\\.sisyphus\\plans\\online-resources-pages.md",
+  "started_at": "2026-05-16T13:20:41.513Z",
+  "status": "completed",
+  "updated_at": "2026-05-16T15:13:56.321Z",
+  "session_ids": [
+    "ses_1d0e48b99ffe2ItN45ujojxYlI",
+    "ses_1cf04ae8dffeGsljrw2cnL2Ms8",
+    "ses_1cf047e6cffeSbp8ng9JSPIxvr",
+    "ses_1cf045571ffeeX1ZpIC7DB1fGE",
+    "ses_1cefc4f3bffeXQhGYdCEztOMz9",
+    "ses_1cec497bbffeiBqz8Qz66e0Jke",
+    "ses_1cec46baeffefbHZHxmjf7Co3k",
+    "ses_1cec44995ffe2emXfZ44fuK1XC",
+    "ses_1cec40361ffeKc0khv0ZmwAfOS"
+  ],
+  "session_origins": {
+    "ses_1d0e48b99ffe2ItN45ujojxYlI": "direct",
+    "ses_1cf04ae8dffeGsljrw2cnL2Ms8": "appended",
+    "ses_1cf047e6cffeSbp8ng9JSPIxvr": "appended",
+    "ses_1cf045571ffeeX1ZpIC7DB1fGE": "appended",
+    "ses_1cefc4f3bffeXQhGYdCEztOMz9": "direct",
+    "ses_1cec497bbffeiBqz8Qz66e0Jke": "appended",
+    "ses_1cec46baeffefbHZHxmjf7Co3k": "appended",
+    "ses_1cec44995ffe2emXfZ44fuK1XC": "appended",
+    "ses_1cec40361ffeKc0khv0ZmwAfOS": "appended"
+  },
+  "plan_name": "online-resources-pages",
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "更新 config.yaml — 新增 servers.pages 字段",
+      "session_id": "ses_1cf045571ffeeX1ZpIC7DB1fGE",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "started_at": "2026-05-16T13:22:32.174Z",
+      "status": "completed",
+      "updated_at": "2026-05-16T14:40:03.791Z",
+      "ended_at": "2026-05-16T14:40:03.791Z",
+      "elapsed_ms": 4651617
+    },
+    "final-wave:f1": {
+      "task_key": "final-wave:f1",
+      "task_label": "F1",
+      "task_title": "**Plan Compliance Audit** — `oracle`",
+      "session_id": "ses_1cea811b9ffeLTMikoEF9QSU8q",
+      "agent": "oracle",
+      "started_at": "2026-05-16T15:11:29.609Z",
+      "status": "completed",
+      "updated_at": "2026-05-16T15:13:23.138Z",
+      "ended_at": "2026-05-16T15:13:23.138Z",
+      "elapsed_ms": 113529
+    }
+  },
+  "agent": "atlas",
+  "ended_at": "2026-05-16T15:13:56.321Z",
+  "elapsed_ms": 6794808
+}

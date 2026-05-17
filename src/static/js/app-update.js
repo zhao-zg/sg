@@ -871,7 +871,7 @@
     
     // Cloudflare 更新检查
     AppUpdate.showCloudflareUpdateDialog = function() {
-        var CLOUDFLARE_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.cloudflare) || [];
+        var CLOUDFLARE_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
         
         console.log('[更新检查] 显示 Cloudflare 更新对话框');
         
@@ -1011,7 +1011,7 @@
                     }
 
                     // 从 Cloudflare 服务器获取 changelog（GitHub API 不提供）
-                    var CL_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.cloudflare) || [];
+                    var CL_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
                     var clFetches = CL_SERVERS.map(function(u) {
                         return fetchChangelog(u).then(function(d) { if (!d) throw new Error('null'); return d; });
                     });
@@ -1127,7 +1127,7 @@
 
         if (isCapacitor) {
             // Capacitor：走 Cloudflare 服务器
-            var CLOUDFLARE_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.cloudflare) || [];
+            var CLOUDFLARE_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
             if (!CLOUDFLARE_SERVERS.length) return;
             getCurrentApkVersion().then(function(currentVersion) {
                 var ts = Date.now();

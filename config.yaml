@@ -1,8 +1,8 @@
 # 服务器地址配置（部署相关，与 app_config.json 分离）
 
 servers:
-  # Cloudflare Pages / 静态资源 CDN
-  cloudflare:
+  # App 网页 CDN（Cloudflare Pages 托管）
+  appPages:
     - https://sg.07170501.xyz/
     - https://sg.bxg.dpdns.org/
 
@@ -10,6 +10,11 @@ servers:
   r2:
     - https://sg-res.11891189.xyz
     - https://sg-res.zhf.dpdns.org
+
+  # 资源文件在线访问 CDN（Cloudflare Pages 托管，部署后填写）
+  resourcePages: 
+    - https://sg-resource.07170501.xyz/
+    - https://sg-resource.1189.dpdns.org/
 
   # GitHub Release 镜像（可留空）
   githubMirrors: []

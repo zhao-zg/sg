@@ -1,0 +1,405 @@
+#!/usr/bin/env node
+/**
+ * upload-pages.js — 将 resource/ 目录直接上传到 Cloudflare Pages
+ *
+ * 使用 Cloudflare Pages Direct Upload API（无需 wrangler / 无子进程）
+ * 仅依赖 Node.js 内置模块：fs / path / https / crypto
+ *
+ * 环境变量（必填，--dry-run 时可省略）：
+ *   CLOUDFLARE_API_TOKEN    Cloudflare API Token
+ *   CLOUDFLARE_ACCOUNT_ID   Cloudflare 账户 ID
+ *   PAGES_PROJECT_NAME      Pages 项目名称
+ *
+ * 用法：
+ *   node tools/upload-pages.js              # 上传到 Cloudflare Pages
+ *   node tools/upload-pages.js --dry-run    # 仅列出文件，不实际上传
+ *
+ * 流程（与 wrangler 一致）：
+ *   1. 扫描 resource/ 目录，构建文件列表
+ *   2. 计算每个文件的 SHA-256 哈希，生成 manifest
+ *   3. 获取 Pages 上传 JWT（临时令牌，30 分钟有效）
+ *   4. check-missing：找出 Cloudflare 上不存在的文件
+ *   5. 按文件大小排序，分配到多个 bucket（每个 ≤40MB/≤1000文件）
+ *   6. 并发 3 个 bucket 上传（指数退避重试，JWT 过期自动刷新）
+ *   7. upsert-hashes：告知 CF 所有哈希已存在（加速下次增量上传）
+ *   8. 创建 deployment，触发发布
+ */
+'use strict';
+
+const fs     = require('fs');
+const path   = require('path');
+const https  = require('https');
+const crypto = require('crypto');
+
+// ── 配置（与 wrangler constants.ts 对齐）──────────────────────────────────
+const API_TOKEN    = process.env.CLOUDFLARE_API_TOKEN;
+const ACCOUNT_ID   = process.env.CLOUDFLARE_ACCOUNT_ID;
+const PROJECT_NAME = process.env.PAGES_PROJECT_NAME;
+const DRY_RUN      = process.argv.includes('--dry-run');
+
+const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
+
+// wrangler: MAX_BUCKET_SIZE = 40 MiB（原始字节，base64 前）
+const MAX_BUCKET_SIZE      = 40 * 1024 * 1024;
+// wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows）
+const MAX_BUCKET_FILE_COUNT = 1000;
+// wrangler: BULK_UPLOAD_CONCURRENCY = 3
+const CONCURRENCY           = 3;
+// wrangler: MAX_UPLOAD_ATTEMPTS = 5
+const MAX_UPLOAD_ATTEMPTS   = 5;
+// wrangler: MAX_CHECK_MISSING_ATTEMPTS = 5
+const MAX_CHECK_ATTEMPTS    = 5;
+
+// ── MIME 类型映射 ─────────────────────────────────────────────────────────
+const MIME_MAP = {
+  '.pdf':   'application/pdf',
+  '.mp3':   'audio/mpeg',
+  '.m4a':   'audio/mp4',
+  '.json':  'application/json',
+  '.js':    'application/javascript',
+  '.css':   'text/css',
+  '.html':  'text/html; charset=utf-8',
+  '.txt':   'text/plain; charset=utf-8',
+  '.png':   'image/png',
+  '.jpg':   'image/jpeg',
+  '.jpeg':  'image/jpeg',
+  '.gif':   'image/gif',
+  '.webp':  'image/webp',
+  '.zip':   'application/zip',
+};
+function getMime(p) {
+  return MIME_MAP[path.extname(p).toLowerCase()] || 'application/octet-stream';
+}
+
+// ── HTTPS 请求工具 ────────────────────────────────────────────────────────
+function apiRequest(options, body) {
+  return new Promise((resolve, reject) => {
+    const buf = body
+      ? (Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8'))
+      : null;
+    if (buf) {
+      options.headers = options.headers || {};
+      options.headers['Content-Length'] = buf.length;
+    }
+    const req = https.request(options, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        try { resolve({ status: res.statusCode, body: JSON.parse(raw) }); }
+        catch { resolve({ status: res.statusCode, body: raw }); }
+      });
+    });
+    req.on('error', reject);
+    if (buf) req.write(buf);
+    req.end();
+  });
+}
+
+// ── JWT 工具 ──────────────────────────────────────────────────────────────
+/** 解码 JWT payload，检查是否过期 */
+function isJwtExpired(token) {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1], 'base64').toString('utf8')
+    );
+    return payload.exp <= (Date.now() / 1000);
+  } catch (e) {
+    return true; // 解析失败视为过期
+  }
+}
+
+// ── 文件扫描 ──────────────────────────────────────────────────────────────
+/** 递归扫描目录，返回文件列表 */
+function scanDir(dir, base) {
+  if (!base) base = dir;
+  let files = [];
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (fs.statSync(full).isDirectory()) {
+      files = files.concat(scanDir(full, base));
+    } else {
+      const rel = path.relative(base, full).replace(/\\/g, '/');
+      files.push({ filePath: full, urlPath: '/' + rel, mime: getMime(full) });
+    }
+  }
+  return files;
+}
+
+// ── 简易并发队列 ──────────────────────────────────────────────────────────
+async function runConcurrent(tasks, concurrency) {
+  const results = [];
+  let index = 0;
+  async function worker() {
+    while (index < tasks.length) {
+      const i = index++;
+      results[i] = await tasks[i]();
+    }
+  }
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+// ── 主流程 ────────────────────────────────────────────────────────────────
+async function main() {
+  console.log(`=== upload-pages${DRY_RUN ? ' [DRY RUN]' : ''} ===`);
+
+  // 1. 基本检查
+  if (!fs.existsSync(RESOURCE_DIR)) {
+    console.error('❌ resource/ 目录不存在：' + RESOURCE_DIR);
+    process.exit(1);
+  }
+  if (!DRY_RUN) {
+    if (!API_TOKEN)    { console.error('❌ 缺少 CLOUDFLARE_API_TOKEN');  process.exit(1); }
+    if (!ACCOUNT_ID)   { console.error('❌ 缺少 CLOUDFLARE_ACCOUNT_ID'); process.exit(1); }
+    if (!PROJECT_NAME) { console.error('❌ 缺少 PAGES_PROJECT_NAME');    process.exit(1); }
+  }
+
+  // 2. 扫描文件：resource/ → /resource/，额外插入 _headers
+  console.log('正在扫描 resource/ ...');
+  const HEADERS_TEXT = '/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=86400\n';
+  const entries = [
+    { filePath: null, urlPath: '/_headers', mime: 'text/plain; charset=utf-8',
+      content: Buffer.from(HEADERS_TEXT, 'utf8') },
+    ...scanDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: '/resource' + f.urlPath, content: null })),
+  ];
+  console.log(`共 ${entries.length} 个文件`);
+
+  if (DRY_RUN) {
+    entries.forEach(e => console.log('  ' + e.urlPath));
+    console.log(`\n[dry-run] 共 ${entries.length} 个文件，完成`);
+    return;
+  }
+
+  // 3. 计算 SHA-256 哈希 + 文件大小，构建 manifest
+  console.log('正在计算文件哈希...');
+  const manifest    = {};  // urlPath → sha256hex
+  const hashToEntry = {};  // sha256hex → entry
+
+  let doneCount = 0;
+  for (const entry of entries) {
+    const buf = entry.content || fs.readFileSync(entry.filePath);
+    entry.buf  = buf;                                               // 缓存内容
+    entry.hash = crypto.createHash('sha256').update(buf).digest('hex');
+    entry.size = buf.length;
+    manifest[entry.urlPath] = entry.hash;
+    if (!hashToEntry[entry.hash]) hashToEntry[entry.hash] = entry;
+    doneCount++;
+    if (doneCount % 1000 === 0 || doneCount === entries.length) {
+      process.stdout.write(`\r  ${doneCount} / ${entries.length}`);
+    }
+  }
+  console.log('\n哈希计算完成');
+
+  // 4. 获取上传 JWT
+  let jwt;
+  const fetchJWT = async () => {
+    const r = await apiRequest({
+      hostname: 'api.cloudflare.com',
+      path:     `/client/v4/accounts/${ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/upload-token`,
+      method:   'GET',
+      headers:  { 'Authorization': `Bearer ${API_TOKEN}` },
+    });
+    if (!r.body || !r.body.success) {
+      throw new Error(`获取 JWT 失败 HTTP ${r.status}: ${JSON.stringify(r.body)}`);
+    }
+    return r.body.result.jwt;
+  };
+  console.log('正在获取上传凭证...');
+  jwt = await fetchJWT();
+  console.log('JWT 获取成功（有效期 30 分钟）');
+
+  // 5. check-missing：找出 Cloudflare 上不存在的文件（带指数退避重试）
+  console.log('检查已存在的文件...');
+  const allHashes = entries.map(e => e.hash);
+  let missingHashes;
+  {
+    let attempts = 0;
+    const getMissing = async () => {
+      try {
+        const r = await apiRequest({
+          hostname: 'api.cloudflare.com',
+          path:     '/client/v4/pages/assets/check-missing',
+          method:   'POST',
+          headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        }, JSON.stringify({ hashes: allHashes }));
+        if (!r.body || !r.body.success) {
+          throw Object.assign(new Error(`check-missing 失败 HTTP ${r.status}`), { code: r.status });
+        }
+        return r.body.result || [];
+      } catch (e) {
+        if (attempts < MAX_CHECK_ATTEMPTS) {
+          await new Promise(res => setTimeout(res, Math.pow(2, attempts) * 1000));
+          attempts++;
+          if (e.code === 401 || isJwtExpired(jwt)) {
+            jwt = await fetchJWT();
+          }
+          return getMissing();
+        }
+        throw e;
+      }
+    };
+    missingHashes = await getMissing();
+  }
+  const uniqueMissing = [...new Set(missingHashes)];
+  const skipped = entries.length - uniqueMissing.length;
+  console.log(`需要上传：${uniqueMissing.length} / ${entries.length} 个文件（${skipped} 个已存在，跳过）`);
+
+  // 6. 按文件大小（大→小）排序，分配到 bucket（≤40MB/≤1000文件）
+  if (uniqueMissing.length > 0) {
+    const sortedEntries = uniqueMissing
+      .map(h => hashToEntry[h])
+      .filter(Boolean)
+      .sort((a, b) => b.size - a.size);  // 大文件优先
+
+    // 初始化 CONCURRENCY 个 bucket
+    const buckets = Array.from({ length: CONCURRENCY }, () => ({
+      entries: [],
+      remainingSize: MAX_BUCKET_SIZE,
+    }));
+
+    let offset = 0;
+    for (const entry of sortedEntries) {
+      let inserted = false;
+      for (let i = 0; i < buckets.length; i++) {
+        const bucket = buckets[(i + offset) % buckets.length];
+        if (bucket.remainingSize >= entry.size && bucket.entries.length < MAX_BUCKET_FILE_COUNT) {
+          bucket.entries.push(entry);
+          bucket.remainingSize -= entry.size;
+          inserted = true;
+          break;
+        }
+      }
+      if (!inserted) {
+        // 所有现有 bucket 都满了，新建一个
+        buckets.push({ entries: [entry], remainingSize: MAX_BUCKET_SIZE - entry.size });
+      }
+      offset++;
+    }
+
+    const activeBuckets = buckets.filter(b => b.entries.length > 0);
+    console.log(`分配到 ${activeBuckets.length} 个 bucket，并发上传（并发数: ${CONCURRENCY}）...`);
+
+    let uploaded = 0;
+    const totalToUpload = uniqueMissing.length;
+
+    // 每个 bucket 对应一个上传任务（指数退避，JWT 过期自动刷新）
+    const uploadTasks = activeBuckets.map((bucket, bucketIdx) => async () => {
+      let attempts = 0;
+
+      const doUpload = async () => {
+        // 构建 payload（上传时才读取，避免内存占用过大）
+        const payload = bucket.entries.map(entry => ({
+          key:      entry.hash,
+          value:    entry.buf.toString('base64'),
+          metadata: { contentType: entry.mime },
+          base64:   true,
+        }));
+
+        try {
+          const resp = await apiRequest({
+            hostname: 'api.cloudflare.com',
+            path:     '/client/v4/pages/assets/upload',
+            method:   'POST',
+            headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+          }, JSON.stringify(payload));
+
+          if (!resp.body || !resp.body.success) {
+            throw Object.assign(
+              new Error(`upload 失败 HTTP ${resp.status}: ${JSON.stringify((resp.body || {}).errors || resp.body)}`),
+              { code: resp.status }
+            );
+          }
+          uploaded += bucket.entries.length;
+          console.log(`  bucket[${bucketIdx + 1}] 完成 ${bucket.entries.length} 个文件 | 累计: ${uploaded}/${totalToUpload}`);
+        } catch (e) {
+          if (attempts < MAX_UPLOAD_ATTEMPTS) {
+            const delay = Math.pow(2, attempts) * 1000;
+            console.log(`  bucket[${bucketIdx + 1}] 失败（${e.message.slice(0, 80)}），${delay/1000}s 后重试（第 ${attempts + 1} 次）...`);
+            await new Promise(res => setTimeout(res, delay));
+            attempts++;
+            if (e.code === 401 || isJwtExpired(jwt)) {
+              console.log('  JWT 已过期，刷新凭证...');
+              jwt = await fetchJWT();
+            }
+            return doUpload();
+          }
+          throw new Error(`bucket[${bucketIdx + 1}] 超过最大重试次数: ${e.message}`);
+        }
+      };
+
+      return doUpload();
+    });
+
+    // 并发执行所有 bucket 上传任务
+    await runConcurrent(uploadTasks, CONCURRENCY);
+    console.log(`上传完成，共 ${uploaded} 个文件`);
+  }
+
+  // 7. upsert-hashes：告知 CF 所有文件哈希已存在（加速下次增量上传）
+  console.log('更新文件哈希缓存（upsert-hashes）...');
+  try {
+    const upsertResp = await apiRequest({
+      hostname: 'api.cloudflare.com',
+      path:     '/client/v4/pages/assets/upsert-hashes',
+      method:   'POST',
+      headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+    }, JSON.stringify({ hashes: allHashes }));
+    if (!upsertResp.body || !upsertResp.body.success) {
+      // upsert-hashes 失败不影响发布，只影响下次增量上传速度
+      console.warn('  ⚠️ upsert-hashes 失败（不影响本次发布）:', JSON.stringify(upsertResp.body));
+    } else {
+      console.log('  哈希缓存更新成功');
+    }
+  } catch (e) {
+    console.warn('  ⚠️ upsert-hashes 出错（不影响本次发布）:', e.message);
+  }
+
+  // 8. 创建 deployment（multipart/form-data，manifest 为 JSON 字符串字段）
+  console.log('\n正在创建 deployment...');
+  const boundary = '----CFPagesBoundary' + crypto.randomBytes(8).toString('hex');
+  const manifestJson = JSON.stringify(manifest);
+  const multipartBody = [
+    `--${boundary}`,
+    `Content-Disposition: form-data; name="manifest"`,
+    '',
+    manifestJson,
+    `--${boundary}--`,
+    '',
+  ].join('\r\n');
+
+  let deployResp;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    deployResp = await apiRequest({
+      hostname: 'api.cloudflare.com',
+      path:     `/client/v4/accounts/${ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments`,
+      method:   'POST',
+      headers:  {
+        'Authorization': `Bearer ${API_TOKEN}`,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      },
+    }, multipartBody);
+    if (deployResp.body && deployResp.body.success) break;
+    if (attempt < 3) {
+      console.log(`  deployment 创建失败（${attempt}/3），2s 后重试...`);
+      await new Promise(res => setTimeout(res, 2000));
+    }
+  }
+  if (!deployResp.body || !deployResp.body.success) {
+    throw new Error(`创建 deployment 失败 HTTP ${deployResp.status}: ${JSON.stringify(deployResp.body)}`);
+  }
+
+  const r   = deployResp.body.result || {};
+  const url = r.url || (r.aliases && r.aliases[0]);
+  console.log('\n========== 部署成功 ==========');
+  console.log(`项目：${PROJECT_NAME}`);
+  console.log(`文件：${entries.length} 个`);
+  if (url) console.log(`URL ：${url}`);
+  console.log('================================');
+}
+
+main().catch(err => {
+  console.error('\n❌ 错误：', err.message || err);
+  process.exit(1);
+});
