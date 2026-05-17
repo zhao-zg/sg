@@ -193,25 +193,27 @@ async function runConcurrent(tasks, concurrency) {
       try {
         results[i] = await tasks[i]();
       } catch (e) {
-        // 记录错误但继续执行其余 bucket，不让一个失败中断整体
+        // 全部用 stdout.write 输出，避免 Windows cmd 下 console.error 静默失败
         errors[i] = e;
-        console.error(`  [任务 ${i + 1}] 出错：${e.message}`);
+        process.stdout.write('  [TASK-ERROR] task ' + (i + 1) + ': ' + e.message + '\n');
       }
     }
   }
   const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
   await Promise.all(workers);
   // 所有 worker 结束后，若有失败则统一抛出
-  if (errors.filter(Boolean).length > 0) {
-    const failed = errors.map((e, i) => e ? `任务${i + 1}: ${e.message}` : null).filter(Boolean);
-    throw new Error(`${failed.length} 个 bucket 上传失败：\n${failed.join('\n')}`);
+  const failedErrors = errors.filter(Boolean);
+  process.stdout.write('  [DEBUG] runConcurrent done. errors=' + failedErrors.length + ' results=' + results.filter(r=>r!==undefined).length + '\n');
+  if (failedErrors.length > 0) {
+    const msgs = errors.map((e, i) => e ? 'task' + (i+1) + ': ' + e.message : null).filter(Boolean);
+    throw new Error(failedErrors.length + ' buckets failed:\n' + msgs.join('\n'));
   }
   return results;
 }
 
 // ── 主流程 ────────────────────────────────────────────────────────────────
 async function main() {
-  console.log(`=== upload-pages v3 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
+  console.log(`=== upload-pages v4 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
 
   // 1. 基本检查
   if (!fs.existsSync(RESOURCE_DIR)) {
@@ -389,28 +391,28 @@ async function main() {
           }, JSON.stringify(payload));
 
           if (!resp.body || !resp.body.success) {
+            const errDetail = JSON.stringify((resp.body && resp.body.errors) || resp.body || 'no-body');
             throw Object.assign(
-              new Error(`upload 失败 HTTP ${resp.status}: ${JSON.stringify((resp.body || {}).errors || resp.body)}`),
+              new Error('upload HTTP ' + resp.status + ': ' + errDetail.slice(0, 200)),
               { code: resp.status }
             );
           }
           uploaded += bucket.entries.length;
-          console.log(`  bucket[${bucketIdx + 1}] 完成 ${bucket.entries.length} 个文件 | 累计: ${uploaded}/${totalToUpload}`);
+          process.stdout.write('  bucket[' + (bucketIdx+1) + '] done ' + bucket.entries.length + ' files | total: ' + uploaded + '/' + totalToUpload + '\n');
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
-            // 429 速率限制时等待更长时间（10s 起步），其他错误指数退避
             const base  = e.code === 429 ? 10000 : 1000;
             const delay = base * Math.pow(2, attempts);
-            console.log(`  bucket[${bucketIdx + 1}] 失败（${e.message.slice(0, 100)}），${delay/1000}s 后重试（第 ${attempts + 1} 次）...`);
+            process.stdout.write('  bucket[' + (bucketIdx+1) + '] failed(' + e.message.slice(0,120) + '), retry in ' + (delay/1000) + 's (attempt ' + (attempts+1) + ')...\n');
             await new Promise(res => setTimeout(res, delay));
             attempts++;
             if (e.code === 401 || isJwtExpired(jwt)) {
-              console.log('  JWT 已过期，刷新凭证...');
+              process.stdout.write('  JWT expired, refreshing...\n');
               jwt = await fetchJWT();
             }
             return doUpload();
           }
-          throw new Error(`bucket[${bucketIdx + 1}] 超过最大重试次数: ${e.message}`);
+          throw new Error('bucket[' + (bucketIdx+1) + '] max retries exceeded: ' + e.message);
         }
       };
 
@@ -419,7 +421,7 @@ async function main() {
 
     // 并发执行所有 bucket 上传任务
     await runConcurrent(uploadTasks, CONCURRENCY);
-    console.log(`上传完成，共 ${uploaded} 个文件`);
+    process.stdout.write('upload done, total=' + uploaded + '/' + totalToUpload + '\n');
   }
 
   // 7. upsert-hashes：告知 CF 所有文件哈希已存在（分批，加速下次增量上传）
