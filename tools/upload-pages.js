@@ -40,11 +40,12 @@ const DRY_RUN      = process.argv.includes('--dry-run');
 const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
 
 // wrangler: MAX_BUCKET_SIZE = 40 MiB（原始字节，base64 前）
-const MAX_BUCKET_SIZE      = 40 * 1024 * 1024;
+// 降低到 10 MiB，减少单次内存峰值（base64 膨胀 1.33x，10MB→13MB per bucket）
+const MAX_BUCKET_SIZE      = 10 * 1024 * 1024;
 // wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows）
 const MAX_BUCKET_FILE_COUNT = 1000;
-// wrangler: BULK_UPLOAD_CONCURRENCY = 3
-const CONCURRENCY           = 3;
+// 并发数设为 1，避免多个大 bucket 同时在内存中导致 OOM
+const CONCURRENCY           = 1;
 // wrangler: MAX_UPLOAD_ATTEMPTS = 5
 const MAX_UPLOAD_ATTEMPTS   = 5;
 // wrangler: MAX_CHECK_MISSING_ATTEMPTS = 5
@@ -213,7 +214,7 @@ async function runConcurrent(tasks, concurrency) {
 
 // ── 主流程 ────────────────────────────────────────────────────────────────
 async function main() {
-  console.log(`=== upload-pages v4 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
+  console.log(`=== upload-pages v5 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
 
   // 1. 基本检查
   if (!fs.existsSync(RESOURCE_DIR)) {
