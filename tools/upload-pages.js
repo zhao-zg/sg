@@ -275,7 +275,21 @@ async function main() {
   };
   console.log('正在获取上传凭证...');
   jwt = await fetchJWT();
-  console.log('JWT 获取成功（有效期 30 分钟）');
+  console.log('JWT 获取成功（有效期 300 秒，最多可用 ~25 次）');
+
+  // JWT 使用次数主动管理：超过 20 次或过期时提前刷新，
+  // 避免途中触发 CF 的次数限制（超限后 API 返回 200 OK 但实际不上传）
+  const JWT_MAX_USES = 20;
+  let jwtUseCount   = 0;
+  const getJwt = async () => {
+    if (jwtUseCount >= JWT_MAX_USES || isJwtExpired(jwt)) {
+      process.stdout.write('  [JWT] 主动刷新（已用 ' + jwtUseCount + ' 次）...\n');
+      jwt        = await fetchJWT();
+      jwtUseCount = 0;
+    }
+    jwtUseCount++;
+    return jwt;
+  };
 
   // 5. check-missing：找出 Cloudflare 上不存在的文件（分批，每批 1000 个）
   console.log('检查已存在的文件...');
@@ -293,7 +307,7 @@ async function main() {
           hostname: 'api.cloudflare.com',
           path:     '/client/v4/pages/assets/check-missing',
           method:   'POST',
-          headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+          headers:  { 'Authorization': `Bearer ${await getJwt()}`, 'Content-Type': 'application/json' },
         }, JSON.stringify({ hashes: batchHashes }), 60000);
         if (!r.body || !r.body.success) {
           throw Object.assign(new Error(`check-missing 失败 HTTP ${r.status}: ${JSON.stringify(r.body)}`), { code: r.status });
@@ -305,7 +319,7 @@ async function main() {
           process.stdout.write(`  check-missing 批次[${Math.floor(batchStart/CHECK_BATCH)+1}] 失败(${e.message.slice(0,60)})，${delay/1000}s 后重试...\n`);
           await new Promise(res => setTimeout(res, delay));
           attempts++;
-          if (e.code === 401 || isJwtExpired(jwt)) jwt = await fetchJWT();
+          if (e.code === 401 || isJwtExpired(jwt)) { jwt = await fetchJWT(); jwtUseCount = 0; }
           return getMissing();
         }
         throw e;
@@ -380,11 +394,12 @@ async function main() {
         }
 
         try {
+          const currentJwt = await getJwt();
           const resp = await apiRequest({
             hostname: 'api.cloudflare.com',
             path:     '/client/v4/pages/assets/upload',
             method:   'POST',
-            headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+            headers:  { 'Authorization': `Bearer ${currentJwt}`, 'Content-Type': 'application/json' },
           }, JSON.stringify(payload));
 
           if (!resp.body || !resp.body.success) {
@@ -404,8 +419,9 @@ async function main() {
             await new Promise(res => setTimeout(res, delay));
             attempts++;
             if (e.code === 401 || isJwtExpired(jwt)) {
-              process.stdout.write('  JWT expired, refreshing...\n');
+              process.stdout.write('  [JWT] 失效，刷新...\n');
               jwt = await fetchJWT();
+              jwtUseCount = 0;
             }
             return doUpload();
           }
@@ -431,7 +447,7 @@ async function main() {
         hostname: 'api.cloudflare.com',
         path:     '/client/v4/pages/assets/upsert-hashes',
         method:   'POST',
-        headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        headers:  { 'Authorization': `Bearer ${await getJwt()}`, 'Content-Type': 'application/json' },
       }, JSON.stringify({ hashes: batch }), 60000);
       if (!upsertResp.body || !upsertResp.body.success) {
         console.warn('  [WARN] upsert-hashes batch failed (non-fatal):', JSON.stringify(upsertResp.body));
