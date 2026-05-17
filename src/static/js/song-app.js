@@ -1225,27 +1225,36 @@
       wBtn.style.visibility = 'hidden';
       return;
     }
-    // 先隐藏，异步检查后再决定
+    // 先隐藏，异步确认可访问后再显示
     wBtn.style.visibility = 'hidden';
+    var whitePath = song.whitePdf;
+    var songPath  = song.path;
+
+    function _revealBtn() {
+      var btn = document.getElementById('sgBtnWhite');
+      if (btn && currentSong && currentSong.path === songPath) {
+        btn.style.visibility = 'visible';
+      }
+    }
+
     if (window.SongResources && window.SongResources.resolvePdf) {
-      window.SongResources.resolvePdf(song.whitePdf).then(function (localUrl) {
-        var btn = document.getElementById('sgBtnWhite');
-        if (btn && currentSong && currentSong.path === song.path) {
-          btn.style.visibility = localUrl ? 'visible' : 'hidden';
-        }
-        // 确认本地可用后，立即后台预加载白版 PDF doc + 预渲染目标页，
-        // 这样用户点"白版"时直接命中缓存，首次切换近乎零等待
-        if (localUrl && song.whitePdf) {
-          // 白版已切割为单页 PDF，预加载第1页
-          _preloadWhitePdf(song.whitePdf, localUrl);
+      window.SongResources.resolvePdf(whitePath).then(function (localUrl) {
+        if (localUrl) {
+          // 本地 IndexedDB 有资源，直接显示并预加载
+          _revealBtn();
+          _preloadWhitePdf(whitePath, localUrl);
+        } else {
+          // 本地无资源：HEAD 检查网络/SW缓存可达性
+          fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
+            .then(function (resp) { if (resp.ok) _revealBtn(); })
+            .catch(function () {});
         }
       });
     } else {
-      wBtn.style.visibility = 'visible';
-      // 网络模式：也尝试预加载（pdfPath 直接作为 src）
-      if (song.whitePdf) {
-        _preloadWhitePdf(song.whitePdf, null);
-      }
+      // 无 SongResources：HEAD 检查网络
+      fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
+        .then(function (resp) { if (resp.ok) _revealBtn(); })
+        .catch(function () {});
     }
   }
 
@@ -1610,15 +1619,20 @@
         : Promise.resolve(null);
       resolveP.then(function (localUrl) {
         if (!localUrl && window.SongResources) {
-          // PDF 未下载到本地，提示去资源管理下载
+          // PDF 未下载到本地
           var _bm = pdfPath.match(/^\.\.\/resource\/([^/]+)\//);
           var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
-          if (_letter && window.SongResources.promptDownload) {
+          if (_letter === 'white') {
+            // 白版是单页小文件，本地无缓存时直接走网络/SW，不弹下载提示
+          } else if (_letter && window.SongResources.promptDownload) {
             window.SongResources.promptDownload(_letter, 'pdf');
+            return;
           } else if (window.SongResources.showDialog) {
             window.SongResources.showDialog();
+            return;
+          } else {
+            return;
           }
-          return;
         }
         var srcToLoad = localUrl || pdfPath;
         loadPdfJs().then(function (lib) {
