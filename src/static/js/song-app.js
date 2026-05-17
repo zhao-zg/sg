@@ -533,6 +533,7 @@
         '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnPlay" style="display:none"><span class="sg-bottom-icon">♪</span><span class="sg-bottom-label">播放</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnFootprint"><span class="sg-bottom-icon">📍</span><span class="sg-bottom-label">足迹</span></button>' +
       '</div>';
 
     document.getElementById('sgBtnToc').addEventListener('click', function () {
@@ -550,6 +551,7 @@
         revealBars();
       }
     });
+    document.getElementById('sgBtnFootprint').addEventListener('click', openFootprintMenu);
     // 单击画布：若工具栏已显示则立即隐藏，否则显示
     document.getElementById('sgCanvasWrap').addEventListener('click', function () {
       var nav = document.getElementById('sgBottomNav');
@@ -754,6 +756,241 @@
         if (chv) chv.style.transform = isOpen ? 'rotate(180deg)' : '';
       });
     }); // loadSharedData
+  }
+
+  // ── 足迹 ────────────────────────────────────────────────────────────────
+  var _FOOTPRINT_KEY = 'sg_footprints';
+  var _FOOTPRINT_MAX = 200;
+
+  function _addFootprint() {
+    if (!currentSong) return false;
+    try {
+      var list = JSON.parse(localStorage.getItem(_FOOTPRINT_KEY) || '[]');
+      list.push({
+        path: currentSong.path,
+        label: currentSong.label || '',
+        catName: currentSong.catName || '',
+        addedAt: Date.now()
+      });
+      if (list.length > _FOOTPRINT_MAX) list = list.slice(list.length - _FOOTPRINT_MAX);
+      localStorage.setItem(_FOOTPRINT_KEY, JSON.stringify(list));
+      return true;
+    } catch(e) { return false; }
+  }
+
+  function _getFootprints() {
+    try {
+      var list = JSON.parse(localStorage.getItem(_FOOTPRINT_KEY) || '[]');
+      return list.slice().reverse(); // 最新在前
+    } catch(e) { return []; }
+  }
+
+  function _deleteFootprintsByIdx(idxArray) {
+    // idxArray: 显示列表中的索引（已倒序），转换为存储索引后删除
+    try {
+      var list = JSON.parse(localStorage.getItem(_FOOTPRINT_KEY) || '[]');
+      var n = list.length;
+      var delSet = {};
+      idxArray.forEach(function(di) { delSet[n - 1 - di] = true; });
+      var keep = list.filter(function(_, si) { return !delSet[si]; });
+      localStorage.setItem(_FOOTPRINT_KEY, JSON.stringify(keep));
+    } catch(e) {}
+  }
+
+  function _formatFpTime(ms) {
+    var d = new Date(ms);
+    var now = new Date();
+    var hh = ('0' + d.getHours()).slice(-2);
+    var mm = ('0' + d.getMinutes()).slice(-2);
+    var time = hh + ':' + mm;
+    var nowDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var tDay  = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    if (tDay === nowDay) return time;
+    if (nowDay - tDay === 86400000) return '昨天 ' + time;
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + time;
+  }
+
+  function _showFpToast(msg) {
+    var t = document.createElement('div');
+    t.className = 'sg-fp-toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function() { t.classList.add('show'); }, 10);
+    setTimeout(function() {
+      t.classList.remove('show');
+      setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 300);
+    }, 1800);
+  }
+
+  function openFootprintMenu() {
+    var hasSong = !!currentSong;
+    var dlg = window.CX.openDialog({
+      id: 'sgFootprintMenuMask',
+      html: [
+        '<div class="sg-fp-menu">',
+          '<div class="sg-fp-menu-title">足迹</div>',
+          '<button class="sg-fp-menu-item" id="sgFpAdd"' + (hasSong ? '' : ' disabled') + '>',
+            '<span class="sg-fp-menu-icon">＋</span><span>添加足迹</span>',
+          '</button>',
+          '<button class="sg-fp-menu-item" id="sgFpView">',
+            '<span class="sg-fp-menu-icon">📋</span><span>查看足迹</span>',
+          '</button>',
+        '</div>'
+      ].join('')
+    });
+    if (!dlg) return;
+    document.getElementById('sgFpAdd').addEventListener('click', function() {
+      if (_addFootprint()) {
+        dlg.close();
+        _showFpToast('已添加足迹');
+      }
+    });
+    document.getElementById('sgFpView').addEventListener('click', function() {
+      dlg.close();
+      setTimeout(openFootprintList, 80);
+    });
+  }
+
+  function openFootprintList() {
+    var selectMode = false;
+    var selected = {}; // 显示索引 → true
+
+    function getLatestFps() {
+      return _getFootprints();
+    }
+
+    function renderList() {
+      var fps = getLatestFps();
+      var listEl = document.getElementById('sgFpList');
+      if (!listEl) return;
+      var selBtn = document.getElementById('sgFpSelectBtn');
+      if (!fps.length) {
+        listEl.innerHTML = '<div class="sg-fp-empty">暂无足迹，去浏览诗歌吧～</div>';
+        if (selBtn) selBtn.style.visibility = 'hidden';
+        return;
+      }
+      if (selBtn) selBtn.style.visibility = '';
+      var html = '';
+      fps.forEach(function(fp, i) {
+        var chk = selectMode
+          ? '<span class="sg-fp-chk">' + (selected[i] ? '\u2611' : '\u2610') + '</span>'
+          : '';
+        var del = selectMode
+          ? ''
+          : '<button class="sg-fp-del" data-idx="' + i + '">删除</button>';
+        html += '<div class="sg-fp-item' + (selectMode && selected[i] ? ' selected' : '') +
+          '" data-idx="' + i + '">' +
+          chk +
+          '<div class="sg-fp-info">' +
+            '<div class="sg-fp-time">' + _formatFpTime(fp.addedAt) + '</div>' +
+            '<div class="sg-fp-title">' + (fp.label || fp.path) + '</div>' +
+          '</div>' +
+          del +
+        '</div>';
+      });
+      listEl.innerHTML = html;
+    }
+
+    function updateActionBar() {
+      var bar = document.getElementById('sgFpActBar');
+      if (!bar) return;
+      if (!selectMode) { bar.style.display = 'none'; return; }
+      bar.style.display = 'flex';
+      var n = Object.keys(selected).length;
+      var delBtn = document.getElementById('sgFpDelSelBtn');
+      if (delBtn) delBtn.textContent = n ? '删除 ' + n + ' 条' : '删除';
+      var fps = getLatestFps();
+      var allBtn = document.getElementById('sgFpAllBtn');
+      if (allBtn) allBtn.textContent = (Object.keys(selected).length === fps.length && fps.length > 0) ? '取消全选' : '全选';
+    }
+
+    var dlg = window.CX.openDialog({
+      id: 'sgFootprintListMask',
+      html: [
+        '<div class="sg-fp-panel">',
+          '<div class="sg-fp-header">',
+            '<button class="sg-fp-hd-btn" id="sgFpClose">×</button>',
+            '<div class="sg-fp-hd-title">足迹记录</div>',
+            '<button class="sg-fp-hd-btn" id="sgFpSelectBtn">选择</button>',
+          '</div>',
+          '<div class="sg-fp-list" id="sgFpList"></div>',
+          '<div class="sg-fp-act-bar" id="sgFpActBar" style="display:none">',
+            '<button class="sg-fp-act-btn" id="sgFpAllBtn">全选</button>',
+            '<button class="sg-fp-act-btn danger" id="sgFpDelSelBtn">删除</button>',
+            '<button class="sg-fp-act-btn" id="sgFpCancelSelBtn">取消</button>',
+          '</div>',
+        '</div>'
+      ].join('')
+    });
+    if (!dlg) return;
+
+    renderList();
+
+    document.getElementById('sgFpClose').addEventListener('click', dlg.close);
+
+    document.getElementById('sgFpSelectBtn').addEventListener('click', function() {
+      selectMode = !selectMode;
+      selected = {};
+      this.textContent = selectMode ? '完成' : '选择';
+      renderList();
+      updateActionBar();
+    });
+
+    document.getElementById('sgFpList').addEventListener('click', function(e) {
+      var delBtn = e.target.closest('.sg-fp-del');
+      if (delBtn) {
+        var idx = parseInt(delBtn.getAttribute('data-idx'), 10);
+        _deleteFootprintsByIdx([idx]);
+        renderList();
+        updateActionBar();
+        return;
+      }
+      var item = e.target.closest('.sg-fp-item');
+      if (!item) return;
+      var idx = parseInt(item.getAttribute('data-idx'), 10);
+      if (selectMode) {
+        if (selected[idx]) { delete selected[idx]; } else { selected[idx] = true; }
+        renderList();
+        updateActionBar();
+        return;
+      }
+      // 非选择模式：跳转到对应诗歌
+      var fps = getLatestFps();
+      var fp = fps[idx];
+      if (fp) {
+        dlg.close();
+        openPdf({ path: fp.path, label: fp.label, catName: fp.catName, whitePdf: null, whitePage: 0 }, fp.label);
+      }
+    });
+
+    document.getElementById('sgFpAllBtn').addEventListener('click', function() {
+      var fps = getLatestFps();
+      if (Object.keys(selected).length === fps.length && fps.length > 0) {
+        selected = {};
+      } else {
+        fps.forEach(function(_, i) { selected[i] = true; });
+      }
+      renderList();
+      updateActionBar();
+    });
+
+    document.getElementById('sgFpDelSelBtn').addEventListener('click', function() {
+      var keys = Object.keys(selected).map(Number);
+      if (!keys.length) return;
+      _deleteFootprintsByIdx(keys);
+      selected = {};
+      renderList();
+      updateActionBar();
+    });
+
+    document.getElementById('sgFpCancelSelBtn').addEventListener('click', function() {
+      selectMode = false;
+      selected = {};
+      var selBtn = document.getElementById('sgFpSelectBtn');
+      if (selBtn) selBtn.textContent = '选择';
+      renderList();
+      updateActionBar();
+    });
   }
 
   // ── 启动恢复：上次阅读记录 / D001 ──────────────────────────────────────
