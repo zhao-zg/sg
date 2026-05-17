@@ -72,7 +72,9 @@ function getMime(p) {
 }
 
 // ── HTTPS 请求工具 ────────────────────────────────────────────────────────
-function apiRequest(options, body) {
+// timeout: 默认 120 秒，防止连接挂起导致进程静默退出
+function apiRequest(options, body, timeoutMs) {
+  if (timeoutMs === undefined) timeoutMs = 120000;
   return new Promise((resolve, reject) => {
     const buf = body
       ? (Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8'))
@@ -81,16 +83,38 @@ function apiRequest(options, body) {
       options.headers = options.headers || {};
       options.headers['Content-Length'] = buf.length;
     }
+
+    let settled = false;
+    function done(val) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    }
+    function fail(err) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    }
+
+    // 超时保护：连接挂起时强制 reject
+    const timer = setTimeout(() => {
+      req.destroy();
+      fail(Object.assign(new Error('request timeout (' + timeoutMs / 1000 + 's)'), { code: 'TIMEOUT' }));
+    }, timeoutMs);
+
     const req = https.request(options, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
         const raw = Buffer.concat(chunks).toString('utf8');
-        try { resolve({ status: res.statusCode, body: JSON.parse(raw) }); }
-        catch { resolve({ status: res.statusCode, body: raw }); }
+        try { done({ status: res.statusCode, body: JSON.parse(raw) }); }
+        catch { done({ status: res.statusCode, body: raw }); }
       });
+      res.on('error', fail);
     });
-    req.on('error', reject);
+    req.on('error', fail);
     if (buf) req.write(buf);
     req.end();
   });
@@ -187,7 +211,7 @@ async function runConcurrent(tasks, concurrency) {
 
 // ── 主流程 ────────────────────────────────────────────────────────────────
 async function main() {
-  console.log(`=== upload-pages v2 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
+  console.log(`=== upload-pages v3 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
 
   // 1. 基本检查
   if (!fs.existsSync(RESOURCE_DIR)) {
@@ -218,6 +242,7 @@ async function main() {
   }
 
   // 3. 计算 SHA-256 哈希 + 文件大小，构建 manifest
+  // 注意：不在此阶段缓存文件内容（buf=null），上传时按需读取，避免 OOM
   console.log('正在计算文件哈希...');
   const manifest    = {};  // urlPath → sha256hex
   const hashToEntry = {};  // sha256hex → entry
@@ -225,13 +250,16 @@ async function main() {
   let doneCount = 0;
   for (const entry of entries) {
     const buf = entry.content || fs.readFileSync(entry.filePath);
-    entry.buf  = buf;                                               // 缓存内容
+    if (entry.content) {
+      entry.buf = buf;  // 内联内容（_headers）直接缓存，体积小
+    }
+    // 文件内容只用于计算哈希，不长期驻留内存
     entry.hash = crypto.createHash('sha256').update(buf).digest('hex');
     entry.size = buf.length;
     manifest[entry.urlPath] = entry.hash;
     if (!hashToEntry[entry.hash]) hashToEntry[entry.hash] = entry;
     doneCount++;
-    if (doneCount % 1000 === 0 || doneCount === entries.length) {
+    if (doneCount % 200 === 0 || doneCount === entries.length) {
       process.stdout.write(`\r  ${doneCount} / ${entries.length}`);
     }
   }
@@ -255,11 +283,15 @@ async function main() {
   jwt = await fetchJWT();
   console.log('JWT 获取成功（有效期 30 分钟）');
 
-  // 5. check-missing：找出 Cloudflare 上不存在的文件（带指数退避重试）
+  // 5. check-missing：找出 Cloudflare 上不存在的文件（分批，每批 1000 个）
   console.log('检查已存在的文件...');
   const allHashes = entries.map(e => e.hash);
-  let missingHashes;
-  {
+
+  // 分批查询，每批最多 1000 个 hash，避免单次请求体过大
+  const CHECK_BATCH = 1000;
+  let missingHashes = [];
+  for (let batchStart = 0; batchStart < allHashes.length; batchStart += CHECK_BATCH) {
+    const batchHashes = allHashes.slice(batchStart, batchStart + CHECK_BATCH);
     let attempts = 0;
     const getMissing = async () => {
       try {
@@ -268,25 +300,28 @@ async function main() {
           path:     '/client/v4/pages/assets/check-missing',
           method:   'POST',
           headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-        }, JSON.stringify({ hashes: allHashes }));
+        }, JSON.stringify({ hashes: batchHashes }), 60000);
         if (!r.body || !r.body.success) {
-          throw Object.assign(new Error(`check-missing 失败 HTTP ${r.status}`), { code: r.status });
+          throw Object.assign(new Error(`check-missing 失败 HTTP ${r.status}: ${JSON.stringify(r.body)}`), { code: r.status });
         }
         return r.body.result || [];
       } catch (e) {
         if (attempts < MAX_CHECK_ATTEMPTS) {
-          await new Promise(res => setTimeout(res, Math.pow(2, attempts) * 1000));
+          const delay = Math.pow(2, attempts) * 1000;
+          process.stdout.write(`  check-missing 批次[${Math.floor(batchStart/CHECK_BATCH)+1}] 失败(${e.message.slice(0,60)})，${delay/1000}s 后重试...\n`);
+          await new Promise(res => setTimeout(res, delay));
           attempts++;
-          if (e.code === 401 || isJwtExpired(jwt)) {
-            jwt = await fetchJWT();
-          }
+          if (e.code === 401 || isJwtExpired(jwt)) jwt = await fetchJWT();
           return getMissing();
         }
         throw e;
       }
     };
-    missingHashes = await getMissing();
+    const batchMissing = await getMissing();
+    missingHashes = missingHashes.concat(batchMissing);
+    process.stdout.write(`  check-missing: ${Math.min(batchStart + CHECK_BATCH, allHashes.length)}/${allHashes.length}\r`);
   }
+  console.log('');
   const uniqueMissing = [...new Set(missingHashes)];
   const skipped = entries.length - uniqueMissing.length;
   console.log(`需要上传：${uniqueMissing.length} / ${entries.length} 个文件（${skipped} 个已存在，跳过）`);
@@ -334,13 +369,16 @@ async function main() {
       let attempts = 0;
 
       const doUpload = async () => {
-        // 构建 payload（上传时才读取，避免内存占用过大）
-        const payload = bucket.entries.map(entry => ({
-          key:      entry.hash,
-          value:    entry.buf.toString('base64'),
-          metadata: { contentType: entry.mime },
-          base64:   true,
-        }));
+        // 构建 payload：按需读取文件，上传完立即释放
+        const payload = bucket.entries.map(entry => {
+          const buf = entry.buf || fs.readFileSync(entry.filePath);
+          return {
+            key:      entry.hash,
+            value:    buf.toString('base64'),
+            metadata: { contentType: entry.mime },
+            base64:   true,
+          };
+        });
 
         try {
           const resp = await apiRequest({
@@ -384,21 +422,23 @@ async function main() {
     console.log(`上传完成，共 ${uploaded} 个文件`);
   }
 
-  // 7. upsert-hashes：告知 CF 所有文件哈希已存在（加速下次增量上传）
+  // 7. upsert-hashes：告知 CF 所有文件哈希已存在（分批，加速下次增量上传）
   console.log('更新文件哈希缓存（upsert-hashes）...');
   try {
-    const upsertResp = await apiRequest({
-      hostname: 'api.cloudflare.com',
-      path:     '/client/v4/pages/assets/upsert-hashes',
-      method:   'POST',
-      headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-    }, JSON.stringify({ hashes: allHashes }));
-    if (!upsertResp.body || !upsertResp.body.success) {
-      // upsert-hashes 失败不影响发布，只影响下次增量上传速度
-      console.warn('  [WARN] upsert-hashes failed (non-fatal):', JSON.stringify(upsertResp.body));
-    } else {
-      console.log('  哈希缓存更新成功');
+    const UPSERT_BATCH = 1000;
+    for (let i = 0; i < allHashes.length; i += UPSERT_BATCH) {
+      const batch = allHashes.slice(i, i + UPSERT_BATCH);
+      const upsertResp = await apiRequest({
+        hostname: 'api.cloudflare.com',
+        path:     '/client/v4/pages/assets/upsert-hashes',
+        method:   'POST',
+        headers:  { 'Authorization': `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+      }, JSON.stringify({ hashes: batch }), 60000);
+      if (!upsertResp.body || !upsertResp.body.success) {
+        console.warn('  [WARN] upsert-hashes batch failed (non-fatal):', JSON.stringify(upsertResp.body));
+      }
     }
+    console.log('  哈希缓存更新成功');
   } catch (e) {
     console.warn('  [WARN] upsert-hashes error (non-fatal):', e.message);
   }
