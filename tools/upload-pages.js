@@ -31,12 +31,12 @@ const DRY_RUN      = process.argv.includes('--dry-run');
 const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
 
 // wrangler: MAX_BUCKET_SIZE = 40 MiB（原始字节，base64 前）
-// 降低到 10 MiB，减少单次内存峰值（base64 膨胀 1.33x，10MB→13MB per bucket）
-const MAX_BUCKET_SIZE      = 10 * 1024 * 1024;
+// base64 膨胀 1.33x，单 bucket 请求体约 53 MiB，3 路并发约 160 MiB，完全可接受
+const MAX_BUCKET_SIZE      = 40 * 1024 * 1024;
 // wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows）
 const MAX_BUCKET_FILE_COUNT = 1000;
-// 并发数设为 1，避免多个大 bucket 同时在内存中导致 OOM
-const CONCURRENCY           = 1;
+// 并发数设为 3（wrangler 默认值）
+const CONCURRENCY           = 3;
 // wrangler: MAX_UPLOAD_ATTEMPTS = 5
 const MAX_UPLOAD_ATTEMPTS   = 5;
 // wrangler: MAX_CHECK_MISSING_ATTEMPTS = 5
@@ -277,15 +277,22 @@ async function main() {
   jwt = await fetchJWT();
   console.log('JWT 获取成功（有效期 300 秒，最多可用 ~25 次）');
 
-  // JWT 使用次数主动管理：超过 20 次或过期时提前刷新，
-  // 避免途中触发 CF 的次数限制（超限后 API 返回 200 OK 但实际不上传）
+  // JWT 使用次数主动管理：超过 20 次或过期时提前刷新
+  // jwtRefreshPromise：刷新锁，避免并发任务同时触发多次刷新请求
   const JWT_MAX_USES = 20;
-  let jwtUseCount   = 0;
+  let jwtUseCount      = 0;
+  let jwtRefreshPromise = null;
   const getJwt = async () => {
     if (jwtUseCount >= JWT_MAX_USES || isJwtExpired(jwt)) {
-      process.stdout.write('  [JWT] 主动刷新（已用 ' + jwtUseCount + ' 次）...\n');
-      jwt        = await fetchJWT();
-      jwtUseCount = 0;
+      if (!jwtRefreshPromise) {
+        process.stdout.write('  [JWT] 主动刷新（已用 ' + jwtUseCount + ' 次）...\n');
+        jwtRefreshPromise = fetchJWT().then(newJwt => {
+          jwt = newJwt;
+          jwtUseCount = 0;
+          jwtRefreshPromise = null;
+        });
+      }
+      await jwtRefreshPromise;
     }
     jwtUseCount++;
     return jwt;
@@ -295,11 +302,13 @@ async function main() {
   console.log('检查已存在的文件...');
   const allHashes = entries.map(e => e.hash);
 
-  // 分批查询，每批最多 1000 个 hash，避免单次请求体过大
+  // 并行查询所有批次（每批 1000 个 hash）
   const CHECK_BATCH = 1000;
-  let missingHashes = [];
-  for (let batchStart = 0; batchStart < allHashes.length; batchStart += CHECK_BATCH) {
-    const batchHashes = allHashes.slice(batchStart, batchStart + CHECK_BATCH);
+  const checkBatches = [];
+  for (let i = 0; i < allHashes.length; i += CHECK_BATCH) {
+    checkBatches.push(allHashes.slice(i, i + CHECK_BATCH));
+  }
+  const checkResults = await Promise.all(checkBatches.map((batchHashes, batchIdx) => {
     let attempts = 0;
     const getMissing = async () => {
       try {
@@ -316,20 +325,19 @@ async function main() {
       } catch (e) {
         if (attempts < MAX_CHECK_ATTEMPTS) {
           const delay = Math.pow(2, attempts) * 1000;
-          process.stdout.write(`  check-missing 批次[${Math.floor(batchStart/CHECK_BATCH)+1}] 失败(${e.message.slice(0,60)})，${delay/1000}s 后重试...\n`);
+          process.stdout.write(`  check-missing 批次[${batchIdx+1}] 失败(${e.message.slice(0,60)})，${delay/1000}s 后重试...\n`);
           await new Promise(res => setTimeout(res, delay));
           attempts++;
-          if (e.code === 401 || isJwtExpired(jwt)) { jwt = await fetchJWT(); jwtUseCount = 0; }
+          if (e.code === 401 || isJwtExpired(jwt)) { jwt = await fetchJWT(); jwtUseCount = 0; jwtRefreshPromise = null; }
           return getMissing();
         }
         throw e;
       }
     };
-    const batchMissing = await getMissing();
-    missingHashes = missingHashes.concat(batchMissing);
-    process.stdout.write(`  check-missing: ${Math.min(batchStart + CHECK_BATCH, allHashes.length)}/${allHashes.length}\r`);
-  }
-  console.log('');
+    return getMissing();
+  }));
+  const missingHashes = checkResults.flat();
+  console.log(`  check-missing 完成，共查询 ${allHashes.length} 个`);
   const uniqueMissing = [...new Set(missingHashes)];
   const skipped = entries.length - uniqueMissing.length;
   console.log(`需要上传：${uniqueMissing.length} / ${entries.length} 个文件（${skipped} 个已存在，跳过）`);
@@ -422,6 +430,7 @@ async function main() {
               process.stdout.write('  [JWT] 失效，刷新...\n');
               jwt = await fetchJWT();
               jwtUseCount = 0;
+              jwtRefreshPromise = null;
             }
             return doUpload();
           }
@@ -437,22 +446,28 @@ async function main() {
     process.stdout.write('upload done, total=' + uploaded + '/' + totalToUpload + '\n');
   }
 
-  // 7. upsert-hashes：告知 CF 所有文件哈希已存在（分批，加速下次增量上传）
+  // 7. upsert-hashes：告知 CF 所有文件哈希已存在（并行分批，加速下次增量上传）
   console.log('更新文件哈希缓存（upsert-hashes）...');
   try {
     const UPSERT_BATCH = 1000;
-    for (let i = 0; i < allHashes.length; i += UPSERT_BATCH) {
-      const batch = allHashes.slice(i, i + UPSERT_BATCH);
-      const upsertResp = await apiRequest({
-        hostname: 'api.cloudflare.com',
-        path:     '/client/v4/pages/assets/upsert-hashes',
-        method:   'POST',
-        headers:  { 'Authorization': `Bearer ${await getJwt()}`, 'Content-Type': 'application/json' },
-      }, JSON.stringify({ hashes: batch }), 60000);
-      if (!upsertResp.body || !upsertResp.body.success) {
-        console.warn('  [WARN] upsert-hashes batch failed (non-fatal):', JSON.stringify(upsertResp.body));
-      }
-    }
+    await Promise.all(
+      Array.from({ length: Math.ceil(allHashes.length / UPSERT_BATCH) }, async (_, i) => {
+        const batch = allHashes.slice(i * UPSERT_BATCH, (i + 1) * UPSERT_BATCH);
+        try {
+          const upsertResp = await apiRequest({
+            hostname: 'api.cloudflare.com',
+            path:     '/client/v4/pages/assets/upsert-hashes',
+            method:   'POST',
+            headers:  { 'Authorization': `Bearer ${await getJwt()}`, 'Content-Type': 'application/json' },
+          }, JSON.stringify({ hashes: batch }), 60000);
+          if (!upsertResp.body || !upsertResp.body.success) {
+            process.stdout.write('  [WARN] upsert-hashes batch[' + (i+1) + '] 失败 (non-fatal): ' + JSON.stringify(upsertResp.body) + '\n');
+          }
+        } catch (e) {
+          process.stdout.write('  [WARN] upsert-hashes batch[' + (i+1) + '] error (non-fatal): ' + e.message + '\n');
+        }
+      })
+    );
     console.log('  哈希缓存更新成功');
   } catch (e) {
     console.warn('  [WARN] upsert-hashes error (non-fatal):', e.message);
