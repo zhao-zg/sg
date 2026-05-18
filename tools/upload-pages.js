@@ -31,14 +31,15 @@ const DRY_RUN      = process.argv.includes('--dry-run');
 const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
 
 // wrangler: MAX_BUCKET_SIZE = 40 MiB（原始字节，base64 前）
-// base64 膨胀 1.33x，单 bucket 请求体约 53 MiB，3 路并发约 160 MiB，完全可接受
+// base64 膨胀 1.33x，单 bucket 请求体约 53 MiB
 const MAX_BUCKET_SIZE      = 40 * 1024 * 1024;
 // wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows）
 const MAX_BUCKET_FILE_COUNT = 1000;
-// 并发数设为 3（wrangler 默认值）
-const CONCURRENCY           = 3;
-// wrangler: MAX_UPLOAD_ATTEMPTS = 5
-const MAX_UPLOAD_ATTEMPTS   = 5;
+// 并发数设为 1：避免 CF 服务端在大批量上传时触发 ECONNRESET/限速
+// （3 路并发在 ~78 个 bucket 后频繁断连，降到 1 最稳定）
+const CONCURRENCY           = 1;
+// 增加重试次数，应对网络抖动
+const MAX_UPLOAD_ATTEMPTS   = 8;
 // wrangler: MAX_CHECK_MISSING_ATTEMPTS = 5
 const MAX_CHECK_ATTEMPTS    = 5;
 
@@ -72,9 +73,9 @@ function fmtBytes(n) {
 }
 
 // ── HTTPS 请求工具 ────────────────────────────────────────────────────────
-// timeout: 默认 120 秒，防止连接挂起导致进程静默退出
+// timeout: 默认 180 秒，防止连接挂起导致进程静默退出（原 120s 对大 bucket 偶有超时）
 function apiRequest(options, body, timeoutMs) {
-  if (timeoutMs === undefined) timeoutMs = 120000;
+  if (timeoutMs === undefined) timeoutMs = 180000;
   return new Promise((resolve, reject) => {
     const requestLabel = (options.method || 'GET') + ' ' + (options.path || '/');
     const buf = body
@@ -459,8 +460,9 @@ async function main() {
           process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件 | ${fmtBytes(uploadedBytes)} / ${fmtBytes(totalBytes)}\n`);
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
-            const base  = e.code === 429 ? 10000 : 1000;
-            const delay = base * Math.pow(2, attempts);
+            // 基础退避：429=60s，ECONNRESET/TIMEOUT=5s，其他=2s；最长 2 分钟
+            const base  = e.code === 429 ? 60000 : (e.code === 'ECONNRESET' || e.code === 'TIMEOUT' ? 5000 : 2000);
+            const delay = Math.min(base * Math.pow(2, attempts), 120000);
             process.stdout.write('  bucket[' + (bucketIdx+1) + '] failed(' + e.message.slice(0,120) + '), retry in ' + (delay/1000) + 's (attempt ' + (attempts+1) + ')...\n');
             await new Promise(res => setTimeout(res, delay));
             attempts++;
