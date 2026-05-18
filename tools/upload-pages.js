@@ -64,26 +64,6 @@ function getMime(p) {
   return MIME_MAP[path.extname(p).toLowerCase()] || 'application/octet-stream';
 }
 
-/**
- * Cloudflare Pages 不支持 manifest 路径中的非 ASCII 字符（会导致整个 deployment 500）。
- * 将 resource/ 下的中文一级目录名替换为对应的 ASCII 别名，使 URL 路径全为 ASCII。
- * song-resources.js 的 resolveFromIdb() 在构建在线 URL 时会做相同的替换。
- */
-const CAT_ALIAS = {
-  '大本':   'daben',
-  '补充本': 'buchong',
-  '青年诗歌': 'qn',
-  '儿童诗歌': 'et',
-  '唱诗人':  'csr',
-  '新歌颂咏': 'xin',
-};
-function aliasUrlPath(urlPath) {
-  // 只替换 /resource/<中文>/ 这一段，其余部分保持不变
-  return urlPath.replace(/^\/resource\/([^/]+)\//, function(match, cat) {
-    return '/resource/' + (CAT_ALIAS[cat] || cat) + '/';
-  });
-}
-
 /** 将字节数格式化为可读字符串（B / KB / MB / GB） */
 function fmtBytes(n) {
   if (n < 1024)             return n + ' B';
@@ -263,13 +243,12 @@ async function main() {
     if (!PROJECT_NAME) { process.stderr.write('[ERROR] missing PAGES_PROJECT_NAME\n');    process.exit(1); }
   }
 
-  // 2. 扫描文件：resource/ → /resource/，额外插入 _headers
+  // 2. 扫描文件：resource/ → /resource/
   // 注意：白版 PDF（resource/white/）只上传 split/ 子目录，跳过整本原始 PDF
+  // _headers 不作为普通资产上传，而是在 deployment formData 中单独提交（与 wrangler 一致）
   console.log('正在扫描 resource/ ...');
   const HEADERS_TEXT = '/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=86400\n';
   const entries = [
-    { filePath: null, urlPath: '/_headers', mime: 'text/plain; charset=utf-8',
-      content: Buffer.from(HEADERS_TEXT, 'utf8') },
     ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: '/resource' + f.urlPath, content: null })),
   ];
   console.log(`共 ${entries.length} 个文件`);
@@ -295,7 +274,7 @@ async function main() {
     // 文件内容只用于计算哈希，不长期驻留内存
     entry.hash = crypto.createHash('sha256').update(buf).digest('hex');
     entry.size = buf.length;
-    manifest[aliasUrlPath(entry.urlPath)] = entry.hash;
+    manifest[entry.urlPath] = entry.hash;
     if (!hashToEntry[entry.hash]) hashToEntry[entry.hash] = entry;
     doneCount++;
     if (doneCount % 200 === 0 || doneCount === entries.length) {
@@ -540,7 +519,9 @@ async function main() {
     console.warn('  [WARN] upsert-hashes error (non-fatal):', e.message);
   }
 
-  // 8. 创建 deployment（multipart/form-data，manifest 为 JSON 字符串字段）
+  // 8. 创建 deployment（multipart/form-data）
+  // manifest：资产路径→哈希映射
+  // _headers：作为独立 formData 字段提交（与 wrangler 一致，Pages 才能正确解析为响应头规则）
   console.log('\n正在创建 deployment...');
   const boundary = '----CFPagesBoundary' + crypto.randomBytes(8).toString('hex');
   const manifestJson = JSON.stringify(manifest);
@@ -549,6 +530,11 @@ async function main() {
     `Content-Disposition: form-data; name="manifest"`,
     '',
     manifestJson,
+    `--${boundary}`,
+    `Content-Disposition: form-data; name="_headers"; filename="_headers"`,
+    `Content-Type: text/plain; charset=utf-8`,
+    '',
+    HEADERS_TEXT,
     `--${boundary}--`,
     '',
   ].join('\r\n');

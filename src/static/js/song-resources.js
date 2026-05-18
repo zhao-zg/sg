@@ -1064,13 +1064,7 @@
       if (!buf) {
         var pages = window.CX_SERVERS && window.CX_SERVERS.resourcePages;
         if (pages && pages.length > 0) {
-          // Cloudflare Pages 不支持非 ASCII 路径：将中文目录名替换为 ASCII 别名
-          // 与 tools/upload-pages.js 中的 CAT_ALIAS 保持一致
-          var _alias = {'大本':'daben','补充本':'buchong','青年诗歌':'qn','儿童诗歌':'et','唱诗人':'csr','新歌颂咏':'xin'};
-          var aliasKey = key.replace(/^resource\/([^/]+)\//, function(m, cat) {
-            return 'resource/' + (_alias[cat] || cat) + '/';
-          });
-          return pages[0].replace(/\/$/, '') + '/' + aliasKey;
+          return pages[0].replace(/\/$/, '') + '/' + key;
         }
         return null;
       }
