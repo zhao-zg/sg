@@ -288,7 +288,7 @@ async function main() {
       if (!jwtRefreshPromise) {
         jwtRefreshCount++;
         // \n 先换行，防止被上方 \r 进度行覆写
-        process.stdout.write('\n  [JWT] 刷新 #' + jwtRefreshCount + '（已用 ' + jwtUseCount + ' 次）...\n');
+        process.stdout.write('[JWT] 刷新 #' + jwtRefreshCount + '（已用 ' + jwtUseCount + ' 次）...\n');
         jwtRefreshPromise = fetchJWT().then(newJwt => {
           jwt = newJwt;
           jwtUseCount = 0;
