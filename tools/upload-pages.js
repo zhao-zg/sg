@@ -293,9 +293,12 @@ async function main() {
   jwt = await fetchJWT();
   console.log('JWT 获取成功（有效期 300 秒，最多可用 ~25 次）');
 
-  // JWT 使用次数主动管理：超过 3 次或过期时提前刷新（CF 硬限制 ~25 次，留足余量）
+  // JWT 使用次数主动管理：超过 15 次或过期时提前刷新（CF 硬限制 ~25 次，留 10 次余量）
   // jwtRefreshPromise：刷新锁，避免并发任务同时触发多次刷新请求
-  const JWT_MAX_USES = 3;
+  // 注意：并发 worker 共享 jwtUseCount，3 路并发时每次刷新后 count 立刻 +3，
+  // 设置为 3 会导致每次刷新后立刻再次触发刷新（138 bucket 需要 46+ 次刷新），
+  // 故调整为 15，兼顾安全余量与刷新频率。
+  const JWT_MAX_USES = 15;
   let jwtUseCount      = 0;
   let jwtRefreshCount  = 0;  // 总刷新次数，方便实际观察
   let jwtRefreshPromise = null;
