@@ -64,6 +64,26 @@ function getMime(p) {
   return MIME_MAP[path.extname(p).toLowerCase()] || 'application/octet-stream';
 }
 
+/**
+ * Cloudflare Pages 不支持 manifest 路径中的非 ASCII 字符（会导致整个 deployment 500）。
+ * 将 resource/ 下的中文一级目录名替换为对应的 ASCII 别名，使 URL 路径全为 ASCII。
+ * song-resources.js 的 resolveFromIdb() 在构建在线 URL 时会做相同的替换。
+ */
+const CAT_ALIAS = {
+  '大本':   'daben',
+  '补充本': 'buchong',
+  '青年诗歌': 'qn',
+  '儿童诗歌': 'et',
+  '唱诗人':  'csr',
+  '新歌颂咏': 'xin',
+};
+function aliasUrlPath(urlPath) {
+  // 只替换 /resource/<中文>/ 这一段，其余部分保持不变
+  return urlPath.replace(/^\/resource\/([^/]+)\//, function(match, cat) {
+    return '/resource/' + (CAT_ALIAS[cat] || cat) + '/';
+  });
+}
+
 /** 将字节数格式化为可读字符串（B / KB / MB / GB） */
 function fmtBytes(n) {
   if (n < 1024)             return n + ' B';
@@ -275,7 +295,7 @@ async function main() {
     // 文件内容只用于计算哈希，不长期驻留内存
     entry.hash = crypto.createHash('sha256').update(buf).digest('hex');
     entry.size = buf.length;
-    manifest[entry.urlPath] = entry.hash;
+    manifest[aliasUrlPath(entry.urlPath)] = entry.hash;
     if (!hashToEntry[entry.hash]) hashToEntry[entry.hash] = entry;
     doneCount++;
     if (doneCount % 200 === 0 || doneCount === entries.length) {
