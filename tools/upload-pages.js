@@ -277,15 +277,18 @@ async function main() {
   jwt = await fetchJWT();
   console.log('JWT 获取成功（有效期 300 秒，最多可用 ~25 次）');
 
-  // JWT 使用次数主动管理：超过 10 次或过期时提前刷新（CF 硬限制 ~25 次，留足余量）
+  // JWT 使用次数主动管理：超过 3 次或过期时提前刷新（CF 硬限制 ~25 次，留足余量）
   // jwtRefreshPromise：刷新锁，避免并发任务同时触发多次刷新请求
-  const JWT_MAX_USES = 10;
+  const JWT_MAX_USES = 3;
   let jwtUseCount      = 0;
+  let jwtRefreshCount  = 0;  // 总刷新次数，方便实际观察
   let jwtRefreshPromise = null;
   const getJwt = async () => {
     if (jwtUseCount >= JWT_MAX_USES || isJwtExpired(jwt)) {
       if (!jwtRefreshPromise) {
-        process.stdout.write('  [JWT] 主动刷新（已用 ' + jwtUseCount + ' 次）...\n');
+        jwtRefreshCount++;
+        // \n 先换行，防止被上方 \r 进度行覆写
+        process.stdout.write('\n  [JWT] 刷新 #' + jwtRefreshCount + '（已用 ' + jwtUseCount + ' 次）...\n');
         jwtRefreshPromise = fetchJWT().then(newJwt => {
           jwt = newJwt;
           jwtUseCount = 0;
