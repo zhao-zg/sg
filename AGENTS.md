@@ -1,7 +1,7 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-05-15
-**Project:** 诗歌 App (Hymn App) v0.1.5
+**Generated:** 2026-05-18
+**Project:** 诗歌 App (Hymn App) v0.1.7
 
 ## OVERVIEW
 
@@ -39,20 +39,27 @@ sg/
 |------|----------|-------|
 | App UI / user-facing logic | `src/static/js/song-app.js` | 1777 lines, IIFE |
 | Dialog / theme / settings | `src/static/js/theme-toggle.js` | 1289 lines; defines `window.CX` API |
-| Android update / APK download | `src/static/js/app-update.js` | Obfuscated in CI builds |
-| Resource pack download | `src/static/js/resource-pack.js` | Uses `CX.openDialog` |
-| Navigation back-stack | `src/static/js/nav-stack.js` | Manages Android back button |
-| TTS speech | `src/static/js/speech.js` | |
+| Android update / APK download | `src/static/js/app-update.js` | 1249 lines; obfuscated in CI builds |
+| Offline MP3/PDF resource manager | `src/static/js/song-resources.js` | 2598 lines; `window.SongResources` |
+| Audio playback | `src/static/js/song-player.js` | 412 lines; `window.SongPlayer`; MediaSession API |
+| TTS speech | `src/static/js/speech.js` | 749 lines; `window.CXSpeech`; NativeTTS + Web Speech |
+| Image loading / viewer | `src/static/js/image-utils.js` | 250 lines; `CX.loadRemoteImage`, `CX.ImageViewer` |
+| Navigation back-stack | `src/static/js/nav-stack.js` | 158 lines; manages Android back button |
+| Resource pack UI (thin wrapper) | `src/static/js/resource-pack.js` | 22 lines; `window.CXResourcePack`; delegates to SongResources |
+| Dev overlay | `src/static/js/dev-console.js` | 177 lines; `window.CXDevConsole`; debug only |
 | Song data (JSON) | `src/static/songs/` | 6 category JSONs + index/authors/verses |
 | Build orchestration | `main.py` | Run: `python main.py` |
 | Song index scan | `tools/scan-songs.js` | Reads PDFs in `resource/` |
 | Hymn metadata merge | `tools/merge-hymn-info.js` | Merges `resource/raw/*.txt` |
-| Resource pack creation | `tools/pack-resources.js` | Creates .zip packs |
+| Resource pack creation | `tools/pack-resources.js` | Creates .zip packs in `cdn-dist/` |
+| Resource pack direct upload | `tools/upload-pages.js` | Uploads `resource/` to Cloudflare Pages |
 | R2 CDN upload | `tools/upload-r2.js` | AWS SDK S3-compat upload |
+| White PDF splitter | `tools/split_white_pdfs.py` | Splits `resource/white/*.pdf` → per-song PDFs |
 | Server URL config | `config.yaml` | Injected into index.html by `inject_servers()` |
 | App version | `package.json` `.version` | **Sole source of truth** — edit here only |
 | Release flow | `.github/RELEASE_PROCESS.md` | Tag push → GitHub Actions → APK |
 | CI/CD workflows | `.github/workflows/` | `deploy.yml` + `android-release-offline.yml` |
+| Custom Android plugins | `android/app/src/main/java/com/hymn/offline/` | 7 Java files committed to git; see android/AGENTS.md |
 
 ## BUILD
 
@@ -70,10 +77,12 @@ npm run build:data        # scan + merge
 
 # Resource packs
 npm run pack:resources    # creates zip packages in cdn-dist/
+npm run pack:combined     # combined-only zip pack
 
 # Android
 npm run cap:sync          # sync output → android/
 npm run android:dev       # sync + open Android Studio
+npm run android:build     # sync + gradlew assembleRelease
 ```
 
 ## DEPLOYMENT
@@ -83,9 +92,10 @@ Local: python main.py → git push → GitHub Actions triggers deploy.yml
 Release: .\release.bat → bumps version → creates git tag → Actions builds APK
 ```
 
-**`app-update.js` is obfuscated by GitHub Actions only** — keep plain in dev.
-Local: `output/js/app-update.js` stays readable.
-CI: `encrypt_app_update.py` scrambles it before APK packaging.
+**`app-update.js` and `theme-toggle.js` are obfuscated by `main.py`** (via `javascript-obfuscator`) — only when `node_modules/.bin/javascript-obfuscator` is installed.
+Local: `output/js/*.js` stays readable if obfuscator not installed.
+CI: `main.py` runs obfuscation; android workflow verifies `_0x` patterns in output.
+**Do NOT run `npm run encrypt:app-update`** locally — that was the old approach, now handled by main.py.
 
 ## CONVENTIONS
 

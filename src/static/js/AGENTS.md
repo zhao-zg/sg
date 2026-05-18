@@ -9,15 +9,15 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Glo
 | File | Lines | Purpose |
 |------|-------|---------|
 | `song-app.js` | 1777 | Core app: PDF rendering, song navigation, search, notes, swipe gestures |
-| `theme-toggle.js` | 1289 | Settings panel, theme, font size, `window.CX` API, **dialog factory** |
-| `app-update.js` | — | APK update checker, download progress — **CI-obfuscated** |
-| `resource-pack.js` | — | Resource pack download/install, uses `CX.openDialog` |
-| `nav-stack.js` | — | Android back-button stack (`CX.backStack`) |
-| `speech.js` | — | TTS (Capacitor TextToSpeech plugin) |
-| `song-player.js` | — | Audio playback |
-| `song-resources.js` | — | Loads resource packs via JSZip (`./vendor/jszip.min.js`) |
-| `image-utils.js` | — | Image loading/caching utilities |
-| `dev-console.js` | — | Dev overlay (debug only) |
+| `theme-toggle.js` | 1289 | Settings panel, theme, font size, `window.CX` API, **dialog factory** — **CI-obfuscated** |
+| `app-update.js` | 1249 | APK update checker, download progress — **CI-obfuscated** |
+| `song-resources.js` | 2598 | MP3/PDF offline resource manager; `window.SongResources`; JSZip download/cache |
+| `speech.js` | 749 | TTS: NativeTTS foreground service (Android) + Web Speech API (PWA); `window.CXSpeech` |
+| `song-player.js` | 412 | Audio playback; `window.SongPlayer`; MediaSession API (lockscreen controls) |
+| `image-utils.js` | 250 | Multi-server fallback image load + gesture image viewer; `CX.loadRemoteImage`, `CX.ImageViewer` |
+| `dev-console.js` | 177 | Dev overlay panel; `window.CXDevConsole`; driven by theme-toggle.js dev mode toggle |
+| `nav-stack.js` | 158 | Android back-button stack (`CX.backStack`) |
+| `resource-pack.js` | 22 | **Thin wrapper** — delegates to `SongResources.showDialog()`; `window.CXResourcePack` |
 | `vendor/` | — | jszip.min.js + other vendored libs |
 
 ## WINDOW.CX GLOBAL API (defined in theme-toggle.js)
@@ -29,6 +29,18 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Glo
 | `CX.lockOverlayScroll(el)` | Prevents scroll-through on modal overlays |
 | `CX.clearData()` | Clear all caches + IndexedDB |
 | `CX.notesGuard` | `{save()}` — backup/restore notes guard |
+| `CX.loadRemoteImage(container, servers, file, alt, opts)` | Multi-server fallback image loader |
+| `CX.ImageViewer` | Full-screen image viewer with gestures + share |
+
+## OTHER GLOBAL NAMESPACES
+
+| Symbol | Defined In | Description |
+|--------|-----------|-------------|
+| `window.SongResources` | `song-resources.js` | Offline resource manager (MP3/PDF download, cache) |
+| `window.SongPlayer` | `song-player.js` | Audio player with MediaSession |
+| `window.CXSpeech` | `speech.js` | TTS engine (NativeTTS / Web Speech) |
+| `window.CXDevConsole` | `dev-console.js` | Dev log panel |
+| `window.CXResourcePack` | `resource-pack.js` | Thin wrapper → `SongResources.showDialog()` |
 
 ## DIALOG PATTERN — ALWAYS USE openDialog FIRST
 
@@ -90,10 +102,10 @@ mask.addEventListener('click', function(e) {
 
 ## ANTI-PATTERNS
 
-- **Never add `window.*` globals outside `window.CX`** — pollutes shared namespace
+- **Never add `window.*` globals outside `window.CX` or the established namespaces** — pollutes shared namespace
 - **Never use `CX.backStack` without pairing push+pop** — leaves ghost history entries
 - **Never create dialogs without registering to backStack** — Android back button won't close them
-- **app-update.js is obfuscated in CI** — don't add plain-text secrets there expecting them hidden locally
+- **Both `app-update.js` and `theme-toggle.js` are obfuscated in CI** — don't add plain-text secrets there expecting them hidden locally
 
 ## DIALOG INVENTORY
 
@@ -103,9 +115,8 @@ mask.addEventListener('click', function(e) {
 | Sponsor dialog | `theme-toggle.js` | ✅ |
 | Feedback dialog | `theme-toggle.js` | ✅ |
 | Theme/settings panel | `theme-toggle.js` | Low-level (panel shape) |
-| Scripture popup | `scripture-popup.js` | Low-level |
 | App update dialog | `app-update.js` | Low-level |
 | APK update dialog | `app-update.js` | Low-level |
-| Resource manager | `resource-pack.js` | ✅ |
+| Resource manager | `resource-pack.js` → `song-resources.js` | ✅ |
 | Admin panel | `index.html` | Low-level |
 | First-install progress | `index.html` | — (non-closeable) |
