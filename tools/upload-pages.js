@@ -68,6 +68,7 @@ function getMime(p) {
 function apiRequest(options, body, timeoutMs) {
   if (timeoutMs === undefined) timeoutMs = 120000;
   return new Promise((resolve, reject) => {
+    const requestLabel = (options.method || 'GET') + ' ' + (options.path || '/');
     const buf = body
       ? (Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8'))
       : null;
@@ -93,20 +94,35 @@ function apiRequest(options, body, timeoutMs) {
     // 超时保护：连接挂起时强制 reject
     const timer = setTimeout(() => {
       req.destroy();
-      fail(Object.assign(new Error('request timeout (' + timeoutMs / 1000 + 's)'), { code: 'TIMEOUT' }));
+      fail(Object.assign(new Error(requestLabel + ' timeout (' + timeoutMs / 1000 + 's)'), { code: 'TIMEOUT' }));
     }, timeoutMs);
 
     const req = https.request(options, res => {
       const chunks = [];
+      let responseEnded = false;
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
+        responseEnded = true;
         const raw = Buffer.concat(chunks).toString('utf8');
         try { done({ status: res.statusCode, body: JSON.parse(raw) }); }
         catch { done({ status: res.statusCode, body: raw }); }
       });
+      res.on('aborted', () => {
+        fail(Object.assign(new Error(requestLabel + ' response aborted by remote host'), { code: 'RESPONSE_ABORTED' }));
+      });
+      res.on('close', () => {
+        if (!responseEnded) {
+          fail(Object.assign(new Error(requestLabel + ' response closed before end'), { code: 'RESPONSE_CLOSED' }));
+        }
+      });
       res.on('error', fail);
     });
     req.on('error', fail);
+    req.on('close', () => {
+      if (!settled && !req.res) {
+        fail(Object.assign(new Error(requestLabel + ' request closed before response'), { code: 'REQUEST_CLOSED' }));
+      }
+    });
     if (buf) req.write(buf);
     req.end();
   });
@@ -453,6 +469,12 @@ async function main() {
     // 并发执行所有 bucket 上传任务
     await runConcurrent(uploadTasks, CONCURRENCY);
     process.stdout.write('\n');  // 结束进度行
+    if (uploadedBuckets !== activeBuckets.length || uploaded !== totalToUpload) {
+      throw new Error(
+        '上传未完成：bucket ' + uploadedBuckets + '/' + activeBuckets.length +
+        '，文件 ' + uploaded + '/' + totalToUpload
+      );
+    }
     process.stdout.write('upload done, total=' + uploaded + '/' + totalToUpload + '\n');
   }
 
