@@ -290,6 +290,9 @@ async function main() {
           jwt = newJwt;
           jwtUseCount = 0;
           jwtRefreshPromise = null;
+        }).catch(err => {
+          jwtRefreshPromise = null;  // 刷新失败时重置锁，允许下次重试
+          throw err;
         });
       }
       await jwtRefreshPromise;
@@ -378,6 +381,7 @@ async function main() {
     console.log(`分配到 ${activeBuckets.length} 个 bucket，并发上传（并发数: ${CONCURRENCY}）...`);
 
     let uploaded = 0;
+    let uploadedBuckets = 0;
     const totalToUpload = uniqueMissing.length;
 
     // 每个 bucket 对应一个上传任务（指数退避，JWT 过期自动刷新）
@@ -418,7 +422,9 @@ async function main() {
             );
           }
           uploaded += bucket.entries.length;
-          process.stdout.write('  bucket[' + (bucketIdx+1) + '] done ' + bucket.entries.length + ' files | total: ' + uploaded + '/' + totalToUpload + '\n');
+          uploadedBuckets++;
+          // \r 覆写同一行，避免 138 行输出撑满 cmd 缓冲区被截断
+          process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件\r`);
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
             const base  = e.code === 429 ? 10000 : 1000;
@@ -443,6 +449,7 @@ async function main() {
 
     // 并发执行所有 bucket 上传任务
     await runConcurrent(uploadTasks, CONCURRENCY);
+    process.stdout.write('\n');  // 结束进度行
     process.stdout.write('upload done, total=' + uploaded + '/' + totalToUpload + '\n');
   }
 
