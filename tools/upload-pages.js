@@ -63,6 +63,14 @@ function getMime(p) {
   return MIME_MAP[path.extname(p).toLowerCase()] || 'application/octet-stream';
 }
 
+/** 将字节数格式化为可读字符串（B / KB / MB / GB） */
+function fmtBytes(n) {
+  if (n < 1024)             return n + ' B';
+  if (n < 1024 * 1024)      return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
 // ── HTTPS 请求工具 ────────────────────────────────────────────────────────
 // timeout: 默认 120 秒，防止连接挂起导致进程静默退出
 function apiRequest(options, body, timeoutMs) {
@@ -404,7 +412,9 @@ async function main() {
 
     let uploaded = 0;
     let uploadedBuckets = 0;
+    let uploadedBytes = 0;
     const totalToUpload = uniqueMissing.length;
+    const totalBytes = sortedEntries.reduce((s, e) => s + e.size, 0);
 
     // 每个 bucket 对应一个上传任务（指数退避，JWT 过期自动刷新）
     const uploadTasks = activeBuckets.map((bucket, bucketIdx) => async () => {
@@ -445,8 +455,8 @@ async function main() {
           }
           uploaded += bucket.entries.length;
           uploadedBuckets++;
-          // \r 覆写同一行，避免 138 行输出撑满 cmd 缓冲区被截断
-          process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件\n`);
+          uploadedBytes += bucket.entries.reduce((s, e) => s + e.size, 0);
+          process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件 | ${fmtBytes(uploadedBytes)} / ${fmtBytes(totalBytes)}\n`);
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
             const base  = e.code === 429 ? 10000 : 1000;
