@@ -424,7 +424,7 @@ async function main() {
           uploaded += bucket.entries.length;
           uploadedBuckets++;
           // \r 覆写同一行，避免 138 行输出撑满 cmd 缓冲区被截断
-          process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件\r`);
+          process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件\n`);
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
             const base  = e.code === 429 ? 10000 : 1000;
