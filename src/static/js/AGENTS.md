@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Globals via `window.CX`.
+All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Primary namespace: `window.CX`; additional module-specific globals: `window.SongResources`, `window.SongPlayer`, `window.CXSpeech`, `window.CXDevConsole`, `window.CXResourcePack`.
 
 ## MODULES
 
@@ -96,7 +96,7 @@ mask.addEventListener('click', function(e) {
 ## CONVENTIONS
 
 - All modules: `(function() { 'use strict'; ... })();` — IIFE, no module system
-- Globals ONLY via `window.CX` namespace — no other top-level pollution
+- New globals ONLY via `window.CX` or an established named namespace (see OTHER GLOBAL NAMESPACES above) — no anonymous top-level pollution
 - PDF.js loaded lazily from `vendor/pdfjs/pdf.min.mjs`
 - Touch targets: 44px minimum; use `touch-action:none` + `overscroll-behavior:none` on scroll-locked areas
 

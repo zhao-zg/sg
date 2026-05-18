@@ -115,7 +115,7 @@ CI: `main.py` runs obfuscation; android workflow verifies `_0x` patterns in outp
 ## UNIQUE STYLES
 
 - Frontend: pure vanilla JS, IIFE modules (`(function(){'use strict';...})()`), no bundler, no framework.
-- All JS globals exposed via `window.CX` namespace (defined in `theme-toggle.js`).
+- Primary globals: `window.CX` namespace (defined in `theme-toggle.js`). Additional module globals: `window.SongResources`, `window.SongPlayer`, `window.CXSpeech`, `window.CXDevConsole`, `window.CXResourcePack`.
 - Dialog system: `window.CX.openDialog({id, html, onClose})` — see `src/static/js/AGENTS.md` for full pattern.
 - Mobile-first: 44px min touch targets, `overscroll-behavior:none`, `touch-action:none` on scroll locks.
 
