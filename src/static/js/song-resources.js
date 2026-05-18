@@ -1064,9 +1064,7 @@
       if (!buf) {
         var pages = window.CX_SERVERS && window.CX_SERVERS.resourcePages;
         if (pages && pages.length > 0) {
-          // 对路径每段进行 percent-encoding，确保中文等非 ASCII 字符正确传给 Cloudflare Pages
-          var encodedKey = key.split('/').map(encodeURIComponent).join('/');
-          return pages[0].replace(/\/$/, '') + '/' + encodedKey;
+          return pages[0].replace(/\/$/, '') + '/' + key;
         }
         return null;
       }

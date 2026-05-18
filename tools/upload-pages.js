@@ -64,13 +64,6 @@ function getMime(p) {
   return MIME_MAP[path.extname(p).toLowerCase()] || 'application/octet-stream';
 }
 
-/** 对 URL 路径的每个路径段进行 percent-encoding（保留 /），确保中文等非 ASCII 字符正确编码 */
-function encodeUrlPath(urlPath) {
-  return urlPath.split('/').map(function(seg) {
-    return seg ? encodeURIComponent(seg) : seg;
-  }).join('/');
-}
-
 /** 将字节数格式化为可读字符串（B / KB / MB / GB） */
 function fmtBytes(n) {
   if (n < 1024)             return n + ' B';
@@ -282,7 +275,7 @@ async function main() {
     // 文件内容只用于计算哈希，不长期驻留内存
     entry.hash = crypto.createHash('sha256').update(buf).digest('hex');
     entry.size = buf.length;
-    manifest[encodeUrlPath(entry.urlPath)] = entry.hash;
+    manifest[entry.urlPath] = entry.hash;
     if (!hashToEntry[entry.hash]) hashToEntry[entry.hash] = entry;
     doneCount++;
     if (doneCount % 200 === 0 || doneCount === entries.length) {

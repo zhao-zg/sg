@@ -81,3 +81,4 @@ Run with `--dry-run` flag to validate without uploading.
 - **Never run scan-songs.js in CI** (no PDFs in repo) — CI uses pre-committed JSON
 - **R2 credentials** expected via env vars — never hardcode in upload-r2.js
 - **upload-pages.js** needs Cloudflare API Token in env — see `.env.example` if available
+- **scan-songs.js 需要根目录 `app_config.json`**：脚本读取 `path.resolve(__dirname, '..', 'app_config.json')`，但 `main.py` 只生成 `output/app_config.json`；本地运行前须先执行 `python main.py`（生成 output/ 后手动复制或直接用 `python main.py --rescan`）
