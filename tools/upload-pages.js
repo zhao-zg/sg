@@ -27,6 +27,8 @@ const API_TOKEN    = process.env.CLOUDFLARE_API_TOKEN;
 const ACCOUNT_ID   = process.env.CLOUDFLARE_ACCOUNT_ID;
 const PROJECT_NAME = process.env.PAGES_PROJECT_NAME;
 const DRY_RUN      = process.argv.includes('--dry-run');
+// --force：跳过 check-missing，强制重传所有文件（用于修复"幽灵哈希"问题）
+const FORCE_UPLOAD = process.argv.includes('--force');
 
 const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
 
@@ -371,9 +373,13 @@ async function main() {
   }));
   const missingHashes = checkResults.flat();
   console.log(`  check-missing 完成，共查询 ${allHashes.length} 个`);
-  const uniqueMissing = [...new Set(missingHashes)];
-  const skipped = entries.length - uniqueMissing.length;
-  console.log(`需要上传：${uniqueMissing.length} / ${entries.length} 个文件（${skipped} 个已存在，跳过）`);
+  const uniqueMissing = FORCE_UPLOAD ? [...new Set(allHashes)] : [...new Set(missingHashes)];
+  if (FORCE_UPLOAD) {
+    console.log(`  [--force] 强制重传所有 ${uniqueMissing.length} 个文件（忽略 check-missing 结果）`);
+  } else {
+    const skipped = entries.length - uniqueMissing.length;
+    console.log(`需要上传：${uniqueMissing.length} / ${entries.length} 个文件（${skipped} 个已存在，跳过）`);
+  }
 
   // 6. 按文件大小（大→小）排序，分配到 bucket（≤40MB/≤1000文件）
   if (uniqueMissing.length > 0) {
@@ -520,8 +526,8 @@ async function main() {
   }
 
   // 8. 创建 deployment（multipart/form-data）
-  // manifest：资产路径→哈希映射
-  // _headers：作为独立 formData 字段提交（与 wrangler 一致，Pages 才能正确解析为响应头规则）
+  // 仅提交 manifest（资产路径→哈希映射），不附带 _headers（排除 _headers 格式干扰）
+  // CORS 头等需要可在 CF Dashboard -> sg-resource -> Settings -> Headers 中配置
   console.log('\n正在创建 deployment...');
   const boundary = '----CFPagesBoundary' + crypto.randomBytes(8).toString('hex');
   const manifestJson = JSON.stringify(manifest);
@@ -530,11 +536,6 @@ async function main() {
     `Content-Disposition: form-data; name="manifest"`,
     '',
     manifestJson,
-    `--${boundary}`,
-    `Content-Disposition: form-data; name="_headers"; filename="_headers"`,
-    `Content-Type: text/plain; charset=utf-8`,
-    '',
-    HEADERS_TEXT,
     `--${boundary}--`,
     '',
   ].join('\r\n');

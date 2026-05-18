@@ -26,7 +26,7 @@ node --version >nul 2>&1
 if errorlevel 1 ( echo [Error] Node.js not found & pause & exit /b 1 )
 
 echo [1/1] Deploying resource/ to Cloudflare Pages (%PAGES_PROJECT_NAME%)...
-node --max-old-space-size=4096 tools/upload-pages.js
+node --max-old-space-size=4096 tools/upload-pages.js %*
 if errorlevel 1 ( echo [Error] Deploy failed & pause & exit /b 1 )
 
 echo.
