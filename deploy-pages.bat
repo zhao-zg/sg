@@ -26,11 +26,8 @@ node --version >nul 2>&1
 if errorlevel 1 ( echo [Error] Node.js not found & pause & exit /b 1 )
 
 echo [1/1] Deploying resource/ to Cloudflare Pages (%PAGES_PROJECT_NAME%)...
-echo 完整日志将写入 upload-pages.log
-node --max-old-space-size=4096 tools/upload-pages.js > upload-pages.log 2>&1
-set NODE_ERR=%errorlevel%
-type upload-pages.log
-if %NODE_ERR% neq 0 ( echo [Error] Deploy failed & pause & exit /b 1 )
+node --max-old-space-size=4096 tools/upload-pages.js
+if errorlevel 1 ( echo [Error] Deploy failed & pause & exit /b 1 )
 
 echo.
 echo === Done ===
