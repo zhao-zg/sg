@@ -1182,6 +1182,7 @@
     _updateWhiteBtn(currentSong);
     updateNavButtons();
     resetPdfZoom();
+    _saveLastSong(currentSong, entry.label || ''); // 同步更新冷启动恢复点
     _saveHistoryToStorage();
     if (window.SongPlayer) window.SongPlayer.updateSong(currentSong, _catSongList);
     renderPdf(currentSong.path, delta > 0 ? 'left' : 'right');
