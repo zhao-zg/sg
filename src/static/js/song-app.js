@@ -24,6 +24,7 @@
   var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
   var _activePreloadLoadingTasks = []; // 正在飞行的预加载 getDocument 任务（主渲染开始前统一 destroy）
+  var _whiteBtnAvailCache = {}; // whitePdf path → true/false，白版可用性缓存，避免重复 HEAD 请求
   var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
 
@@ -1244,25 +1245,36 @@
         btn.style.visibility = 'hidden';
       }
     }
+    function _onResult(avail) {
+      // 只缓存"可用"结果：避免下载新资源后缓存 false 导致按钮不显示
+      if (avail) _whiteBtnAvailCache[whitePath] = true;
+      avail ? _revealBtn() : _hideBtn();
+    }
+
+    // 命中缓存（已确认可用）：直接同步显示，无需任何 I/O
+    if (_whiteBtnAvailCache[whitePath]) {
+      _revealBtn();
+      return;
+    }
 
     if (window.SongResources && window.SongResources.resolvePdf) {
       window.SongResources.resolvePdf(whitePath).then(function (localUrl) {
         if (localUrl) {
           // 本地 IndexedDB 有资源，直接显示并预加载
-          _revealBtn();
+          _onResult(true);
           _preloadWhitePdf(whitePath, localUrl);
         } else {
           // 本地无资源：HEAD 检查网络/SW缓存可达性
           fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
-            .then(function (resp) { if (resp.ok) _revealBtn(); else _hideBtn(); })
-            .catch(function () { _hideBtn(); });
+            .then(function (resp) { _onResult(resp.ok); })
+            .catch(function () { _onResult(false); });
         }
       });
     } else {
       // 无 SongResources：HEAD 检查网络
       fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
-        .then(function (resp) { if (resp.ok) _revealBtn(); else _hideBtn(); })
-        .catch(function () { _hideBtn(); });
+        .then(function (resp) { _onResult(resp.ok); })
+        .catch(function () { _onResult(false); });
     }
   }
 
