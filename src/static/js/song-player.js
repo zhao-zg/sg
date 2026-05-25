@@ -263,7 +263,10 @@
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
       if (!localUrl) {
-        return; // 无本地资源，等用户点播放时再提示
+        // 无本地资源：隐藏导航播放按钮，等用户点播放时再提示
+        var navPlay = document.getElementById('sgBtnPlay');
+        if (navPlay) navPlay.style.display = 'none';
+        return;
       }
       _setAudioSrc(mp3, localUrl);
       if (autoPlay) {
