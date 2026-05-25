@@ -116,9 +116,10 @@
                 .sg-song-card-no{grid-row:1/3;font-size:13px;font-weight:700;color:var(--brand);align-self:center;min-width:36px;text-align:right;padding-right:4px}
                 .sg-song-card-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.3}
                 .sg-song-card-lyrics{font-size:12px;color:var(--text-muted);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-                /* PDF 查看器（常驻，初始透明，首帧后淡入） */
-                #app{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .25s;background:var(--page-bg)}
-                .sg-viewer-bar{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm);opacity:0;pointer-events:none;transition:opacity .25s}
+                /* PDF 查看器（常驻，初始透明，首帧后淡入）*/
+                /* width:100vw 覆盖完整屏幕宽（含 scrollbar gutter），避免 right:0 留白 */
+                #app{position:fixed;top:0;left:0;bottom:0;width:100vw;overflow:hidden;opacity:0;transition:opacity .25s;background:var(--page-bg)}
+                .sg-viewer-bar{position:fixed;top:0;left:0;width:100vw;z-index:100;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm);opacity:0;pointer-events:none;transition:opacity .25s}
                 .sg-viewer-bar.visible{opacity:1;pointer-events:auto}
                 .sg-viewer-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
                 .sg-viewer-title{flex:1;font-size:14px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
@@ -142,7 +143,7 @@
                 .sg-pdf-skeleton{display:flex;flex-direction:column;align-items:center;padding:16px 0 8px}
                 .sg-skel-page{width:94%;aspect-ratio:0.707;background:#fff;border:1px solid #e8e8e8;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
                 /* 播放条 */
-                .sg-player-bar{position:fixed;bottom:56px;left:0;right:0;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+                .sg-player-bar{position:fixed;bottom:56px;left:0;width:100vw;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
                 .sg-player-bar.visible{transform:translateY(0);opacity:1;pointer-events:auto}
                 .sg-player-controls{display:flex;align-items:center;gap:6px}
                 .sg-player-title{flex:1;font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;padding:0 2px}
@@ -158,7 +159,7 @@
                 .sg-player-seek::-webkit-slider-runnable-track{height:3px;border-radius:2px}
                 .sg-player-seek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--brand);border:none;cursor:pointer}
                 .sg-player-seek::-moz-range-track{height:3px;border-radius:2px;background:var(--border)}
-                .sg-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;height:56px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .25s}
+                .sg-bottom-nav{position:fixed;bottom:0;left:0;width:100vw;z-index:100;display:flex;height:56px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .25s}
                 .sg-bottom-nav.visible{opacity:1;pointer-events:auto}
                 .sg-bottom-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:56px;padding:0;background:none;border:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--text-muted)}
                 .sg-bottom-btn:active{background:var(--nav-hover)}
