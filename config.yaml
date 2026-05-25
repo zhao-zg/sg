@@ -3,6 +3,7 @@
 servers:
   # App 网页 CDN（Cloudflare Pages 托管）
   appPages:
+    - https://sg.1189.dpdns.org/
     - https://sg.07170501.xyz/
     - https://sg.bxg.dpdns.org/
 
