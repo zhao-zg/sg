@@ -1094,7 +1094,8 @@
             ? (songsData.categories.filter ? songsData.categories.filter(function(c){return c.name===last.catName;})[0] : null)
             : null;
           var catP = catMeta ? loadCat(catMeta) : Promise.resolve(null);
-          catP.then(function (cat) {
+          // catch 分离：loadCat 失败不中断链（分类加载失败只影响左右滑动，不影响歌曲恢复）
+          catP.catch(function () { return null; }).then(function (cat) {
             if (cat) _buildCatSongList(cat);
             return window.SongResources.resolvePdf(last.path);
           }).then(function (url) {
