@@ -1245,33 +1245,35 @@
         btn.style.visibility = 'hidden';
       }
     }
-    function _onResult(avail) {
-      // 只缓存"可用"结果：避免下载新资源后缓存 false 导致按钮不显示
-      if (avail) _whiteBtnAvailCache[whitePath] = true;
+    function _onResult(avail, cache) {
+      // cache=true 时写入缓存（true/false 均写），离线模式 false 不缓存（下载后需重新检查）
+      if (cache) _whiteBtnAvailCache[whitePath] = avail;
+      else if (avail) _whiteBtnAvailCache[whitePath] = true;
       avail ? _revealBtn() : _hideBtn();
     }
 
-    // 命中缓存（已确认可用）：直接同步显示，无需任何 I/O
-    if (_whiteBtnAvailCache[whitePath]) {
-      _revealBtn();
+    // 命中缓存：直接同步决定，无需任何 I/O
+    if (whitePath in _whiteBtnAvailCache) {
+      _whiteBtnAvailCache[whitePath] ? _revealBtn() : _hideBtn();
       return;
     }
 
     if (window.SongResources && window.SongResources.resolvePdf) {
       // 离线资源管理模式：本地有才显示，本地没有直接隐藏，无需 HEAD 请求
+      // false 不写缓存，确保下载资源后下次切歌能重新检测到
       window.SongResources.resolvePdf(whitePath).then(function (localUrl) {
         if (localUrl) {
-          _onResult(true);
+          _onResult(true, false);
           _preloadWhitePdf(whitePath, localUrl);
         } else {
-          _onResult(false);
+          _onResult(false, false);
         }
       });
     } else {
-      // 纯网络模式：HEAD 检查可达性
+      // 纯网络模式：HEAD 检查可达性，结果（true/false）均缓存，会话内只检查一次
       fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
-        .then(function (resp) { _onResult(resp.ok); })
-        .catch(function () { _onResult(false); });
+        .then(function (resp) { _onResult(resp.ok, true); })
+        .catch(function () { _onResult(false, true); });
     }
   }
 
