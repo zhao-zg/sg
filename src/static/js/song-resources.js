@@ -39,19 +39,16 @@
   };
 
   // ── 全局网络可达性（启动时探测一次，后续所有远程兜底均依赖此结果）──────────
-  // 探测目标：优先用 R2 地址，无 R2 则用 resourcePages，都没有则判定为不可达
+  // 探测目标：resourcePages（在线资源访问 CDN），未配置则视为不可达
   var _networkAvail = null; // null=检测中, true=可达, false=不可达
   var _networkCheckP = (function () {
-    var probe = null;
-    if (R2_ORIGINS.length > 0) {
-      probe = R2_ORIGINS[0] + PACKS_JSON_PATH + '?_net=' + Date.now();
-    } else {
-      var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
-      if (pages && pages.length > 0) {
-        probe = pages[0].replace(/\/$/, '') + '/version.json?_net=' + Date.now();
-      }
+    var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
+    if (!pages || pages.length === 0) {
+      // 未配置 resourcePages，兜底无意义，直接标记不可达
+      _networkAvail = false;
+      return Promise.resolve(false);
     }
-    if (!probe) { _networkAvail = false; return Promise.resolve(false); }
+    var probe = pages[0].replace(/\/$/, '') + '/version.json?_net=' + Date.now();
     return fetch(probe, { method: 'HEAD', cache: 'no-store' })
       .then(function (r) { _networkAvail = (r.ok || r.status === 304); return _networkAvail; })
       .catch(function () { _networkAvail = false; return false; });
