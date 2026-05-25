@@ -656,9 +656,9 @@
     if (titleEl) titleEl.textContent = label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
       wBtn.textContent = '白版';
       wBtn.classList.remove('active');
+      // visibility 由 _updateWhiteBtn 异步决定，不提前隐藏以避免闪烁
     }
     _saveLastSong(song, label || '');
     closeTocOverlay();
@@ -1175,9 +1175,9 @@
     if (titleEl) titleEl.textContent = entry.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
       wBtn.textContent = '白版';
       wBtn.classList.remove('active');
+      // visibility 由 _updateWhiteBtn 异步决定，不提前隐藏以避免闪烁
     }
     _updateWhiteBtn(currentSong);
     updateNavButtons();
@@ -1202,9 +1202,9 @@
     if (titleEl) titleEl.textContent = s.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
     if (wBtn) {
-      wBtn.style.visibility = 'hidden'; // 由 _updateWhiteBtn 异步决定
       wBtn.textContent = isWhiteMode ? '蓝版' : '白版';
       wBtn.classList.toggle('active', isWhiteMode);
+      // visibility 由 _updateWhiteBtn 异步决定，不提前隐藏以避免闪烁
     }
     _updateWhiteBtn(s);
     updateNavButtons();
@@ -1227,8 +1227,8 @@
       wBtn.style.visibility = 'hidden';
       return;
     }
-    // 先隐藏，异步确认可访问后再显示
-    wBtn.style.visibility = 'hidden';
+    // 不提前隐藏：异步期间保持当前可见性，确认可用才显示，确认不可用才隐藏
+    // 这样避免连续滑动时按钮因 hidden→visible 往复而闪烁
     var whitePath = song.whitePdf;
     var songPath  = song.path;
 
@@ -1236,6 +1236,12 @@
       var btn = document.getElementById('sgBtnWhite');
       if (btn && currentSong && currentSong.path === songPath) {
         btn.style.visibility = 'visible';
+      }
+    }
+    function _hideBtn() {
+      var btn = document.getElementById('sgBtnWhite');
+      if (btn && currentSong && currentSong.path === songPath) {
+        btn.style.visibility = 'hidden';
       }
     }
 
@@ -1248,15 +1254,15 @@
         } else {
           // 本地无资源：HEAD 检查网络/SW缓存可达性
           fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
-            .then(function (resp) { if (resp.ok) _revealBtn(); })
-            .catch(function () {});
+            .then(function (resp) { if (resp.ok) _revealBtn(); else _hideBtn(); })
+            .catch(function () { _hideBtn(); });
         }
       });
     } else {
       // 无 SongResources：HEAD 检查网络
       fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
-        .then(function (resp) { if (resp.ok) _revealBtn(); })
-        .catch(function () {});
+        .then(function (resp) { if (resp.ok) _revealBtn(); else _hideBtn(); })
+        .catch(function () { _hideBtn(); });
     }
   }
 
