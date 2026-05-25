@@ -13,8 +13,8 @@ servers:
 
   # 资源文件在线访问 CDN（Cloudflare Pages 托管，部署后填写）
   resourcePages: 
-    - https://sg-resource.07170501.xyz/
-    - https://sg-resource.1189.dpdns.org/
+  #  - https://sg-resource.07170501.xyz/
+  #  - https://sg-resource.1189.dpdns.org/
 
   # GitHub Release 镜像（可留空）
   githubMirrors: []
