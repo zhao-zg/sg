@@ -1291,8 +1291,8 @@
             var canvas = document.createElement('canvas');
             canvas.className = 'sg-pdf-page';
             canvas.width = vp.width; canvas.height = vp.height;
-            canvas.style.width = (vp.width / dpr) + 'px';
-            canvas.style.height = (vp.height / dpr) + 'px';
+            /* Removed explicit width to use CSS */
+            /* Removed explicit height to use CSS */
             var renderTask = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
             _activePreloadTasks.push(renderTask);
             renderTask.promise.then(function () {
@@ -1723,8 +1723,8 @@
               var canvas = document.createElement('canvas');
               canvas.className = 'sg-pdf-page';
               canvas.width = vp.width; canvas.height = vp.height;
-              canvas.style.width = (vp.width / dpr) + 'px';
-              canvas.style.height = (vp.height / dpr) + 'px';
+              /* Removed explicit width to use CSS */
+              /* Removed explicit height to use CSS */
               var renderTask2 = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
               _activePreloadTasks.push(renderTask2);
               renderTask2.promise.then(function () {
@@ -1888,8 +1888,8 @@
             canvas.className = 'sg-pdf-page';
             canvas.width = vp.width;
             canvas.height = vp.height;
-            canvas.style.width  = (vp.width  / dpr) + 'px';
-            canvas.style.height = (vp.height / dpr) + 'px';
+            /* Removed explicit width to use CSS */
+            /* Removed explicit height to use CSS */
             if (n === 1 && cachedPage1) {
               // 第1页已用预渲染 canvas 占位，渲染完后无感替换（精确尺寸）
               return _renderPageTask(page, canvas, vp, token).then(function (ok) {
