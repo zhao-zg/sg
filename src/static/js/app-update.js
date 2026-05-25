@@ -797,7 +797,7 @@
 
         html += '</div>'; // end box
 
-        var dlg = window.CX.openDialog({ id: dialogId, html: html });
+        var dlg = window.CX.openDialog({ id: dialogId, html: html, noMaskDismiss: true });
         if (!dlg) return function() {};
 
         // ── 面板切换 ──

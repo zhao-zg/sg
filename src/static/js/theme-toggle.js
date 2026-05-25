@@ -283,11 +283,12 @@
 
     // ── CX.openDialog：通用弹框工厂 ─────────────────────────────────────────
     // 统一处理：遮罩创建、lockOverlayScroll、backStack 注册、遮罩点击关闭。
-    // opts: { id, html, className, onClose }
-    //   id        — 重复打开守卫（可选）
-    //   html      — 遮罩内的 innerHTML
-    //   className — 遮罩 class，默认 'cx-dialog-mask'
-    //   onClose   — 关闭后回调（可选）
+    // opts: { id, html, className, onClose, noMaskDismiss }
+    //   id             — 重复打开守卫（可选）
+    //   html           — 遮罩内的 innerHTML
+    //   className      — 遮罩 class，默认 'cx-dialog-mask'
+    //   onClose        — 关闭后回调（可选）
+    //   noMaskDismiss  — true 时禁止点击遮罩空白区关闭（进行中的更新/下载等不可中断弹框）
     // 返回 { mask, close } 或 null（id 重复时）
     window.CX.openDialog = function(opts) {
         if (opts.id && document.getElementById(opts.id)) return null;
@@ -306,12 +307,14 @@
         window.CX.backStack.push(function() { _destroy(); });
         // 主动关闭（按钮/遮罩点击）：移除 DOM + 消耗 history 记录
         function close() { _destroy(); window.CX.backStack.pop(); }
-        // lockOverlayScroll 统一处理防滚动穿透 + 防点击穿透（touchend → close）
-        window.CX.lockOverlayScroll(mask, close);
-        // 桌面/鼠标端：click 处理（移动端因 touchend 已 preventDefault，不会重复触发）
-        mask.addEventListener('click', function(e) {
-            if (e.target === mask) { e.stopPropagation(); close(); }
-        });
+        // lockOverlayScroll：noMaskDismiss=true 时不传 onTapOverlay，禁止触摸遮罩关闭
+        window.CX.lockOverlayScroll(mask, opts.noMaskDismiss ? null : close);
+        // 桌面/鼠标端：click 处理（noMaskDismiss=true 时跳过）
+        if (!opts.noMaskDismiss) {
+            mask.addEventListener('click', function(e) {
+                if (e.target === mask) { e.stopPropagation(); close(); }
+            });
+        }
         return { mask: mask, close: close };
     };
 })();
