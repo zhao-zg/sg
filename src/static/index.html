@@ -86,7 +86,7 @@
                 .toc-panel{position:relative;z-index:1;width:100%;max-height:88vh;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -4px 24px rgba(0,0,0,.15)}
                 /* 隐藏 theme-toggle.js 注入的浮动按鈕（齿轮已移至内容页工具栏） */
                 .theme-toggle-btn{display:none!important}
-                #tocHomeLevel{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+                #tocHomeLevel{display:flex;flex-direction:column;min-height:0;overflow-y:auto;scrollbar-width:none}
                 #tocHomeLevel>.sg-home-search-bar{margin:12px 12px 8px}
                 #catView{display:none;flex:1;flex-direction:column;min-height:0}
                 #tocOverlay.cat-open #tocHomeLevel{display:none}
@@ -100,16 +100,16 @@
                 .sg-search-view-input-wrap{flex:1;display:flex;align-items:center;gap:6px;background:var(--surface-alt);border:1px solid var(--border);border-radius:18px;padding:5px 12px;min-width:0}
                 .sg-search-view-icon{font-size:14px;flex-shrink:0;color:var(--text-muted)}
                 .sg-search-view-input{flex:1;border:none;background:none;font:inherit;font-size:16px;color:var(--text);outline:none;min-width:0}
-                .sg-search-view-results{overflow-y:auto;flex:1}
+                .sg-search-view-results{overflow-y:auto;flex:1;scrollbar-width:none}
                 .sg-cat-bar{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
                 .sg-cat-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
                 .sg-cat-badge{flex:1;text-align:center;padding:4px 10px;background:none;color:var(--text);border-radius:12px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 4px}
                 .sg-cat-search-btn{padding:6px 10px;background:none;border:none;font-size:20px;cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;line-height:1}
                 .sg-cat-body{display:flex;flex:1;min-height:0;overflow:hidden}
-                .sg-section-col{width:40px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--border);background:var(--surface-alt);display:flex;flex-direction:column;align-items:center;padding:4px 0}
+                .sg-section-col{width:40px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--border);background:var(--surface-alt);display:flex;flex-direction:column;align-items:center;padding:4px 0;scrollbar-width:none}
                 .sg-section-btn{width:100%;padding:8px 0;background:none;border:none;font-size:13px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;font-weight:500}
                 .sg-section-btn.active{color:var(--brand);font-weight:700}
-                .sg-song-cards{flex:1;overflow-y:auto;min-width:0}
+                .sg-song-cards{flex:1;overflow-y:auto;min-width:0;scrollbar-width:none}
                 .sg-section{border-bottom:2px solid var(--border)}
                 .sg-song-card{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;gap:1px 8px;padding:12px 14px;border-bottom:1px solid var(--border);background:var(--surface);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
                 .sg-song-card:active{background:var(--nav-hover)}
@@ -132,7 +132,8 @@
                 .sg-action-btn:disabled{cursor:default}
                 .sg-action-icon{font-size:22px;color:var(--text)}
                 .sg-action-label{font-size:11px;color:var(--text-muted)}
-                .sg-canvas-wrap{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;background:var(--page-bg);transform:translateZ(0)}
+                .sg-canvas-wrap{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;background:var(--page-bg);transform:translateZ(0);scrollbar-width:none}
+                .sg-canvas-wrap::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
                 .sg-pdf-inner{min-height:100%;display:flex;flex-direction:column;justify-content:safe center;background:var(--page-bg,#fff)}
                 .sg-pdf-page{display:block;width:100%;height:auto;border-bottom:0}
                 .sg-loading{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:14px}
@@ -178,7 +179,7 @@
                 .sg-fp-bottom-mask{align-items:flex-end !important;padding:0 !important}
                 .sg-fp-hd-btn{width:56px;height:52px;background:none;border:none;font:inherit;font-size:14px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
                 .sg-fp-hd-btn:active{color:var(--brand)}
-                .sg-fp-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+                .sg-fp-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
                 .sg-fp-empty{padding:60px 20px;text-align:center;color:var(--text-muted);font-size:14px}
                 .sg-fp-item{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent;gap:10px}
                 .sg-fp-item:active{background:var(--nav-hover)}
@@ -237,7 +238,7 @@
         .sg-detail-header{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);flex-shrink:0}
         .sg-detail-header-title{flex:1;font-size:15px;font-weight:700;color:var(--text)}
         .sg-detail-close-btn{padding:4px 10px;background:none;border:none;font-size:20px;line-height:1;cursor:pointer;color:var(--text-muted);-webkit-tap-highlight-color:transparent}
-        .sg-detail-body{flex:1;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom,0)}
+        .sg-detail-body{flex:1;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom,0);scrollbar-width:none}
         .sg-detail-meta{padding:10px 16px 6px;border-bottom:1px solid var(--border)}
         .sg-detail-row{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:14px}
         .sg-detail-lbl{color:var(--text-muted);font-size:12px;min-width:36px;flex-shrink:0}
