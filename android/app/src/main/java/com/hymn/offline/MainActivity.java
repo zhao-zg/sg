@@ -20,7 +20,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeTTSPlugin.class);
         registerPlugin(CrashLogPlugin.class);
         super.onCreate(savedInstanceState);
-        
+
+        // 禁用 WebView 原生滚动条（彻底消除右侧白边）
+        getBridge().getWebView().setVerticalScrollBarEnabled(false);
+        getBridge().getWebView().setHorizontalScrollBarEnabled(false);
+
         // 设置状态栏颜色
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             Window window = getWindow();
