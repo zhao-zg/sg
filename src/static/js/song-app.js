@@ -1258,20 +1258,17 @@
     }
 
     if (window.SongResources && window.SongResources.resolvePdf) {
+      // 离线资源管理模式：本地有才显示，本地没有直接隐藏，无需 HEAD 请求
       window.SongResources.resolvePdf(whitePath).then(function (localUrl) {
         if (localUrl) {
-          // 本地 IndexedDB 有资源，直接显示并预加载
           _onResult(true);
           _preloadWhitePdf(whitePath, localUrl);
         } else {
-          // 本地无资源：HEAD 检查网络/SW缓存可达性
-          fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
-            .then(function (resp) { _onResult(resp.ok); })
-            .catch(function () { _onResult(false); });
+          _onResult(false);
         }
       });
     } else {
-      // 无 SongResources：HEAD 检查网络
+      // 纯网络模式：HEAD 检查可达性
       fetch(whitePath, { method: 'HEAD', cache: 'no-store' })
         .then(function (resp) { _onResult(resp.ok); })
         .catch(function () { _onResult(false); });
