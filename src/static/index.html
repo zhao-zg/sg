@@ -700,6 +700,7 @@
             var title = isInstall ? '📦 首次安装资源' : '🔄 更新到 v'+remoteVer;
             var dlg = window.CX.openDialog({
                 id: 'cxPwaCacheDlg',
+                noMaskDismiss: true,
                 html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
                     '<div style="font-size:15px;font-weight:600;margin-bottom:4px">'+title+'</div>' +
                     (isInstall
