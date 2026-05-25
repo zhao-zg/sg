@@ -38,6 +38,25 @@
     white: '白版合集', all: '蓝版PDF合集',
   };
 
+  // ── 全局网络可达性（启动时探测一次，后续所有远程兜底均依赖此结果）──────────
+  // 探测目标：优先用 R2 地址，无 R2 则用 resourcePages，都没有则判定为不可达
+  var _networkAvail = null; // null=检测中, true=可达, false=不可达
+  var _networkCheckP = (function () {
+    var probe = null;
+    if (R2_ORIGINS.length > 0) {
+      probe = R2_ORIGINS[0] + PACKS_JSON_PATH + '?_net=' + Date.now();
+    } else {
+      var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
+      if (pages && pages.length > 0) {
+        probe = pages[0].replace(/\/$/, '') + '/version.json?_net=' + Date.now();
+      }
+    }
+    if (!probe) { _networkAvail = false; return Promise.resolve(false); }
+    return fetch(probe, { method: 'HEAD', cache: 'no-store' })
+      .then(function (r) { _networkAvail = (r.ok || r.status === 304); return _networkAvail; })
+      .catch(function () { _networkAvail = false; return false; });
+  })();
+
   // ── IndexedDB ─────────────────────────────────────────────────────────────
 
   var _dbPromise = null;
@@ -1062,11 +1081,12 @@
     if (_objectUrls[key]) return Promise.resolve(_objectUrls[key]);
     return idbGet(STORE_FILES, key).then(function (buf) {
       if (!buf) {
-        var pages = window.CX_SERVERS && window.CX_SERVERS.resourcePages;
-        if (pages && pages.length > 0) {
-          return pages[0].replace(/\/$/, '') + '/' + key;
-        }
-        return null;
+        var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
+        if (!pages || pages.length === 0) return null;
+        // 等待启动时的网络探测结果；不可达则不走远程兜底，直接返回 null
+        return _networkCheckP.then(function (avail) {
+          return avail ? pages[0].replace(/\/$/, '') + '/' + key : null;
+        });
       }
       var ext  = key.split('.').pop().toLowerCase();
       var mime = { mp3: 'audio/mpeg', pdf: 'application/pdf', m4a: 'audio/mp4' }[ext] || 'application/octet-stream';
@@ -2593,6 +2613,8 @@
     importBackup:    importBackup,
     getDynamicCats:  getDynamicCats,
     resolveSongData: resolveSongData,
+    networkCheckP:   _networkCheckP,          // 供外部等待网络检测完成
+    get networkAvail() { return _networkAvail; }, // 供外部同步读取（null=检测中）
   };
 
 }(window));
