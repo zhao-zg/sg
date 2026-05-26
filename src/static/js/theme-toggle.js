@@ -840,6 +840,7 @@
                     var fontSize = localStorage.getItem('globalFontSize');
                     var highlights = localStorage.getItem('cx_highlights');
                     var firstUse = localStorage.getItem('cx_first_use');  // 保留赞助显示时间
+                    var footprints = localStorage.getItem('sg_footprints'); // 保留足迹
                     for (var i = localStorage.length - 1; i >= 0; i--) {
                         var k = localStorage.key(i); if (k) localStorage.removeItem(k);
                     }
@@ -847,6 +848,7 @@
                     if (fontSize)   localStorage.setItem('globalFontSize', fontSize);
                     if (highlights) localStorage.setItem('cx_highlights', highlights);
                     if (firstUse)   localStorage.setItem('cx_first_use', firstUse);
+                    if (footprints) localStorage.setItem('sg_footprints', footprints);
                 } catch(ex) {}
                 Promise.all(steps).then(function() {
                     // 完整页面重载而非 hash 切换，确保 SW 真正注销
