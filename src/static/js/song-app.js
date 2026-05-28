@@ -229,7 +229,7 @@
     initPwaResilience();
     // 自动弹出目录
     openTocOverlay();
-    fetch('songs/index.json?t=' + Date.now())
+    fetch('songs/index.json')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) {
         songsData = data;
@@ -332,6 +332,8 @@
   // 优化：空闲时预取前3个分类 JSON，加速搜索首次响应，避免用户搜索时才开始下载
   function _prefetchTopCats() {
     if (!songsData || !songsData.categories) return;
+    // 首次安装前不预取：避免与安装进度竞争带宽（3个分类合计 ~3.3MB），且安装时会重复下载
+    try { if (!localStorage.getItem('cx_pwa_version')) return; } catch(e) {}
     var cats = songsData.categories.slice(0, 3);
     var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 500); };
     ric(function () {
