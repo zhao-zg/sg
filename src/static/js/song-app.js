@@ -209,6 +209,8 @@
 
   // ── 初始化 ──────────────────────────────────────────────────────────────
   function init() {
+    // 伪装页不初始化，彻底阻止 JSON 等资源的 fetch
+    if (document.documentElement.classList.contains('cx-disguise')) return;
     buildCatView();
     buildViewer();
     initSearchOverlay();

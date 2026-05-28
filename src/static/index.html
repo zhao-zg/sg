@@ -356,18 +356,10 @@
     </div>
 
     <!-- 脚本 -->
-    <script src="js/image-utils.js"></script>
-    <script src="vendor/localforage.min.js"></script>
-    <script src="js/dev-console.js"></script>
-    <script src="js/theme-toggle.js"></script>
-    <script src="vendor/fflate.min.js"></script>
-    <script src="js/resource-pack.js"></script>
-    <script src="js/speech.js"></script>
-    <script src="js/nav-stack.js"></script>
+    <!-- 服务器配置始终先注入（只设置变量，无网络请求，伪装页无害） -->
     <script>/* CX_SERVERS_INJECT */</script>
-    <script src="js/song-resources.js"></script>
-    <script src="js/song-player.js"></script>
-    <script src="js/song-app.js"></script>
+    <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/song-app.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
 
     <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){
