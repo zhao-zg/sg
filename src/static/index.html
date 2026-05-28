@@ -23,15 +23,8 @@
     <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png">
     <title>诗歌</title>
     <link rel="stylesheet" href="css/style.css">
-    <!-- 优化：提前预加载核心 JS（下载提前到 head 解析阶段，执行顺序不变） -->
-    <link rel="preload" as="script" href="js/song-app.js">
-    <link rel="preload" as="script" href="js/theme-toggle.js">
-    <link rel="preload" as="script" href="js/song-resources.js">
-    <link rel="preload" as="script" href="vendor/localforage.min.js">
-    <link rel="preload" as="script" href="vendor/fflate.min.js">
-    <!-- 优化：空闲预取 PDF.js，消除首次打开诗歌的 ~750KB 冷启动等待 -->
-    <link rel="prefetch" as="script" href="vendor/pdfjs/pdf.min.js">
-    <link rel="prefetch" as="script" href="vendor/pdfjs/pdf.worker.min.js">
+    <!-- 伪装页不预加载 JS（静态 preload 会被预解析器提前触发，改为动态注入以支持拦截） -->
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;var h=document.head;[['preload','js/song-app.js'],['preload','js/theme-toggle.js'],['preload','js/song-resources.js'],['preload','vendor/localforage.min.js'],['preload','vendor/fflate.min.js'],['prefetch','vendor/pdfjs/pdf.min.js'],['prefetch','vendor/pdfjs/pdf.worker.min.js']].forEach(function(r){var l=document.createElement('link');l.rel=r[0];l.as='script';l.href=r[1];h.appendChild(l);});})();</script>
     <style>
         body{padding-bottom:16px}
         .container{padding:0;overflow:hidden}
