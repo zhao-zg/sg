@@ -8,6 +8,8 @@
   var currentCat = null;
   var currentSong = null;   // 当前打开的歌曲对象（含 path/whitePdf/whitePage）
   var isWhiteMode = false;
+  var _currentPdfUrl = null;  // 当前歌曲预缓存的 PDF URL（打开时异步 resolve）
+  var _currentMp3Url = null;  // 当前歌曲预缓存的 MP3 URL（打开时异步 resolve）
   var _renderToken = 0;     // 每次 renderPdf 自增，旧的异步回调检测到 token 变化则放弃
   var _pdfDocCache = {};    // path → PDFDocumentProxy，缓存已加载的 PDF 文档
   var _barHideTimer = null;
@@ -538,7 +540,7 @@
         '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnPlay" style="display:none"><span class="sg-bottom-icon">♪</span><span class="sg-bottom-label">播放</span></button>' +
-        '<button class="sg-bottom-btn" id="sgBtnFootprint"><span class="sg-bottom-icon">📍</span><span class="sg-bottom-label">足迹</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnMore"><span class="sg-bottom-icon">⋯</span><span class="sg-bottom-label">更多</span></button>' +
       '</div>';
 
     document.getElementById('sgBtnToc').addEventListener('click', function () {
@@ -556,7 +558,7 @@
         revealBars();
       }
     });
-    document.getElementById('sgBtnFootprint').addEventListener('click', openFootprintList);
+    document.getElementById('sgBtnMore').addEventListener('click', openMoreMenu);
     // 单击画布：若工具栏已显示则立即隐藏，否则显示
     document.getElementById('sgCanvasWrap').addEventListener('click', function () {
       var nav = document.getElementById('sgBottomNav');
@@ -674,6 +676,14 @@
     renderPdf(song.path);
     if (window.SongPlayer) {
       window.SongPlayer.load(currentSong, false, navigateSong, _catSongList);
+    }
+    // 预缓存分享用的 URL（初始变量，分享时直接读取无需重新 resolve）
+    _currentPdfUrl = null;
+    _currentMp3Url = null;
+    if (window.SongResources) {
+      window.SongResources.resolvePdf(song.path).then(function(u) { _currentPdfUrl = u; });
+      var _mp3Path = _getSongMp3Path(song);
+      if (_mp3Path) window.SongResources.resolveAudio(_mp3Path).then(function(u) { _currentMp3Url = u; });
     }
   }
 
@@ -827,6 +837,142 @@
     }, 1800);
   }
 
+  // ── MP3 路径辅助 ─────────────────────────────────────────────────────────
+  function _getSongMp3Path(song) {
+    if (!song || !song.path) return null;
+    var m = song.path.match(/^(\.\.\/resource\/)([^/]+)\/(.+)\.pdf$/);
+    if (!m) return null;
+    var letter = _CAT_LETTERS[m[2]];
+    if (!letter) return null;
+    return m[1] + 'MP3/' + letter + '/' + m[3] + '.mp3';
+  }
+
+  // ── 分享核心逻辑 ─────────────────────────────────────────────────────────
+  function _shareSongFile(url, filename, mime) {
+    if (!url) { _showFpToast('资源暂不可用'); return; }
+    if (url.indexOf('blob:') === 0) {
+      _shareBlobUrl(url, filename, mime);
+    } else {
+      _shareNetworkUrl(url, filename);
+    }
+  }
+
+  function _shareBlobUrl(blobUrl, filename, mime) {
+    fetch(blobUrl).then(function(r) { return r.arrayBuffer(); }).then(function(buf) {
+      var isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+      var Filesystem = isNative && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
+      var Share     = isNative && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+      if (isNative && Filesystem && Share) {
+        // Capacitor 路径：写临时文件 → Share → 异步清理
+        var bytes = new Uint8Array(buf);
+        var b64 = '';
+        var chunk = 8192;
+        for (var i = 0; i < bytes.length; i += chunk) {
+          b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        b64 = btoa(b64);
+        var tmpPath = 'sg_share/' + filename;
+        Filesystem.writeFile({ path: tmpPath, data: b64, directory: 'CACHE', recursive: true }).then(function(res) {
+          var uri = res && (res.uri || res.url);
+          if (!uri) { _showFpToast('分享失败'); return; }
+          return Share.share({ url: uri, title: filename, dialogTitle: '分享' }).finally(function() {
+            Filesystem.deleteFile({ path: tmpPath, directory: 'CACHE' }).catch(function() {});
+          });
+        }).catch(function() { _showFpToast('分享失败'); });
+      } else if (typeof navigator.share === 'function' && navigator.canShare) {
+        // Web Share API Level 2（文件）
+        var file = new File([buf], filename, { type: mime });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: filename }).catch(function(e) {
+            if (e && e.name !== 'AbortError') _shareBlobFallback(buf, filename, mime);
+          });
+          return;
+        }
+        _shareBlobFallback(buf, filename, mime);
+      } else {
+        _shareBlobFallback(buf, filename, mime);
+      }
+    }).catch(function() { _showFpToast('获取资源失败'); });
+  }
+
+  function _shareBlobFallback(buf, filename, mime) {
+    // 降级：触发浏览器下载
+    var blob = new Blob([buf], { type: mime });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() {
+      URL.revokeObjectURL(a.href);
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }, 2000);
+  }
+
+  function _shareNetworkUrl(url, title) {
+    var isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    var Share = isNative && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+    if (isNative && Share) {
+      Share.share({ url: url, title: title, dialogTitle: '分享' }).catch(function() {});
+    } else if (typeof navigator.share === 'function') {
+      navigator.share({ url: url, title: title }).catch(function(e) {
+        if (e && e.name !== 'AbortError') window.open(url, '_blank');
+      });
+    } else {
+      window.open(url, '_blank');
+    }
+  }
+
+  // ── 「更多」菜单 ─────────────────────────────────────────────────────────
+  function openMoreMenu() {
+    var hasSong = !!currentSong;
+    var songLabel = hasSong ? (currentSong.label || currentSong.path) : '';
+    var dis = hasSong ? '' : ' disabled';
+    var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
+      id: 'sgMoreMenuMask',
+      className: 'cx-dialog-mask sg-fp-bottom-mask',
+      html: [
+        '<div class="sg-fp-menu">',
+          '<div class="sg-fp-menu-title">更多</div>',
+          '<button class="sg-fp-menu-item" id="sgMoreFpAdd"' + dis + '>',
+            '<span class="sg-fp-menu-icon">📍</span><span>添加标记</span>',
+          '</button>',
+          '<button class="sg-fp-menu-item" id="sgMoreFpView">',
+            '<span class="sg-fp-menu-icon">📋</span><span>标记记录</span>',
+          '</button>',
+          '<hr style="margin:6px 16px;border:none;border-top:1px solid var(--border)">',
+          '<button class="sg-fp-menu-item" id="sgMoreSharePdf"' + dis + '>',
+            '<span class="sg-fp-menu-icon">📄</span><span>分享 PDF 乐谱</span>',
+          '</button>',
+          '<button class="sg-fp-menu-item" id="sgMoreShareMp3"' + dis + '>',
+            '<span class="sg-fp-menu-icon">🎵</span><span>分享 MP3 音频</span>',
+          '</button>',
+        '</div>'
+      ].join('')
+    });
+    if (!dlg) return;
+    document.getElementById('sgMoreFpAdd').addEventListener('click', function() {
+      if (_addFootprint()) { dlg.close(); _showFpToast('已添加标记'); }
+    });
+    document.getElementById('sgMoreFpView').addEventListener('click', function() {
+      dlg.close();
+      setTimeout(openFootprintList, 80);
+    });
+    document.getElementById('sgMoreSharePdf').addEventListener('click', function() {
+      if (!currentSong) return;
+      dlg.close();
+      var pdfFilename = (songLabel + '.pdf').replace(/[/\\:*?"<>|]/g, '_');
+      _shareSongFile(_currentPdfUrl, pdfFilename, 'application/pdf');
+    });
+    document.getElementById('sgMoreShareMp3').addEventListener('click', function() {
+      if (!currentSong) return;
+      dlg.close();
+      var mp3Filename = (songLabel + '.mp3').replace(/[/\\:*?"<>|]/g, '_');
+      _shareSongFile(_currentMp3Url, mp3Filename, 'audio/mpeg');
+    });
+  }
+
   function openFootprintMenu() {
     var hasSong = !!currentSong;
     var dlg = window.CX.openDialog({
@@ -834,12 +980,12 @@
       className: 'cx-dialog-mask sg-fp-bottom-mask',
       html: [
         '<div class="sg-fp-menu">',
-          '<div class="sg-fp-menu-title">足迹</div>',
+          '<div class="sg-fp-menu-title">标记</div>',
           '<button class="sg-fp-menu-item" id="sgFpAdd"' + (hasSong ? '' : ' disabled') + '>',
-            '<span class="sg-fp-menu-icon">＋</span><span>添加足迹</span>',
+            '<span class="sg-fp-menu-icon">＋</span><span>添加标记</span>',
           '</button>',
           '<button class="sg-fp-menu-item" id="sgFpView">',
-            '<span class="sg-fp-menu-icon">📋</span><span>查看足迹</span>',
+            '<span class="sg-fp-menu-icon">📋</span><span>查看标记</span>',
           '</button>',
         '</div>'
       ].join('')
@@ -848,7 +994,7 @@
     document.getElementById('sgFpAdd').addEventListener('click', function() {
       if (_addFootprint()) {
         dlg.close();
-        _showFpToast('已添加足迹');
+        _showFpToast('已添加标记');
       }
     });
     document.getElementById('sgFpView').addEventListener('click', function() {
@@ -871,7 +1017,7 @@
       if (!listEl) return;
       var selBtn = document.getElementById('sgFpSelectBtn');
       if (!fps.length) {
-        listEl.innerHTML = '<div class="sg-fp-empty">暂无足迹，去浏览诗歌吧～</div>';
+        listEl.innerHTML = '<div class="sg-fp-empty">暂无标记，去浏览诗歌吧～</div>';
         if (selBtn) selBtn.style.visibility = 'hidden';
         return;
       }
@@ -917,7 +1063,7 @@
         '<div class="sg-fp-panel">',
           '<div class="sg-fp-header">',
             '<button class="sg-fp-hd-btn" id="sgFpClose">×</button>',
-            '<div class="sg-fp-hd-title">足迹记录</div>',
+            '<div class="sg-fp-hd-title">标记记录</div>',
             '<button class="sg-fp-hd-btn" id="sgFpSelectBtn">选择</button>',
           '</div>',
           '<div class="sg-fp-add-bar" id="sgFpAddBar" style="display:none">',
@@ -946,7 +1092,7 @@
       document.getElementById('sgFpAddBtn').addEventListener('click', function() {
         _addFootprint();
         renderList();
-        _showFpToast('已添加足迹');
+        _showFpToast('已添加标记');
       });
     }
 
