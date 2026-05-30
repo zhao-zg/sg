@@ -1078,10 +1078,6 @@
             '<div class="sg-fp-hd-title">标记记录</div>',
             '<button class="sg-fp-hd-btn" id="sgFpSelectBtn">选择</button>',
           '</div>',
-          '<div class="sg-fp-add-bar" id="sgFpAddBar" style="display:none">',
-            '<div class="sg-fp-add-label" id="sgFpAddLabel"></div>',
-            '<button class="sg-fp-add-btn" id="sgFpAddBtn">添加</button>',
-          '</div>',
           '<div class="sg-fp-list" id="sgFpList"></div>',
           '<div class="sg-fp-act-bar" id="sgFpActBar" style="display:none">',
             '<button class="sg-fp-act-btn" id="sgFpAllBtn">全选</button>',
@@ -1094,19 +1090,6 @@
     if (!dlg) return;
 
     renderList();
-
-    // 初始化添加栏
-    var addBar = document.getElementById('sgFpAddBar');
-    var addLabel = document.getElementById('sgFpAddLabel');
-    if (currentSong && addBar && addLabel) {
-      addLabel.textContent = '➕ ' + (currentSong.label || currentSong.path);
-      addBar.style.display = '';
-      document.getElementById('sgFpAddBtn').addEventListener('click', function() {
-        _addFootprint();
-        renderList();
-        _showFpToast('已添加标记');
-      });
-    }
 
     document.getElementById('sgFpClose').addEventListener('click', dlg.close);
 
