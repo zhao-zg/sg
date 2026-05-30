@@ -8,8 +8,6 @@
   var currentCat = null;
   var currentSong = null;   // 当前打开的歌曲对象（含 path/whitePdf/whitePage）
   var isWhiteMode = false;
-  var _currentPdfUrl = null;  // 当前歌曲预缓存的 PDF URL（打开时异步 resolve）
-  var _currentMp3Url = null;  // 当前歌曲预缓存的 MP3 URL（打开时异步 resolve）
   var _renderToken = 0;     // 每次 renderPdf 自增，旧的异步回调检测到 token 变化则放弃
   var _pdfDocCache = {};    // path → PDFDocumentProxy，缓存已加载的 PDF 文档
   var _barHideTimer = null;
@@ -677,14 +675,6 @@
     if (window.SongPlayer) {
       window.SongPlayer.load(currentSong, false, navigateSong, _catSongList);
     }
-    // 预缓存分享用的 URL（初始变量，分享时直接读取无需重新 resolve）
-    _currentPdfUrl = null;
-    _currentMp3Url = null;
-    if (window.SongResources) {
-      window.SongResources.resolvePdf(song.path).then(function(u) { _currentPdfUrl = u; });
-      var _mp3Path = _getSongMp3Path(song);
-      if (_mp3Path) window.SongResources.resolveAudio(_mp3Path).then(function(u) { _currentMp3Url = u; });
-    }
   }
 
   function toggleWhiteMode() {
@@ -960,16 +950,25 @@
       setTimeout(openFootprintList, 80);
     });
     document.getElementById('sgMoreSharePdf').addEventListener('click', function() {
-      if (!currentSong) return;
-      dlg.close();
+      if (!currentSong || !window.SongResources) return;
+      var snap = currentSong;
       var pdfFilename = (songLabel + '.pdf').replace(/[/\\:*?"<>|]/g, '_');
-      _shareSongFile(_currentPdfUrl, pdfFilename, 'application/pdf');
+      dlg.close();
+      // 实时 resolve：优先本地 IDB 资源，降级网络 URL，没有则提示
+      window.SongResources.resolvePdf(snap.path).then(function(url) {
+        _shareSongFile(url, pdfFilename, 'application/pdf');
+      });
     });
     document.getElementById('sgMoreShareMp3').addEventListener('click', function() {
-      if (!currentSong) return;
-      dlg.close();
+      if (!currentSong || !window.SongResources) return;
+      var mp3Path = _getSongMp3Path(currentSong);
+      if (!mp3Path) { dlg.close(); _showFpToast('该分类暂无音频资源'); return; }
       var mp3Filename = (songLabel + '.mp3').replace(/[/\\:*?"<>|]/g, '_');
-      _shareSongFile(_currentMp3Url, mp3Filename, 'audio/mpeg');
+      dlg.close();
+      // 实时 resolve：优先本地 IDB 资源，降级网络 URL，没有则提示
+      window.SongResources.resolveAudio(mp3Path).then(function(url) {
+        _shareSongFile(url, mp3Filename, 'audio/mpeg');
+      });
     });
   }
 
