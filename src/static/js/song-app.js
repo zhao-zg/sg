@@ -734,7 +734,6 @@
         '<div class="sg-detail-panel">' +
           '<div class="sg-detail-header">' +
             '<span class="sg-detail-header-title">歌曲详情</span>' +
-            '<button class="sg-detail-close-btn" id="sgDetailClose">✕</button>' +
           '</div>' +
           '<div class="sg-detail-body">' +
             '<div class="sg-detail-meta">' +
@@ -750,7 +749,6 @@
         '</div>'
     });
       if (!dlg) return;
-      document.getElementById('sgDetailClose').addEventListener('click', dlg.close);
       dlg.mask.addEventListener('click', function (e) {
         var hd = e.target.closest('.sg-detail-sec-hd');
         if (!hd) return;
