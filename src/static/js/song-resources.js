@@ -239,8 +239,85 @@
 
   // ── 状态查询 ──────────────────────────────────────────────────────────────
 
+  /**
+   * 根据 pack 元信息推导其在 STORE_FILES 中的 key 前缀列表。
+   * 与 deletePack() 中的前缀逻辑保持一致。
+   */
+  function _packPrefixes(pack) {
+    var prefixList = [];
+    if (pack.type === 'mp3') {
+      prefixList.push('resource/MP3/' + pack.bookLetter + '/');
+    } else if (pack.type === 'pdf-white') {
+      prefixList.push('resource/white/');
+    } else if (pack.type === 'combined') {
+      var _pinyin = pack.pinyin || pack.id;
+      prefixList.push('resource/MP3/' + pack.bookLetter + '/');
+      prefixList.push('resource/' + _pinyin + '/');
+    } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
+      ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
+        prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
+      });
+    } else {
+      var bookPath = pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter;
+      prefixList.push('resource/' + bookPath + '/');
+    }
+    if (pack.type === 'combined' && pack.book) {
+      prefixList.push('songs/' + pack.book + '.json');
+    }
+    return prefixList;
+  }
+
+  /**
+   * 写入 STORE_PACKS 安装记录，附带 fileCount + prefixes，用于后续一致性校验。
+   * 若 STORE_FILES 中被淘汰（Android WebView 存储压力），isPackInstalled 可据此自愈。
+   */
+  function _writeInstalledRecord(pack, fileCount) {
+    var rec = {
+      packId: pack.id,
+      installedAt: Date.now(),
+      fileCount: fileCount,
+      prefixes: _packPrefixes(pack)
+    };
+    return idbPut(STORE_PACKS, pack.id, rec);
+  }
+
   function isPackInstalled(packId) {
-    return idbGet(STORE_PACKS, packId).then(function (v) { return !!v; }).catch(function () { return false; });
+    return idbGet(STORE_PACKS, packId).then(function (v) {
+      if (!v) return false;
+      // 老记录无 prefixes：视为已安装，等下次下载/修复流程补全字段
+      if (!v.prefixes || v.prefixes.length === 0) return true;
+      // 校验 STORE_FILES 中至少还有一个前缀下的文件存在；否则视为被淘汰，删除记录自愈
+      return openDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx  = db.transaction(STORE_FILES, 'readonly');
+          var req = tx.objectStore(STORE_FILES).getAllKeys();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror   = function () { reject(req.error); };
+        });
+      }).then(function (keys) {
+        var prefixes = v.prefixes;
+        var found = keys.some(function (k) {
+          for (var i = 0; i < prefixes.length; i++) {
+            if (String(k).startsWith(prefixes[i])) return true;
+          }
+          return false;
+        });
+        if (found) return true;
+        // 自愈：删除孤儿记录，并记一条日志
+        console.warn('[SongResources] 自愈：pack "' + packId + '" 记录存在但文件已丢失，移除安装记录');
+        return openDb().then(function (db) {
+          return new Promise(function (resolve) {
+            var tx = db.transaction(STORE_PACKS, 'readwrite');
+            tx.oncomplete = function () { resolve(false); };
+            tx.onerror    = function () { resolve(false); };
+            tx.objectStore(STORE_PACKS).delete(packId);
+          });
+        });
+      }).catch(function () {
+        // 校验失败时保守处理：仍视为已安装，避免误删
+        return true;
+      });
+    }).catch(function () { return false; });
   }
 
   function getBookStatus(bookLetter) {
@@ -324,7 +401,7 @@
             return;
           }
           if (onProgress) onProgress(0.97, 0, 'write');
-          idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+          return _writeInstalledRecord(pack, extractedFiles.length + newlyExtracted.length)
             .then(function () { return idbDelPartial(pack.id); })
             .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); })
             .catch(reject);
@@ -632,7 +709,7 @@
 
         if (needed.length === 0) {
           // 全部已提取，只需写 STORE_PACKS 记录
-          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+          return _writeInstalledRecord(pack, extractedFiles.length)
             .then(function () { return idbDelPartial(pack.id); })
             .then(function () { if (onProgress) onProgress(1, 0, 'done'); });
         }
@@ -771,7 +848,7 @@
               if (needIdx >= needed.length) {
                 // 全部完成
                 if (onProgress) onProgress(0.97, 0, 'write');
-                return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+                return _writeInstalledRecord(pack, extractedFiles.length + newlyExtracted.length)
                   .then(function () { return idbDelPartial(pack.id); })
                   .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); });
               }
@@ -913,34 +990,11 @@
     return getManifest().then(function (manifest) {
       var pack = (manifest.packs || []).find(function (p) { return p.id === packId; });
       if (!pack) return;
-      // 计算需要删除的文件前缀列表（同 filePrefixes 逻辑保持一致）
-      var prefixList = [];
-      if (pack.type === 'mp3') {
-        prefixList.push('resource/MP3/' + pack.bookLetter + '/');
-      } else if (pack.type === 'pdf-white') {
-        prefixList.push('resource/white/');
-      } else if (pack.type === 'combined') {
-        var _pinyin = pack.pinyin || pack.id;
-        prefixList.push('resource/MP3/' + pack.bookLetter + '/');
-        prefixList.push('resource/' + _pinyin + '/');
-      } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
-        ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
-          prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
-        });
-      } else {
-        var bookPath = pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter;
-        prefixList.push('resource/' + bookPath + '/');
-      }
+      var prefixList = _packPrefixes(pack);
       // 串行删除各前缀下的文件，再移除 STORE_PACKS 记录
       return prefixList.reduce(function (p, prefix) {
         return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
       }, Promise.resolve())
-        .then(function () {
-          // combined 包：同时删除生成的 songs JSON
-          if (pack.type === 'combined' && pack.book) {
-            return idbDeleteByPrefix(STORE_FILES, 'songs/' + pack.book + '.json');
-          }
-        })
         .then(function () {
           return openDb().then(function (db) {
             return new Promise(function (resolve, reject) {
@@ -2433,24 +2487,24 @@
           getManifest().then(function (manifest) {
             var packs    = manifest.packs || [];
             var inferred = {};
+            var inferredCounts = {};
             var now      = Date.now();
             packs.forEach(function (p) {
-              if (p.type === 'combined') {
-                var _pinyin = p.pinyin || p.id;
-                if (importedKeys.some(function (k) {
-                  return k.indexOf('resource/MP3/' + p.bookLetter + '/') === 0 ||
-                         k.indexOf('resource/' + _pinyin + '/') === 0;
-                })) {
-                  inferred[p.id] = { packId: p.id, installedAt: now };
-                }
-                return;
-              }
-              var prefix;
-              if (p.type === 'mp3')           prefix = 'resource/MP3/' + p.bookLetter + '/';
-              else if (p.type === 'pdf-white') prefix = 'resource/white/';
-              else prefix = 'resource/' + (p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter) + '/';
-              if (importedKeys.some(function (k) { return k.indexOf(prefix) === 0; })) {
-                inferred[p.id] = { packId: p.id, installedAt: now };
+              var prefixes = _packPrefixes(p);
+              var hit = prefixes.some(function (pfx) {
+                return importedKeys.some(function (k) { return k.indexOf(pfx) === 0; });
+              });
+              if (hit) {
+                var count = 0;
+                prefixes.forEach(function (pfx) {
+                  importedKeys.forEach(function (k) { if (k.indexOf(pfx) === 0) count++; });
+                });
+                inferred[p.id] = {
+                  packId: p.id,
+                  installedAt: now,
+                  fileCount: count,
+                  prefixes: prefixes
+                };
               }
             });
             var promises = Object.keys(inferred).map(function (packId) {
