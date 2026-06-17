@@ -16,6 +16,14 @@
 (function (win) {
   'use strict';
 
+  // ── 持久化存储（iOS PWA 关键）──────────────────────────────────────────────
+  // 请求 "persistent" 模式，大幅降低 iOS 静默清除 IndexedDB 的概率
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().then(function (granted) {
+      console.log('[SongResources] 持久化存储: ' + (granted ? '已授权' : '被拒绝'));
+    }).catch(function () {});
+  }
+
   // ── 配置 ──────────────────────────────────────────────────────────────────
 
   // R2 地址：支持单个字符串或数组，自动测速选最快
@@ -76,7 +84,7 @@
         }
       };
       req.onsuccess  = function (e) { resolve(e.target.result); };
-      req.onerror    = function (e) { reject(e.target.error); };
+      req.onerror    = function (e) { _dbPromise = null; reject(e.target.error); }; // 允许重试
     });
     return _dbPromise;
   }
@@ -1073,11 +1081,23 @@
 
   var _objectUrls = {};
 
+  // iOS PWA 进入后台时 blob URL 可能被系统回收，回前台时清空缓存强制重建
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      Object.keys(_objectUrls).forEach(function (k) {
+        try { URL.revokeObjectURL(_objectUrls[k]); } catch (e) {}
+      });
+      _objectUrls = {};
+    }
+  });
+
   function resolveFromIdb(relPath) {
     var key = normalizeKey(relPath);
     if (_objectUrls[key]) return Promise.resolve(_objectUrls[key]);
     return idbGet(STORE_FILES, key).then(function (buf) {
       if (!buf) {
+        // 驱逐检测：若文件不在 IDB 但对应包标记为已安装，说明数据被系统清除
+        _detectEviction(key);
         var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
         if (!pages || pages.length === 0) return null;
         // 等待启动时的网络探测结果；不可达则不走远程兜底，直接返回 null
@@ -1091,6 +1111,41 @@
       _objectUrls[key] = url;
       return url;
     }).catch(function () { return null; });
+  }
+
+  // 驱逐检测：异步检查文件 key 是否属于某个已安装的包，若是则清除该包记录
+  var _evictionChecked = {}; // 避免重复检查同一个 packId
+  function _detectEviction(fileKey) {
+    if (!_manifestCache || !_manifestCache.packs) return;
+    var packs = _manifestCache.packs;
+    packs.forEach(function (pack) {
+      if (_evictionChecked[pack.id]) return;
+      var prefixes = _packFilePrefixes(pack);
+      var matches = prefixes.some(function (pfx) { return fileKey.startsWith(pfx); });
+      if (!matches) return;
+      _evictionChecked[pack.id] = true;
+      // 检查该包是否标记为已安装
+      isPackInstalled(pack.id).then(function (installed) {
+        if (!installed) return;
+        console.warn('[SongResources] 驱逐检测: 包 ' + pack.id + ' 标记为已安装但文件数据已丢失，清除记录');
+        openDb().then(function (db) {
+          return new Promise(function (resolve) {
+            var tx = db.transaction(STORE_PACKS, 'readwrite');
+            tx.oncomplete = resolve;
+            tx.onerror    = resolve;
+            tx.objectStore(STORE_PACKS).delete(pack.id);
+          });
+        }).then(function () {
+          // 清除对应的 ObjectURL 缓存
+          Object.keys(_objectUrls).forEach(function (k) {
+            if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
+              try { URL.revokeObjectURL(_objectUrls[k]); } catch (e) {}
+              delete _objectUrls[k];
+            }
+          });
+        });
+      });
+    });
   }
 
   function resolveAudio(relPath) { return resolveFromIdb(relPath); }
@@ -2593,6 +2648,111 @@
     });
   }
 
+  // ── 完整性校验（检测 iOS 静默驱逐 IDB 数据）────────────────────────────────
+  // 检查 STORE_PACKS 中标记为已安装的包是否在 STORE_FILES 中确实有文件数据。
+  // 如果文件被系统清除，则清除对应的 pack 记录，使 UI 正确显示"未下载"。
+
+  function _packFilePrefixes(pack) {
+    var prefixes = [];
+    if (pack.type === 'mp3') {
+      prefixes.push('resource/MP3/' + pack.bookLetter + '/');
+    } else if (pack.type === 'pdf-white') {
+      prefixes.push('resource/white/');
+    } else if (pack.type === 'combined') {
+      prefixes.push('resource/MP3/' + pack.bookLetter + '/');
+      prefixes.push('resource/' + (pack.pinyin || pack.id) + '/');
+    } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
+      ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
+        prefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
+      });
+    } else {
+      prefixes.push('resource/' + (pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter) + '/');
+    }
+    return prefixes;
+  }
+
+  function verifyIntegrity() {
+    return Promise.all([
+      openDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var req = db.transaction(STORE_PACKS, 'readonly').objectStore(STORE_PACKS).getAll();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror   = function () { reject(req.error); };
+        });
+      }),
+      openDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var req = db.transaction(STORE_FILES, 'readonly').objectStore(STORE_FILES).getAllKeys();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror   = function () { reject(req.error); };
+        });
+      }),
+      getManifest().catch(function () { return null; }),
+    ]).then(function (results) {
+      var packRecords = results[0];
+      var fileKeys    = results[1];
+      var manifest    = results[2];
+      if (!packRecords.length || !manifest) return { checked: 0, evicted: 0 };
+
+      // 构建文件 key 集合用于快速查找
+      var fileSet = {};
+      fileKeys.forEach(function (k) { fileSet[k] = true; });
+
+      var packs = manifest.packs || [];
+      var evictedIds = [];
+
+      packRecords.forEach(function (record) {
+        var pack = packs.find(function (p) { return p.id === record.packId; });
+        if (!pack) return; // manifest 中找不到对应包定义，跳过
+        var prefixes = _packFilePrefixes(pack);
+        // 检查是否有至少一个文件存在
+        var hasFile = fileKeys.some(function (k) {
+          return prefixes.some(function (pfx) { return k.startsWith(pfx); });
+        });
+        if (!hasFile) {
+          evictedIds.push(pack.id);
+        }
+      });
+
+      if (evictedIds.length === 0) return { checked: packRecords.length, evicted: 0 };
+
+      // 清除被驱逐的 pack 记录
+      console.warn('[SongResources] 检测到 ' + evictedIds.length + ' 个包数据被系统清除:', evictedIds);
+      return openDb().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx = db.transaction(STORE_PACKS, 'readwrite');
+          tx.oncomplete = function () {
+            // 同时清除对应的 ObjectURL 缓存
+            evictedIds.forEach(function (pid) {
+              var pack = packs.find(function (p) { return p.id === pid; });
+              if (!pack) return;
+              var prefixes = _packFilePrefixes(pack);
+              Object.keys(_objectUrls).forEach(function (k) {
+                if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
+                  try { URL.revokeObjectURL(_objectUrls[k]); } catch (e) {}
+                  delete _objectUrls[k];
+                }
+              });
+            });
+            resolve({ checked: packRecords.length, evicted: evictedIds.length, ids: evictedIds });
+          };
+          tx.onerror = function () { reject(tx.error); };
+          evictedIds.forEach(function (id) { tx.objectStore(STORE_PACKS).delete(id); });
+        });
+      });
+    }).catch(function (err) {
+      console.warn('[SongResources] verifyIntegrity 跳过:', err.message);
+      return { checked: 0, evicted: 0, error: err.message };
+    });
+  }
+
+  // 启动时异步执行完整性校验（不阻塞其他逻辑）
+  verifyIntegrity().then(function (result) {
+    if (result.evicted > 0) {
+      console.warn('[SongResources] 完整性校验：' + result.evicted + ' 个包数据已丢失，已重置状态');
+    }
+  });
+
   // ── 暴露 ──────────────────────────────────────────────────────────────────
 
   win.SongResources = {
@@ -2610,6 +2770,7 @@
     importBackup:    importBackup,
     getDynamicCats:  getDynamicCats,
     resolveSongData: resolveSongData,
+    verifyIntegrity: verifyIntegrity,
     networkCheckP:   _networkCheckP,          // 供外部等待网络检测完成
     get networkAvail() { return _networkAvail; }, // 供外部同步读取（null=检测中）
   };
