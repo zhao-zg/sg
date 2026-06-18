@@ -5,10 +5,19 @@
 - [song-resources.js](file://src/static/js/song-resources.js)
 - [song-app.js](file://src/static/js/song-app.js)
 - [sw.js](file://src/static/sw.js)
-- [main_sw.js](file://src/templates/main_sw.js)
-- [package.json](file://package.json)
-- [capacitor.config.json](file://capacitor.config.json)
+- [main_sw.js](src/templates/main_sw.js)
+- [package.json](package.json)
+- [capacitor.config.json](capacitor.config.json)
+- [scan-songs.js](tools/scan-songs.js)
+- [pack-resources.js](tools/pack-resources.js)
 </cite>
+
+## 更新摘要
+**变更内容**
+- 新增知识卡导出索引文件功能的详细说明
+- 扩展离线存储API能力，支持更丰富的离线内容类型
+- 增强备份和恢复功能，支持综合包和知识卡内容
+- 更新数据库操作API，支持多类型资源管理
 
 ## 目录
 1. [简介](#简介)
@@ -25,6 +34,8 @@
 
 本文档详细介绍了诗歌应用的离线存储管理系统，重点涵盖IndexedDB数据库的使用、文件存储和检索机制。该系统提供了完整的离线资源管理功能，包括音频文件、PDF乐谱的下载、存储和访问。
 
+**更新** 系统现已扩展支持知识卡导出索引文件功能，增强了离线存储API的能力，支持更丰富的离线内容类型，包括综合包和个人收集的内容。
+
 系统采用IndexedDB作为主要的离线存储解决方案，结合Service Worker缓存策略，实现了高效的数据持久化和快速的资源访问。核心功能包括：
 
 - IndexedDB数据库操作API（idbGet、idbPut、idbPutFiles）
@@ -32,6 +43,7 @@
 - ZIP文件流式解压和存储
 - 资源完整性验证和清理
 - 备份和恢复功能
+- 知识卡导出索引文件功能
 
 ## 项目结构
 
@@ -44,17 +56,21 @@ SR[song-resources.js<br/>离线存储核心]
 SA[song-app.js<br/>应用集成]
 SW[sw.js<br/>基础Service Worker]
 MSW[main_sw.js<br/>主应用Service Worker]
-end
+END
 subgraph "配置文件"
 PJ[package.json<br/>依赖管理]
 CC[capacitor.config.json<br/>Capacitor配置]
-end
+END
 subgraph "存储结构"
 IDB[IndexedDB数据库<br/>sg-resources v2]
 FILES[FILES对象存储<br/>文件数据]
 PACKS[PACKS对象存储<br/>包元数据]
 TEMP[TEMP对象存储<br/>临时数据]
-end
+END
+subgraph "工具模块"
+SCAN[scan-songs.js<br/>索引生成]
+PACK[pack-resources.js<br/>资源打包]
+END
 SR --> IDB
 SA --> SR
 SW --> SR
@@ -62,6 +78,8 @@ MSW --> SR
 IDB --> FILES
 IDB --> PACKS
 IDB --> TEMP
+SCAN --> SA
+PACK --> SR
 ```
 
 **图表来源**
@@ -126,24 +144,28 @@ graph TB
 subgraph "应用层"
 UI[用户界面]
 APP[应用逻辑]
-end
+KC[知识卡导出]
+END
 subgraph "存储管理层"
 RES[资源管理器]
 DB[数据库接口]
 CACHE[缓存管理]
-end
+BACKUP[备份恢复]
+END
 subgraph "底层存储"
 IDB[IndexedDB]
 FS[文件系统]
 SW[Service Worker缓存]
-end
+END
 UI --> APP
 APP --> RES
 RES --> DB
 RES --> CACHE
+RES --> BACKUP
 DB --> IDB
 CACHE --> SW
-CACHE --> FS
+BACKUP --> FS
+KC --> BACKUP
 ```
 
 **图表来源**
@@ -154,6 +176,7 @@ CACHE --> FS
 - **资源管理器**: 负责资源的下载、存储和检索
 - **数据库接口**: 提供统一的IndexedDB访问接口
 - **缓存管理**: 管理Service Worker缓存和内存缓存
+- **备份恢复**: 支持知识卡导出和索引文件管理
 - **存储适配层**: 支持多种存储后端（IndexedDB、文件系统）
 
 ## 详细组件分析
@@ -327,6 +350,67 @@ Backup-->>User : 恢复完成
 **章节来源**
 - [song-resources.js:2250-2614](file://src/static/js/song-resources.js#L2250-L2614)
 
+### 知识卡导出索引文件功能
+
+**新增** 系统现已支持知识卡导出索引文件功能，扩展了离线存储API的能力：
+
+```mermaid
+flowchart TD
+Start([知识卡导出]) --> LoadManifest[加载资源清单]
+LoadManifest --> FilterPacks[过滤已安装包]
+FilterPacks --> GenerateIndex[生成索引文件]
+GenerateIndex --> ExportZip[导出ZIP包]
+ExportZip --> SaveFile[保存文件]
+SaveFile --> Complete[导出完成]
+```
+
+**图表来源**
+- [song-resources.js:1304-1547](file://src/static/js/song-resources.js#L1304-L1547)
+
+**章节来源**
+- [song-resources.js:1296-1547](file://src/static/js/song-resources.js#L1296-L1547)
+
+### 索引文件生成工具
+
+系统提供了专门的工具来生成索引文件：
+
+```mermaid
+flowchart TD
+Scan[扫描资源目录] --> ParsePDF[解析PDF文件]
+ParsePDF --> ExtractText[提取文本内容]
+ExtractText --> BuildIndex[构建索引结构]
+BuildIndex --> WriteFiles[写入JSON文件]
+WriteFiles --> GenerateIndex[生成index.json]
+GenerateIndex --> Complete[生成完成]
+```
+
+**图表来源**
+- [scan-songs.js:69-104](file://tools/scan-songs.js#L69-L104)
+
+**章节来源**
+- [scan-songs.js:1-104](file://tools/scan-songs.js#L1-104)
+
+### 资源打包和分发
+
+系统支持多种类型的资源打包和分发：
+
+```mermaid
+flowchart TD
+Resource[资源文件] --> ScanDir[扫描目录]
+ScanDir --> CollectFiles[收集文件列表]
+CollectFiles --> BuildZip[构建ZIP包]
+BuildZip --> SplitPacks[拆分资源包]
+SplitPacks --> GenerateManifest[生成清单文件]
+GenerateManifest --> Deploy[部署到CDN]
+Deploy --> Complete[打包完成]
+```
+
+**图表来源**
+- [pack-resources.js:74-423](file://tools/pack-resources.js#L74-L423)
+
+**章节来源**
+- [pack-resources.js:1-423](file://tools/pack-resources.js#L1-L423)
+
 ## 依赖关系分析
 
 ### 外部依赖
@@ -339,18 +423,22 @@ subgraph "核心依赖"
 IDX[indexedDB API]
 PDF[pdfjs-dist]
 ZIP[jszip/fflate]
-end
+END
 subgraph "平台集成"
 CAP[Capacitor]
 SW[Service Worker]
 PWA[PWA特性]
-end
+END
 subgraph "应用功能"
 SR[SongResources]
 SA[SongApp]
 SWJS[sw.js]
 MSWJS[main_sw.js]
-end
+END
+subgraph "工具链"
+SCAN[scan-songs.js]
+PACK[pack-resources.js]
+END
 SR --> IDX
 SR --> ZIP
 SA --> PDF
@@ -358,6 +446,8 @@ SWJS --> SW
 MSWJS --> SW
 CAP --> SR
 PWA --> SR
+SCAN --> SA
+PACK --> SR
 ```
 
 **图表来源**
@@ -370,23 +460,27 @@ graph TB
 subgraph "核心模块"
 SR[song-resources.js]
 SA[song-app.js]
-end
+END
 subgraph "工具模块"
 SW[sw.js]
 MSW[main_sw.js]
 CFG[配置文件]
-end
+SCAN[scan-songs.js]
+PACK[pack-resources.js]
+END
 subgraph "存储模块"
 IDB[IndexedDB]
 CACHE[缓存]
 FS[文件系统]
-end
+END
 SR --> IDB
 SR --> CACHE
 SA --> SR
 SW --> CACHE
 MSW --> CACHE
 CFG --> SR
+SCAN --> SA
+PACK --> SR
 ```
 
 **图表来源**
@@ -437,6 +531,15 @@ CacheBoth --> ReturnMem
 2. **数据清理策略**: 定期检查和清理无效数据
 3. **完整性验证**: 检测系统驱动的存储清理并相应调整状态
 
+### 知识卡导出优化
+
+**新增** 知识卡导出功能采用了专门的优化策略：
+
+1. **选择性导出**: 支持按资源包选择导出，减小文件体积
+2. **流式写入**: 使用File System Access API进行流式写入
+3. **内存控制**: 限制内存峰值，避免大文件导出时的内存溢出
+4. **进度反馈**: 提供详细的导出进度和状态反馈
+
 **章节来源**
 - [song-resources.js:19-25](file://src/static/js/song-resources.js#L19-L25)
 - [song-resources.js:2674-2747](file://src/static/js/song-resources.js#L2674-L2747)
@@ -472,6 +575,16 @@ CacheBoth --> ReturnMem
 2. 检查系统存储空间
 3. 优化资源包大小
 
+#### 知识卡导出失败
+
+**新增** 症状**: 知识卡导出过程中出现错误
+
+**排查步骤**:
+1. 检查已安装的资源包数量
+2. 验证File System Access API支持
+3. 确认足够的磁盘空间
+4. 检查ZIP压缩过程中的内存使用
+
 ### 调试工具
 
 系统提供了多种调试和监控工具：
@@ -503,6 +616,7 @@ Monitor --> UI[可视化界面]
 2. **内存使用监控**: 监控ArrayBuffer和Blob的内存使用
 3. **数据库性能**: 跟踪事务执行时间和成功率
 4. **网络性能**: 监控请求延迟和成功率
+5. **知识卡导出监控**: 跟踪导出过程的内存和时间消耗
 
 ## 结论
 
@@ -512,5 +626,6 @@ Monitor --> UI[可视化界面]
 2. **性能**: 采用流式处理和内存优化技术，提供流畅的用户体验
 3. **可维护性**: 模块化设计使得代码易于理解和维护
 4. **扩展性**: 支持新的存储后端和功能扩展
+5. **丰富性**: 新增的知识卡导出索引文件功能，支持更丰富的离线内容类型
 
-该系统为移动设备上的离线应用提供了优秀的参考实现，特别是在处理大文件和复杂数据结构方面展现了出色的性能和可靠性。
+**更新** 该系统现已扩展支持知识卡导出功能，为移动设备上的离线应用提供了更加全面的参考实现，特别是在处理大文件、复杂数据结构和多样化内容类型方面展现了出色的性能和可靠性。
