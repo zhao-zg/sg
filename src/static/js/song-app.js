@@ -204,7 +204,7 @@
 
   function _clearSearchView() {
     if (_searchInputEl) { _searchInputEl.value = ''; _searchInputEl.blur(); }
-    if (_searchResultsEl) _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）或歌词关键词（≥2字）</div>';
+    if (_searchResultsEl) _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）或歌词关键词</div>';
   }
 
   // ── 初始化 ──────────────────────────────────────────────────────────────
@@ -2161,7 +2161,7 @@
   var _searchTimer = null;
   function onSearchInput(q) {
     clearTimeout(_searchTimer);
-    if (!q) { _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）/ 歌词关键词（≥2字）/ 简谱（如 5553）</div>'; return; }
+    if (!q) { _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）/ 歌词关键词 / 简谱（如 5553）</div>'; return; }
     _searchTimer = setTimeout(function () {
       // 若有未加载的分类，先全量加载再搜
       loadAllCats().then(function () { renderSearchResults(searchSongs(q), q); });
@@ -2191,7 +2191,7 @@
             jianpuSnippet: getSnippet(song.jianpu, q),
             snippet: escHtml((song.firstVerse || '').slice(0, 60))
           });
-        } else if (!isNum && !isJianpu && q.length >= 2) {
+        } else if (!isNum && !isJianpu && q.length >= 1) {
           // 在完整歌词+歌名中搜索（lyrics 包含所有歌词，不仅是第一节）
           var lyrics = song.lyrics || song.firstVerse || '';
           var searchIn = lyrics + ' ' + (song.title || '');
