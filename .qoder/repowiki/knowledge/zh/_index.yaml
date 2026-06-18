@@ -2,7 +2,7 @@
 schema_version: 1
 locale: zh-CN
 branch: master
-exported_at: "2026-06-17T06:30:36Z"
+exported_at: "2026-06-18T10:26:58Z"
 modules:
     "":
         dir_name: 离线诗歌应用全栈交付平台
@@ -23,8 +23,8 @@ modules:
         related_to:
             - path: web_pwa
     web_pwa:
-        dir_name: 诗歌 PWA 应用与离线资源管理
-        title: 诗歌 PWA 应用与离线资源管理
+        dir_name: 诗歌 PWA 离线应用
+        title: 诗歌 PWA 离线应用
         scope:
             - src/
         source_files: []

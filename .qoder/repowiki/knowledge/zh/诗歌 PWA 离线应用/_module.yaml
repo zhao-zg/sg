@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: web_pwa
-title: 诗歌 PWA 应用与离线资源管理
+title: 诗歌 PWA 离线应用
 scope:
     - src/
 source_files: []
