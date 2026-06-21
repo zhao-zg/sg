@@ -50,6 +50,15 @@
     }
   }
 
+  // ── 超时保护：防止 Promise 永远挂起导致 splash 卡死 ──────────────────────
+  function _withTimeout(promise, ms, label) {
+    var timer;
+    var timeout = new Promise(function (_, reject) {
+      timer = setTimeout(function () { reject(new Error((label || '操作') + ' 超时 (' + ms + 'ms)')); }, ms);
+    });
+    return Promise.race([promise, timeout]).then(function (val) { clearTimeout(timer); return val; }, function (err) { clearTimeout(timer); throw err; });
+  }
+
   // ── 共享引用数据（作者档案 / 经节文本，懒加载）─────────────────────────
   var _authorsData = null;   // songs/authors.json → { 中文名: {bio, age} }
   var _versesData  = null;   // songs/verses.json  → { 经节引用: 解析文本 }
@@ -231,7 +240,7 @@
     initPwaResilience();
     // 自动弹出目录
     openTocOverlay();
-    fetch('songs/index.json')
+    _withTimeout(fetch('songs/index.json'), 5000, '加载目录索引')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (data) {
         songsData = data;
@@ -1239,11 +1248,11 @@
           var catMeta = last.catName && songsData && songsData.categories
             ? (songsData.categories.filter ? songsData.categories.filter(function(c){return c.name===last.catName;})[0] : null)
             : null;
-          var catP = catMeta ? loadCat(catMeta) : Promise.resolve(null);
+          var catP = catMeta ? _withTimeout(loadCat(catMeta), 4000, '加载分类') : Promise.resolve(null);
           // catch 分离：loadCat 失败不中断链（分类加载失败只影响左右滑动，不影响歌曲恢复）
           catP.catch(function () { return null; }).then(function (cat) {
             if (cat) _buildCatSongList(cat);
-            return window.SongResources.resolvePdf(last.path);
+            return _withTimeout(window.SongResources.resolvePdf(last.path), 4000, '解析PDF路径');
           }).then(function (url) {
             if (url) { _doOpenPdf(last, last.label || ''); }
             else { _tryOpenD001(); }
@@ -1261,7 +1270,7 @@
       ? songsData.categories.find(function (c) { return c.name === '大本'; })
       : null;
     if (!dbCat) { _revealApp(); return; }
-    loadCat(dbCat).then(function (cat) {
+    _withTimeout(loadCat(dbCat), 4000, '加载大本分类').then(function (cat) {
       if (!cat || !cat.songs) { _revealApp(); return; }
       _buildCatSongList(cat); // 建立 _catSongList 使左右滑动可用
       var song = null;
@@ -1276,7 +1285,7 @@
         catName: '大本', lyrics: song.lyrics || '', author: song.author || '',
         thought: song.thought || '', background: song.background || '', scripture: song.scripture || ''
       };
-      window.SongResources.resolvePdf(song.path).then(function (url) {
+      _withTimeout(window.SongResources.resolvePdf(song.path), 4000, '解析D001路径').then(function (url) {
         if (url) { _doOpenPdf(songObj, label); }
         else { _revealApp(); } // 没有下载资源，显示初始提示界面
       }).catch(function () { _revealApp(); });
@@ -2314,8 +2323,8 @@
 
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
 
-  // 全局兜底：10 秒内若 splash 仍未移除（任何异常导致 _revealApp 未执行），强制隐藏
-  setTimeout(function () { _revealApp(); }, 10000);
+  // 全局兜底：5 秒内若 splash 仍未移除（任何异常导致 _revealApp 未执行），强制隐藏
+  setTimeout(function () { _revealApp(); }, 5000);
 
   window.SongApp = { openPdf: openPdf, searchSongs: searchSongs };
 })();
