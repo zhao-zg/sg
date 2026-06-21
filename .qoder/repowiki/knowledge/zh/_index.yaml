@@ -2,13 +2,105 @@
 schema_version: 1
 locale: zh-CN
 branch: master
-exported_at: "2026-06-18T11:03:28Z"
+nodes_managed: true
+exported_at: "2026-06-21T14:28:58Z"
 modules:
     "":
         dir_name: 离线诗歌应用全栈交付平台
         title: 离线诗歌应用全栈交付平台
         scope: []
         source_files: []
+        children:
+            - tools
+            - web_pwa
+        depends_on: []
+        related_to: []
+    build_system:
+        dir_name: 全栈构建与多端分发体系
+        title: 全栈构建与多端分发体系
+        scope: []
+        source_files:
+            - main.py
+            - package.json
+            - .github/workflows/deploy.yml
+            - .github/workflows/android-release-offline.yml
+            - capacitor.config.json
+            - tools/pack-resources.js
+            - tools/scan-songs.js
+            - DEPLOYMENT.md
+        children: []
+        depends_on: []
+        related_to: []
+    configuration_system:
+        dir_name: 配置系统：分层架构与多端适配
+        title: 配置系统：分层架构与多端适配
+        scope: []
+        source_files:
+            - config.yaml
+            - main.py
+            - capacitor.config.json
+            - package.json
+            - src/static/index.html
+            - lovehymn-dev2/app/src/main/java/pri/prepare/lovehymn/server/entity/Setting.java
+            - lovehymn-dev2/app/src/main/java/pri/prepare/lovehymn/client/SettingDialog.java
+        children: []
+        depends_on: []
+        related_to: []
+    dependency_management:
+        dir_name: 多语言混合依赖管理体系
+        title: 多语言混合依赖管理体系
+        scope: []
+        source_files:
+            - package.json
+            - package-lock.json
+            - lovehymn-dev2/app/build.gradle
+            - lovehymn-dev2/build.gradle
+            - lovehymn-dev2/settings.gradle
+            - lovehymn-dev2/gradle/wrapper/gradle-wrapper.properties
+            - requirements.txt
+            - capacitor.config.json
+        children: []
+        depends_on: []
+        related_to: []
+    error_handling:
+        dir_name: 错误处理与崩溃恢复机制
+        title: 错误处理与崩溃恢复机制
+        scope: []
+        source_files:
+            - android/app/src/main/java/com/hymn/offline/CrashReporter.java
+            - android/app/src/main/java/com/hymn/offline/CrashLogPlugin.java
+            - src/static/js/song-resources.js
+            - src/static/js/app-update.js
+            - src/static/js/dev-console.js
+            - lovehymn-dev2/app/src/main/java/pri/prepare/lovehymn/server/entity/Logger.java
+            - lovehymn-dev2/app/src/main/java/pri/prepare/lovehymn/client/tool/Tool.java
+        children: []
+        depends_on: []
+        related_to: []
+    frontend_style:
+        dir_name: 前端视觉风格与主题系统
+        title: 前端视觉风格与主题系统
+        scope: []
+        source_files:
+            - src/static/css/style.css
+            - src/static/js/theme-toggle.js
+            - lovehymn-dev2/app/src/main/res/values/styles.xml
+            - lovehymn-dev2/app/src/main/res/values/colors.xml
+            - lovehymn-dev2/app/src/main/res/values/custom_theme_attrs.xml
+            - lovehymn-dev2/app/src/main/res/values/dimens.xml
+        children: []
+        depends_on: []
+        related_to: []
+    logging_system:
+        dir_name: 日志与崩溃追踪系统
+        title: 日志与崩溃追踪系统
+        scope: []
+        source_files:
+            - src/static/js/dev-console.js
+            - android/app/src/main/java/com/hymn/offline/CrashReporter.java
+            - android/app/src/main/java/com/hymn/offline/CrashLogPlugin.java
+            - android/app/src/main/java/com/hymn/offline/MainActivity.java
+            - src/static/js/song-app.js
         children: []
         depends_on: []
         related_to: []
@@ -23,8 +115,8 @@ modules:
         related_to:
             - path: web_pwa
     web_pwa:
-        dir_name: 诗歌 PWA 离线应用
-        title: 诗歌 PWA 离线应用
+        dir_name: 诗歌 PWA 应用与离线资源管理
+        title: 诗歌 PWA 应用与离线资源管理
         scope:
             - src/
         source_files: []
