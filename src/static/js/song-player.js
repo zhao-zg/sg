@@ -33,6 +33,7 @@
   var _catSongListRef = null; // 外部 _catSongList 引用，用于随机播放
   var _playerShown = false;   // 用户已点击播放，播放条已激活
   var _autoPlayNext = false;  // 顺序/ended 后等下一首 canplay 自动播放
+  var _loadId = 0;            // 加载序号，用于丢弃过期的异步回调
 
   // ── DOM 引用（懒加载）────────────────────────────────────────────────────
   function _barEl()   { return document.getElementById('sgPlayerBar'); }
@@ -159,8 +160,10 @@
   });
 
   _audio.addEventListener('error', function () {
-    // 该曲没有 MP3，隐藏播放条
-    _hideBar();
+    // 仅当 error 属于当前加载时才隐藏；过期 error（旧 src 中断等）不影响新歌曲
+    // 通过 _loadId 在 load/updateSong 中递增，此处无法判断归属，
+    // 改为：仅清空 src 和暂停，不隐藏导航播放按钮
+    _audio.pause();
   });
 
   // ── 按模式导航（prev/next 按鈕 + ended 共用）─────────────────────────
@@ -248,6 +251,7 @@
     var mp3 = _pdfToMp3(song && song.path);
     if (!mp3) { _hideBar(); return; }
     _currentSong = song;
+    var myLoadId = ++_loadId;
     var t = _titleEl();
     if (t) t.textContent = song.label || song.title || '';
     _playerShown = false;
@@ -262,13 +266,18 @@
       ? win.SongResources.resolveAudio(mp3)
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
+      // 丢弃过期回调：如果期间又切了歌，本次结果不再生效
+      if (myLoadId !== _loadId) return;
       if (!localUrl) {
-        // 无本地资源：隐藏导航播放按钮，等用户点播放时再提示
+        // 无本地资源：仍显示导航播放按钮，点击时 togglePlay 会提示下载
         var navPlay = document.getElementById('sgBtnPlay');
-        if (navPlay) navPlay.style.display = 'none';
+        if (navPlay) navPlay.style.display = '';
         return;
       }
       _setAudioSrc(mp3, localUrl);
+      // 主动显示播放按钮，不依赖 canplay（canplay 作为兜底再次确认）
+      var navPlay = document.getElementById('sgBtnPlay');
+      if (navPlay) navPlay.style.display = '';
       if (autoPlay) {
         _showBar();
         _audio.play().catch(function () {});
@@ -288,6 +297,7 @@
     var shouldPlay = wasPlaying || !!autoPlay || _autoPlayNext;
     _autoPlayNext = false;
     _currentSong = song;
+    var myLoadId = ++_loadId;
     var t = _titleEl();
     if (t) t.textContent = song.label || song.title || '';
     if (!shouldPlay) {
@@ -302,8 +312,9 @@
       ? win.SongResources.resolveAudio(mp3)
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
+      // 丢弃过期回调
+      if (myLoadId !== _loadId) return;
       if (!localUrl) {
-        _hideBar();
         if (shouldPlay) {
           var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
           if (letter && win.SongResources && win.SongResources.promptDownload)
@@ -312,6 +323,9 @@
         return;
       }
       _setAudioSrc(mp3, localUrl);
+      // 主动显示播放按钮
+      var navPlay = document.getElementById('sgBtnPlay');
+      if (navPlay) navPlay.style.display = '';
       if (shouldPlay) {
         _audio.addEventListener('canplay', function _once() {
           _audio.removeEventListener('canplay', _once);
