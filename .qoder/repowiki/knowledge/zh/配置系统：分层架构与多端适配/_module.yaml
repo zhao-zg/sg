@@ -1,0 +1,14 @@
+schema_version: 1
+module_path: configuration_system
+title: 配置系统：分层架构与多端适配
+scope: []
+source_files:
+    - config.yaml
+    - main.py
+    - package.json
+    - capacitor.config.json
+    - src/static/index.html
+    - src/static/js/song-resources.js
+    - lovehymn-dev2/app/src/main/AndroidManifest.xml
+depends_on: []
+related_to: []
