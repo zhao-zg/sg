@@ -12,10 +12,12 @@ servers:
     - https://sg-res.11891189.xyz
     - https://sg-res.zhf.dpdns.org
 
-  # 资源文件在线访问 CDN（Cloudflare Pages 托管，部署后填写）
-  resourcePages: 
-  #  - https://sg-resource.07170501.xyz/
-  #  - https://sg-resource.1189.dpdns.org/
+  # 资源文件在线访问 CDN（Cloudflare Pages 托管，项目名 sg-resource）
+  # 注意：必须填写真实部署的 sg-resource Pages 域名（自定义域或 *.pages.dev），
+  # 否则 App 不知道资源地址、且启动网络探测失败，在线资源兜底会被完全禁用。
+  resourcePages:
+  - https://sg-resource.07170501.xyz/
+  - https://sg-resource.1189.dpdns.org/
 
   # GitHub Release 镜像（可留空）
   githubMirrors: []

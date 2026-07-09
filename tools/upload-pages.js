@@ -249,9 +249,22 @@ async function main() {
   // 注意：白版 PDF（resource/white/）只上传 split/ 子目录，跳过整本原始 PDF
   // _headers 不作为普通资产上传，而是在 deployment formData 中单独提交（与 wrangler 一致）
   console.log('正在扫描 resource/ ...');
+  // 跨域与缓存头：作为 _headers 文件一并上传到资源 Pages 根目录，
+  // 使 App 跨域（sg-resource.* 与 sg.* 不同源）fetch 资源时不被浏览器 CORS 拦截。
   const HEADERS_TEXT = '/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=86400\n';
+  const RESOURCE_VERSION = { version: '1.0', generatedAt: new Date().toISOString() };
   const entries = [
-    ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: '/resource' + f.urlPath, content: null })),
+    // 注意：manifest 路径不要以 "/" 开头（与 wrangler 一致）。
+    // 原代码写成 '/resource/...'（带前导斜杠），Cloudflare Pages 直接上传 API
+    // 可能无法正确映射路径，导致资源在线上 404 / 远端兜底失效。
+    ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: 'resource' + f.urlPath, content: null })),
+    // 根目录 version.json：供 App 启动时网络可达性探测（HEAD /version.json）。
+    // 原代码未上传该文件，导致探测 /version.json 返回 404 -> _networkAvail=false -> 远端兜底被禁用。
+    { filePath: null, urlPath: 'version.json', mime: 'application/json',
+      content: Buffer.from(JSON.stringify(RESOURCE_VERSION), 'utf8') },
+    // 根目录 _headers：声明跨域与缓存策略（替代原先依赖 CF Dashboard 手工配置）
+    { filePath: null, urlPath: '_headers', mime: 'text/plain; charset=utf-8',
+      content: Buffer.from(HEADERS_TEXT, 'utf8') },
   ];
   console.log(`共 ${entries.length} 个文件`);
 
