@@ -1,0 +1,13 @@
+schema_version: 1
+module_path: frontend_style
+title: 双轨制前端视觉风格与主题系统
+scope: []
+source_files:
+    - src/static/css/style.css
+    - src/static/js/theme-toggle.js
+    - lovehymn-dev2/app/src/main/res/values/styles.xml
+    - lovehymn-dev2/app/src/main/res/values/colors.xml
+    - lovehymn-dev2/app/src/main/res/values/custom_theme_attrs.xml
+    - lovehymn-dev2/app/src/main/res/values/dimens.xml
+depends_on: []
+related_to: []

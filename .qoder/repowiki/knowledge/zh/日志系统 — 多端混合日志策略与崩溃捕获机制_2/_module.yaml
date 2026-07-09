@@ -1,0 +1,12 @@
+schema_version: 1
+module_path: logging_system
+title: 日志系统 — 多端混合日志策略与崩溃捕获机制
+scope: []
+source_files:
+    - src/static/js/dev-console.js
+    - android/app/src/main/java/com/hymn/offline/CrashReporter.java
+    - android/app/src/main/java/com/hymn/offline/CrashLogPlugin.java
+    - lovehymn-dev2/app/src/main/java/pri/prepare/lovehymn/server/entity/Logger.java
+    - lovehymn-dev2/app/src/main/java/pri/prepare/lovehymn/server/function/SdCardTool.java
+depends_on: []
+related_to: []

@@ -1,0 +1,15 @@
+schema_version: 1
+module_path: build_system
+title: 全栈构建与多端分发体系
+scope: []
+source_files:
+    - main.py
+    - package.json
+    - .github/workflows/android-release-offline.yml
+    - .github/workflows/deploy.yml
+    - capacitor.config.json
+    - lovehymn-dev2/app/build.gradle
+    - release.bat
+    - DEPLOYMENT.md
+depends_on: []
+related_to: []

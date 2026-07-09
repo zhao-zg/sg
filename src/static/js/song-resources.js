@@ -1113,7 +1113,30 @@
     }).catch(function () { return null; });
   }
 
-  // 驱逐检测：异步检查文件 key 是否属于某个已安装的包，若是则清除该包记录
+  // 检查某包是否仍有任意文件残留在 STORE_FILES 中。
+  // 用于区分「个别文件缺失」（某首诗歌本就没有对应音频/乐谱，属正常）
+  // 与「整包被系统静默清除」（iOS 驱逐 IDB，需重置记录）。
+  function _packHasAnyFile(prefixes) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var req = db.transaction(STORE_FILES, 'readonly').objectStore(STORE_FILES).getAllKeys();
+        req.onsuccess = function () {
+          var keys = req.result || [];
+          var has = keys.some(function (k) {
+            return prefixes.some(function (pfx) { return k.startsWith(pfx); });
+          });
+          resolve(has);
+        };
+        // 查询失败时保守处理：认为仍有文件，不删除记录
+        req.onerror = function () { resolve(true); };
+      });
+    });
+  }
+
+  // 驱逐检测：异步检查文件 key 是否属于某个已安装的包。
+  // 注意：单个文件缺失 ≠ 整包被系统清除。只有该包「一个文件都不剩」时才判定为
+  // 系统驱逐并清除记录；否则（如某首诗歌本就没有对应音频）会误删整包记录，
+  // 导致「已下载」被错误回退为「未下载/资源不全」。
   var _evictionChecked = {}; // 避免重复检查同一个 packId
   function _detectEviction(fileKey) {
     if (!_manifestCache || !_manifestCache.packs) return;
@@ -1127,21 +1150,28 @@
       // 检查该包是否标记为已安装
       isPackInstalled(pack.id).then(function (installed) {
         if (!installed) return;
-        console.warn('[SongResources] 驱逐检测: 包 ' + pack.id + ' 标记为已安装但文件数据已丢失，清除记录');
-        openDb().then(function (db) {
-          return new Promise(function (resolve) {
-            var tx = db.transaction(STORE_PACKS, 'readwrite');
-            tx.oncomplete = resolve;
-            tx.onerror    = resolve;
-            tx.objectStore(STORE_PACKS).delete(pack.id);
-          });
-        }).then(function () {
-          // 清除对应的 ObjectURL 缓存
-          Object.keys(_objectUrls).forEach(function (k) {
-            if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
-              try { URL.revokeObjectURL(_objectUrls[k]); } catch (e) {}
-              delete _objectUrls[k];
-            }
+        // 仅当该包「一个文件都不剩」时才判定为系统驱逐
+        _packHasAnyFile(prefixes).then(function (hasAny) {
+          if (hasAny) {
+            // 只是个别文件缺失（如该诗歌无对应音频），不是系统驱逐，不处理
+            return;
+          }
+          console.warn('[SongResources] 驱逐检测: 包 ' + pack.id + ' 标记为已安装但文件数据已全部丢失，清除记录');
+          openDb().then(function (db) {
+            return new Promise(function (resolve) {
+              var tx = db.transaction(STORE_PACKS, 'readwrite');
+              tx.oncomplete = resolve;
+              tx.onerror    = resolve;
+              tx.objectStore(STORE_PACKS).delete(pack.id);
+            });
+          }).then(function () {
+            // 清除对应的 ObjectURL 缓存
+            Object.keys(_objectUrls).forEach(function (k) {
+              if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
+                try { URL.revokeObjectURL(_objectUrls[k]); } catch (e) {}
+                delete _objectUrls[k];
+              }
+            });
           });
         });
       });
