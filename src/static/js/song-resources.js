@@ -661,6 +661,7 @@
           var CHECKPOINT_EVERY   = 10;
           var bytesReceived    = 0;
           var fatalErr         = null;
+          var writeErr         = null; // 个别文件写入 IDB 失败（与流式下载的 writeErr 一致）
           var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
 
           function _checkpoint() {
@@ -778,6 +779,10 @@
               if (fatalErr) return Promise.reject(fatalErr);
               if (needIdx >= needed.length) {
                 // 全部完成
+                if (writeErr) {
+                  // 有文件写入 IDB 失败：整包不应标记为「已下载」，交给重试/失败流程
+                  return Promise.reject(writeErr);
+                }
                 if (onProgress) onProgress(0.97, 0, 'write');
                 return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
                   .then(function () { return idbDelPartial(pack.id); })
@@ -824,6 +829,10 @@
                     return idbPut(STORE_FILES, entry.name, finalBuf).then(function () {
                       newlyExtracted.push(entry.name);
                       if (newlyExtracted.length - _checkpointedCount >= CHECKPOINT_EVERY) _checkpoint();
+                      return processNext();
+                    }).catch(function (e) {
+                      if (!writeErr) writeErr = e;
+                      // 文件写入失败：继续写完其余文件以保留 checkpoint，但最终会因 writeErr 失败
                       return processNext();
                     });
                   });

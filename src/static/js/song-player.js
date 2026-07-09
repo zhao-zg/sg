@@ -75,6 +75,39 @@
     return match[1] + 'MP3/' + letter + '/' + match[3] + '.mp3';
   }
 
+  // 轻量 toast（复用 song-app 的 .sg-fp-toast 样式）
+  function _toast(msg) {
+    var t = document.createElement('div');
+    t.className = 'sg-fp-toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function () { t.classList.add('show'); }, 10);
+    setTimeout(function () {
+      t.classList.remove('show');
+      setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 300);
+    }, 1800);
+  }
+
+  // 无本地音频时的处理：区分「整包未下载」与「整包已下载但本歌无对应音频」
+  // - 整包未下载              → 提示下载
+  // - 整包已下载但本歌无音频（正常：该诗歌本就没有录制）→ 置灰播放键 + 提示「本诗歌暂无音频」，不弹下载
+  function _handleNoAudio(letter, shouldPlay) {
+    // 清空可能残留的上一段音频 src，避免误播上一首
+    try { _audio.pause(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
+    var navPlay = document.getElementById('sgBtnPlay');
+    var installedP = (win.SongResources && win.SongResources.isPackInstalled)
+      ? win.SongResources.isPackInstalled('mp3-' + letter)
+      : Promise.resolve(false);
+    installedP.then(function (installed) {
+      if (installed) {
+        if (navPlay) { navPlay.disabled = true; navPlay.style.opacity = '0.4'; }
+        if (shouldPlay) _toast('本诗歌暂无音频');
+      } else if (shouldPlay && win.SongResources && win.SongResources.promptDownload) {
+        win.SongResources.promptDownload(letter, 'mp3');
+      }
+    });
+  }
+
   // ── 播放模式循环 ─────────────────────────────────────────────────────────
   var _MODES = ['once', 'seq', 'loop', 'random'];
   var _MODE_ICONS  = { once: '单次', seq: '顺序', loop: '单循', random: '随机' };
@@ -268,15 +301,18 @@
     resolveP.then(function (localUrl) {
       // 丢弃过期回调：如果期间又切了歌，本次结果不再生效
       if (myLoadId !== _loadId) return;
+      var navPlay = document.getElementById('sgBtnPlay');
+      if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
       if (!localUrl) {
-        // 无本地资源：仍显示导航播放按钮，点击时 togglePlay 会提示下载
-        var navPlay = document.getElementById('sgBtnPlay');
+        // 无本地音频：清空上一首残留 src（避免误播），并按「整包是否已下载」决定提示
+        try { _audio.pause(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
         if (navPlay) navPlay.style.display = '';
+        var _lm = mp3.match(/\/MP3\/([^/]+)\//); var _letter = _lm ? _lm[1] : '';
+        if (_letter) _handleNoAudio(_letter, false);
         return;
       }
       _setAudioSrc(mp3, localUrl);
       // 主动显示播放按钮，不依赖 canplay（canplay 作为兜底再次确认）
-      var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) navPlay.style.display = '';
       if (autoPlay) {
         _showBar();
@@ -314,17 +350,16 @@
     resolveP.then(function (localUrl) {
       // 丢弃过期回调
       if (myLoadId !== _loadId) return;
+      var navPlay = document.getElementById('sgBtnPlay');
+      if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
       if (!localUrl) {
-        if (shouldPlay) {
-          var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
-          if (letter && win.SongResources && win.SongResources.promptDownload)
-            win.SongResources.promptDownload(letter, 'mp3');
-        }
+        if (navPlay) navPlay.style.display = '';
+        var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
+        if (letter) _handleNoAudio(letter, shouldPlay);
         return;
       }
       _setAudioSrc(mp3, localUrl);
       // 主动显示播放按钮
-      var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) navPlay.style.display = '';
       if (shouldPlay) {
         _audio.addEventListener('canplay', function _once() {
@@ -342,8 +377,7 @@
           var mp3 = _pdfToMp3(_currentSong.path);
           var lm = mp3 ? mp3.match(/\/MP3\/([^/]+)\//) : null;
           var letter = lm ? lm[1] : null;
-          if (letter && win.SongResources && win.SongResources.promptDownload)
-            win.SongResources.promptDownload(letter, 'mp3');
+          if (letter) _handleNoAudio(letter, true);
         }
         return;
       }
