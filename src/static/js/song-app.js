@@ -222,6 +222,10 @@
     if (document.documentElement.classList.contains('cx-disguise')) return;
     buildCatView();
     buildViewer();
+    _bindHomeGrid();
+    // 冷启动占位骨架：在 index.json 返回前先显示分类骨架，避免空白闪烁
+    var _hg = document.getElementById('sgCatGrid');
+    if (_hg) _hg.innerHTML = _buildCatSkeleton();
     initSearchOverlay();
     registerGlobalNav();
     initLogoGestures();
@@ -286,6 +290,9 @@
   // 《个人收集》静态名单
   var _PERSONAL_CATS = ['青年诗歌'];
 
+  // 当前分类渲染数据（供「只绑定一次」的事件处理器读取，避免重复 addEventListener）
+  var _curSections = null, _curSongByPath = {}, _curSongCards = null, _curSectionCol = null, _curCatName = '';
+
   function renderHomeCategories() {
     var grid = document.getElementById('sgCatGrid');
     if (!grid || !songsData) return;
@@ -311,12 +318,39 @@
       return h;
     }
     grid.innerHTML = renderGroup('《一个出版》', group1) + renderGroup('《个人收集》', group2);
+  }
+
+  // ── 首页分类网格：点击委托只绑定一次（renderHomeCategories 可能多次调用）──
+  function _bindHomeGrid() {
+    var grid = document.getElementById('sgCatGrid');
+    if (!grid || grid._sgBound) return;
+    grid._sgBound = true;
     grid.addEventListener('click', function (e) {
       var card = e.target.closest('.sg-cat-card');
-      if (!card) return;
+      if (!card || !songsData) return;
       var idx = parseInt(card.getAttribute('data-idx'), 10);
-      openCategory(songsData.categories[idx]);
+      if (!isNaN(idx) && songsData.categories[idx]) openCategory(songsData.categories[idx]);
     });
+  }
+
+  // 冷启动分类骨架屏
+  function _buildCatSkeleton() {
+    var rows = '';
+    for (var i = 0; i < 6; i++) {
+      rows += '<div class="sg-cat-skel-row"><div class="sg-cat-skel-icon"></div>' +
+        '<div class="sg-cat-skel-line"></div><div class="sg-cat-skel-line short"></div></div>';
+    }
+    return '<div class="sg-cat-skel">' + rows + '</div>';
+  }
+
+  // 分类内歌曲列表加载骨架（模仿卡片行布局）
+  function _buildListSkeleton() {
+    var rows = '';
+    for (var i = 0; i < 7; i++) {
+      rows += '<div class="sg-list-skel-row"><div class="sg-list-skel-no"></div>' +
+        '<div class="sg-list-skel-line title"></div><div class="sg-list-skel-line lyrics"></div></div>';
+    }
+    return '<div class="sg-list-skel">' + rows + '</div>';
   }
 
   // ── 加载单个分类数据 ────────────────────────────────────────────────────
@@ -384,13 +418,13 @@
     } else {
       openCatOverlay();
       var cards = document.getElementById('sgSongCards');
-      if (cards) cards.innerHTML = '<div class="sg-loading">加载中…</div>';
+      if (cards) cards.innerHTML = _buildListSkeleton();
       loadCat(catMeta).then(function (cat) {
         currentCat = cat;
         renderCatList(cat);
       }).catch(function (e) {
         var c2 = document.getElementById('sgSongCards');
-        if (c2) c2.innerHTML = '<div class="sg-loading error">加载失败</div>';
+        if (c2) c2.innerHTML = '<div class="sg-loading error">加载失败，请重试</div>';
         console.error('[SongApp]', e);
       });
     }
@@ -415,6 +449,59 @@
       closeCatOverlay();
     });
     document.getElementById('sgCatSearchBtn').addEventListener('click', openSearchOverlay);
+    _bindCatViewOnce();
+  }
+
+  // ── 分类视图事件：只绑定一次（#sgSectionCol / #sgSongCards 是常驻元素）──
+  function _bindCatViewOnce() {
+    var sectionCol = document.getElementById('sgSectionCol');
+    var songCards = document.getElementById('sgSongCards');
+    if (sectionCol && !sectionCol._sgBound) {
+      sectionCol._sgBound = true;
+      sectionCol.addEventListener('click', function (e) {
+        var btn = e.target.closest('.sg-section-btn');
+        if (!btn || !_curSongCards) return;
+        var target = document.getElementById('sg-sec-' + btn.getAttribute('data-key'));
+        if (target) {
+          _curSongCards.scrollTop += target.getBoundingClientRect().top - _curSongCards.getBoundingClientRect().top;
+        }
+        sectionCol.querySelectorAll('.sg-section-btn').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+      });
+    }
+    if (songCards && !songCards._sgBound) {
+      songCards._sgBound = true;
+      songCards.addEventListener('click', function (e) {
+        var card = e.target.closest('.sg-song-card');
+        if (!card) return;
+        closeTocOverlay();
+        var path = card.getAttribute('data-path');
+        var s = _curSongByPath[path] || {};
+        openPdf(
+          { path: path, whitePdf: card.getAttribute('data-white-pdf') || null,
+            lyrics: s.lyrics || '', author: s.author || '', thought: s.thought || '',
+            background: s.background || '', scripture: s.scripture || '', catName: _curCatName },
+          card.getAttribute('data-label')
+        );
+      });
+      var ticking = false;
+      songCards.addEventListener('scroll', function () {
+        if (ticking) return; ticking = true;
+        requestAnimationFrame(function () {
+          ticking = false;
+          if (!_curSongCards || !_curSections) return;
+          var sy = _curSongCards.scrollTop;
+          var active = _curSections[0] && _curSections[0].key;
+          _curSections.forEach(function (sec) {
+            var secEl = document.getElementById('sg-sec-' + sec.key);
+            if (secEl && secEl.offsetTop <= sy + 90) active = sec.key;
+          });
+          sectionCol.querySelectorAll('.sg-section-btn').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-key') === active);
+          });
+        });
+      }, { passive: true });
+    }
   }
 
   // ── 渲染分类歌曲列表 ───────────────────────────────────────────────────
@@ -456,16 +543,6 @@
     });
     sectionCol.innerHTML = idxHtml;
     if (sections[0]) sectionCol.querySelector('.sg-section-btn').classList.add('active');
-    sectionCol.addEventListener('click', function (e) {
-      var btn = e.target.closest('.sg-section-btn');
-      if (!btn) return;
-      var target = document.getElementById('sg-sec-' + btn.getAttribute('data-key'));
-      if (target) {
-        songCards.scrollTop += target.getBoundingClientRect().top - songCards.getBoundingClientRect().top;
-      }
-      sectionCol.querySelectorAll('.sg-section-btn').forEach(function (b) { b.classList.remove('active'); });
-      btn.classList.add('active');
-    });
 
     // 右侧卡片
     var cardsHtml = '';
@@ -491,38 +568,14 @@
     // path→song 映射（供点击时传递 rawText）
     var songByPath = {};
     sorted.forEach(function (song) { songByPath[song.path] = song; });
-    songCards.addEventListener('click', function (e) {
-      var card = e.target.closest('.sg-song-card');
-      if (!card) return;
-      closeTocOverlay();
-      var path = card.getAttribute('data-path');
-      var s = songByPath[path] || {};
-      openPdf(
-        { path: path, whitePdf: card.getAttribute('data-white-pdf') || null,
-          lyrics: s.lyrics || '',
-          author: s.author || '', thought: s.thought || '',
-          background: s.background || '', scripture: s.scripture || '', catName: cat.name },
-        card.getAttribute('data-label')
-      );
-    });
 
-    // 容器内滚动同步左侧激活
-    var ticking = false;
-    songCards.addEventListener('scroll', function () {
-      if (ticking) return; ticking = true;
-      requestAnimationFrame(function () {
-        ticking = false;
-        var sy = songCards.scrollTop;
-        var active = sections[0] && sections[0].key;
-        sections.forEach(function (sec) {
-          var secEl = document.getElementById('sg-sec-' + sec.key);
-          if (secEl && secEl.offsetTop <= sy + 90) active = sec.key;
-        });
-        sectionCol.querySelectorAll('.sg-section-btn').forEach(function (b) {
-          b.classList.toggle('active', b.getAttribute('data-key') === active);
-        });
-      });
-    }, { passive: true });
+    // 绑定一次的事件处理器改为读取模块级变量（见 _bindCatViewOnce），
+    // 此处仅更新当前分类的渲染数据，避免每次渲染重复 addEventListener 造成重复触发
+    _curSections = sections;
+    _curSongByPath = songByPath;
+    _curSongCards = songCards;
+    _curSectionCol = sectionCol;
+    _curCatName = cat.name;
   }
 
   // ── 查看器骨架 ──────────────────────────────────────────────────────────
