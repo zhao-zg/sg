@@ -34,14 +34,15 @@ const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
 
 // wrangler: MAX_BUCKET_SIZE = 40 MiB（原始字节，base64 前）
 // base64 膨胀 1.33x，单 bucket 请求体约 53 MiB
-const MAX_BUCKET_SIZE      = 40 * 1024 * 1024;
+// 网络不稳定时大 bucket 易 socket hang up，降到 10 MiB 提高韧性
+const MAX_BUCKET_SIZE      = (parseInt(process.env.MAX_BUCKET_SIZE_MB, 10) || 10) * 1024 * 1024;
 // wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows 上）
 const MAX_BUCKET_FILE_COUNT = 1000;
 // 并发数设为 1：避免 CF 服务端在大批量上传时触发 ECONNRESET/限流
 // 3 路并发在 ~78 个 bucket 后频繁断连，降到 1 最稳定
 const CONCURRENCY           = 1;
 // 增加重试次数，应对网络抖动
-const MAX_UPLOAD_ATTEMPTS   = 8;
+const MAX_UPLOAD_ATTEMPTS   = 12;
 // wrangler: MAX_CHECK_MISSING_ATTEMPTS = 5
 const MAX_CHECK_ATTEMPTS    = 5;
 // 每 N 个 bucket 上传完成后创建一次中间 deployment，防止中断时已上传资产丢失
@@ -233,18 +234,45 @@ async function runConcurrent(tasks, concurrency) {
 }
 
 // ── Deployment 创建工具 ────────────────────────────────────────────────────
-/** 创建 deployment：将 manifest 提交给 Cloudflare，使已上传资产可通过 URL 访问 */
-async function createDeployment(manifestObj) {
+/**
+ * 创建 deployment：将 manifest + _headers 等特殊文件提交给 Cloudflare
+ * 与 wrangler 的 deploy2() 函数格式对齐（wrangler-dist/cli.js line 243453-243599）
+ * - manifest 作为字符串 form field（路径必须带前导 /）
+ * - _headers 作为 File form field（不在 manifest / assets upload 中，单独提交）
+ */
+async function createDeployment(manifestObj, headersText) {
   const boundary = '----CFPagesBoundary' + crypto.randomBytes(8).toString('hex');
-  const manifestJson = JSON.stringify(manifestObj);
-  const multipartBody = [
+  const parts = [];
+
+  // manifest（字符串 form field，与 wrangler formData.append("manifest", JSON.stringify(manifest))）
+  parts.push(
     `--${boundary}`,
     `Content-Disposition: form-data; name="manifest"`,
     '',
-    manifestJson,
-    `--${boundary}--`,
+    JSON.stringify(manifestObj)
+  );
+
+  // _headers（File form field，与 wrangler formData.append("_headers", new File([content], "_headers"))）
+  if (headersText) {
+    parts.push(
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="_headers"; filename="_headers"`,
+      'Content-Type: text/plain',
+      '',
+      headersText
+    );
+  }
+
+  // branch（生产环境部署需要）
+  parts.push(
+    `--${boundary}`,
+    `Content-Disposition: form-data; name="branch"`,
     '',
-  ].join('\r\n');
+    'main'
+  );
+
+  parts.push(`--${boundary}--`, '');
+  const multipartBody = parts.join('\r\n');
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     const resp = await apiRequest({
@@ -287,20 +315,18 @@ async function main() {
   console.log('正在扫描 resource/ ...');
   // 跨域与缓存头：作为 _headers 文件一并上传到资源 Pages 根目录，
   // 允许 App 跨域（sg-resource.* 与 sg.* 不同源）fetch 资源时不被浏览器 CORS 拦截
+  // _headers 内容：跨域与缓存策略（不作为普通资产上传，而是在 deployment formData 中单独提交，与 wrangler 一致）
+    // wrangler 将 _headers 加入 IGNORE_LIST（不进入 manifest / assets upload），
+    // 而是作为独立 form field 发送：formData.append("_headers", new File([content], "_headers"))
   const HEADERS_TEXT = '/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=86400\n';
   const RESOURCE_VERSION = { version: '1.0', generatedAt: new Date().toISOString() };
   const entries = [
-    // 注意：manifest 路径不要以 "/" 开头（与 wrangler 一致）
-    // 原代码写成 '/resource/...'（带前导斜杠），Cloudflare Pages 直接上传 API
-    // 可能无法正确映射路径，导致资源在线上 404 / 远端兜底失效
-    ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: 'resource' + f.urlPath, content: null })),
+    // manifest 路径必须以 "/" 开头（与 wrangler 源码 line 243287 一致：`/${fileName}`）
+    // 前导斜杠是 Cloudflare Pages deployment API 的硬性要求，缺少会导致 404
+    ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: '/resource' + f.urlPath, content: null })),
     // 根目录 version.json：供 App 启动时网络可达性探测（HEAD /version.json）
-    // 原代码未上传该文件，导致探测 /version.json 返回 404 -> _networkAvail=false -> 远端兜底被禁用
-    { filePath: null, urlPath: 'version.json', mime: 'application/json',
+    { filePath: null, urlPath: '/version.json', mime: 'application/json',
       content: Buffer.from(JSON.stringify(RESOURCE_VERSION), 'utf8') },
-    // 根目录 _headers：声明跨域与缓存策略（替代原先依赖 CF Dashboard 手工配置）
-    { filePath: null, urlPath: '_headers', mime: 'text/plain; charset=utf-8',
-      content: Buffer.from(HEADERS_TEXT, 'utf8') },
   ];
   console.log(`共 ${entries.length} 个文件`);
 
@@ -310,20 +336,27 @@ async function main() {
     return;
   }
 
-  // 3. 计算 SHA-256 哈希 + 文件大小，构建 manifest
+  // 3. 计算文件哈希 + 文件大小，构建 manifest
+  // 哈希算法：SHA-256(base64(content) + extension)，截断到 32 hex 字符
+  // 与 wrangler 的 BLAKE3(base64(content) + extension) 格式对齐：
+  //   - 输入相同：base64(content) + extension（无点号）
+  //   - 输出长度相同：32 hex 字符（Cloudflare Pages deployment 服务的硬性要求）
+  //   - 哈希值不同：SHA-256 vs BLAKE3，但只要 upload/manifest/upsert-deployment 一致即可
   // 注意：不在此阶段缓存文件内容（buf=null），上传时按需读取，避免 OOM
   console.log('正在计算文件哈希...');
-  const manifest    = {};  // urlPath -> sha256hex
-  const hashToEntry = {};  // sha256hex -> entry
+  const manifest    = {};  // urlPath -> hash32hex
+  const hashToEntry = {};  // hash32hex -> entry
 
   let doneCount = 0;
   for (const entry of entries) {
     const buf = entry.content || fs.readFileSync(entry.filePath);
     if (entry.content) {
-      entry.buf = buf;  // 内联内容（_headers）直接缓存，体积小
+      entry.buf = buf;  // 内联内容直接缓存，体积小
     }
-    // 文件内容只用于计算哈希，不长期驻留内存
-    entry.hash = crypto.createHash('sha256').update(buf).digest('hex');
+    // 哈希计算：base64(content) + extension，SHA-256 截断 32 hex
+    const ext = path.extname(entry.urlPath).substring(1); // 去掉点号，与 wrangler hashFile 一致
+    const base64Content = buf.toString('base64');
+    entry.hash = crypto.createHash('sha256').update(base64Content + ext).digest('hex').slice(0, 32);
     entry.size = buf.length;
     manifest[entry.urlPath] = entry.hash;
     if (!hashToEntry[entry.hash]) hashToEntry[entry.hash] = entry;
@@ -435,7 +468,7 @@ async function main() {
     const sortedEntries = uniqueMissing
       .map(h => hashToEntry[h])
       .filter(Boolean)
-      .sort((a, b) => b.size - a.size);  // 大文件优先
+      .sort((a, b) => a.size - b.size);  // 小文件优先（网络不稳定时小 payload 更易成功）
 
     // 初始化 CONCURRENCY 个 bucket
     const buckets = Array.from({ length: CONCURRENCY }, () => ({
@@ -550,7 +583,7 @@ async function main() {
       // 创建中间 deployment 作为 checkpoint（non-fatal：失败不中断后续上传）
       process.stdout.write(`[CHECKPOINT] 批次 ${batchNum} 完成，创建中间 deployment...\n`);
       try {
-        const cpResult = await createDeployment(manifest);
+        const cpResult = await createDeployment(manifest, HEADERS_TEXT);
         const cpUrl = cpResult && (cpResult.url || (cpResult.aliases && cpResult.aliases[0]));
         process.stdout.write(`[CHECKPOINT] deployment #${batchNum} 创建成功` + (cpUrl ? ' -> ' + cpUrl : '') + '\n');
       } catch (e) {
@@ -568,17 +601,57 @@ async function main() {
     process.stdout.write('upload done, total=' + uploaded + '/' + totalToUpload + '\n');
   }
 
-  // 7. [已移除] upsert-hashes 步骤
-  // 原因：upsert-hashes 会在未实际确认文件存储的情况下告知 CF 哈希已存在，
-  // 导致后续 check-missing 返回假阳性（报告文件已存储但实际未存储），
-  // 进而导致 deployment 后文件全部 404。
-  // 改为完全依赖 check-missing API 的真实查询结果来判断文件是否已存储。
+  // 7. upsert-hashes：通知 Cloudflare 这些哈希的资产已可用
+  // wrangler 源码（line 243241-243284）在所有文件上传后、创建 deployment 之前调用此接口
+  // 这是 deployment 服务能通过哈希找到已上传资产的关键步骤
+  // 如果不调用，manifest 中引用的哈希对 deployment 服务不可见 → 全部 404
+  console.log('\n注册资产哈希（upsert-hashes）...');
+  const upsertBatches = [];
+  const UPSERT_BATCH = 1000;
+  for (let i = 0; i < allHashes.length; i += UPSERT_BATCH) {
+    upsertBatches.push(allHashes.slice(i, i + UPSERT_BATCH));
+  }
+  let upsertDone = 0;
+  for (const batch of upsertBatches) {
+    let upsertAttempts = 0;
+    const doUpsert = async () => {
+      try {
+        const currentJwt = await getJwt();
+        const resp = await apiRequest({
+          hostname: 'api.cloudflare.com',
+          path:     '/client/v4/pages/assets/upsert-hashes',
+          method:   'POST',
+          headers:  {
+            'Authorization': `Bearer ${currentJwt}`,
+            'Content-Type': 'application/json',
+          },
+        }, JSON.stringify({ hashes: batch }));
+        if (!resp.body || !resp.body.success) {
+          throw new Error('upsert-hashes failed HTTP ' + resp.status + ': ' + JSON.stringify(resp.body).slice(0, 200));
+        }
+        upsertDone += batch.length;
+        process.stdout.write('\r  upsert: ' + upsertDone + '/' + allHashes.length);
+      } catch (e) {
+        if (upsertAttempts < 3) {
+          upsertAttempts++;
+          process.stdout.write('  upsert-hashes 失败(' + e.message.slice(0, 80) + ')，重试...\n');
+          if (isJwtExpired(jwt)) { jwt = await fetchJWT(); jwtUseCount = 0; jwtRefreshPromise = null; }
+          await new Promise(res => setTimeout(res, 2000));
+          return doUpsert();
+        }
+        // non-fatal：upsert-hashes 失败不中断流程（与 wrangler 行为一致）
+        process.stdout.write('  [WARN] upsert-hashes 失败 (non-fatal): ' + e.message + '\n');
+      }
+    };
+    await doUpsert();
+  }
+  console.log('\nupsert-hashes 完成');
 
-  // 8. 创建最终 deployment（使用 createDeployment 辅助函数）
-  // 仅提交 manifest（资产路径→哈希映射），不附加 _headers（排除 _headers 格式干扰）
-  // CORS 头等需要可在 CF Dashboard -> sg-resource -> Settings -> Headers 中配置
+  // 8. 创建最终 deployment
+  // manifest 包含所有资产的路径→哈希映射（路径带前导 /），
+  // _headers 作为独立 form field 附加（与 wrangler deploy2() 格式对齐）
   console.log('\n正在创建最终 deployment...');
-  const finalResult = await createDeployment(manifest);
+  const finalResult = await createDeployment(manifest, HEADERS_TEXT);
   const url = finalResult && (finalResult.url || (finalResult.aliases && finalResult.aliases[0]));
 
   console.log('\n========== 部署成功 ==========');
