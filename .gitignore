@@ -93,3 +93,4 @@ debug_outline_parsing.log
 
 # Environment variables (contains API tokens)
 .env
+.temp
