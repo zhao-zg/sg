@@ -1925,9 +1925,14 @@
               }
               _setDocCache(p, pdf);
               return pdf;
-            }).catch(function () {
+            }, function (err) {
+              // loadingTask 被 destroy() 或 Worker terminated 时触发
+              // 必须用 onReject（不是 .catch）来保证比后续 .catch 更早处理
               var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
               if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
+              return null; // 吞掉错误，返回 null 让后续 getDoc.then 跳过
+            }).catch(function () {
+              // 二次兜底：确保 Worker terminated 等内部 rejection 不泄漏
               return null;
             });
           }
@@ -2035,7 +2040,11 @@
     tasks.forEach(function (t) { try { t.cancel(); } catch (e) {} });
     // 同时取消飞行中的预加载 loading tasks（防遗弃文档在 Worker 中持续解析字体）
     var loadingTasks = _activePreloadLoadingTasks.splice(0);
-    loadingTasks.forEach(function (t) { t.destroy().catch(function () {}); });
+    loadingTasks.forEach(function (t) {
+      // destroy() 会向 Worker 发 Terminate，若 Worker 正在 setup 文档则抛
+      // 'Worker was terminated'。必须 .catch() 吞掉，否则 rejection 泄漏到控制台。
+      t.destroy().catch(function () {}).catch(function () {});
+    });
   }
 
   /**
