@@ -50,7 +50,29 @@
     }
   }
 
-  // ── 超时保护：防止 Promise 永远挂起导致 splash 卡死 ──────────────────────
+    // 在确认无可用 PDF 资源时，将查看器骨架屏替换为下载提示
+    function _showDownloadTip() {
+      var wrap = document.getElementById('sgCanvasWrap');
+      if (!wrap) return;
+      var inner = wrap.querySelector('.sg-pdf-inner');
+      if (!inner) {
+        inner = document.createElement('div');
+        inner.className = 'sg-pdf-inner';
+        wrap.innerHTML = '';
+        wrap.appendChild(inner);
+      }
+      inner.innerHTML =
+        '<div class="sg-loading" id="sgInitTip">' +
+          '<div>📖 请从目录选择诗歌</div>' +
+          '<button id="sgGetResTip" style="margin-top:14px;padding:8px 18px;background:var(--brand,#007aff);color:#fff;border:none;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent">下载/恢复 蓝版PDF资源</button>' +
+        '</div>';
+      var resTip = document.getElementById('sgGetResTip');
+      if (resTip) resTip.addEventListener('click', function () {
+        if (window.SongResources && window.SongResources.showDialog) window.SongResources.showDialog();
+      });
+    }
+
+    // ── 超时保护：防止 Promise 永远挂起导致 splash 卡死 ──────────────────────
   function _withTimeout(promise, ms, label) {
     var timer;
     var timeout = new Promise(function (_, reject) {
@@ -283,6 +305,7 @@
           '<div class="home-status error"><div class="home-status-icon">❌</div>' +
           '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
         console.error('[SongApp]', e);
+        _showDownloadTip(); // 加载失败时将骨架屏替换为下载提示，避免骨架屏永久停留
         _revealApp(); // 加载失败时也需隐藏 splash
       });
   }
@@ -591,10 +614,7 @@
       '</div>' +
       '<div class="sg-canvas-wrap" id="sgCanvasWrap">' +
         '<div class="sg-pdf-inner">' +
-          '<div class="sg-loading" id="sgInitTip">' +
-            '<div>📖 请从目录选择诗歌</div>' +
-            '<button id="sgGetResTip" style="margin-top:14px;padding:8px 18px;background:var(--brand,#007aff);color:#fff;border:none;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent">下载/恢复 蓝版PDF资源</button>' +
-          '</div>' +
+          _SKEL_HTML +
         '</div>' +
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
@@ -634,10 +654,6 @@
     document.getElementById('sgBottomNav').addEventListener('click', revealBars);
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
     setupSwipe(document.getElementById('sgCanvasWrap'));
-    var resTip = document.getElementById('sgGetResTip');
-    if (resTip) resTip.addEventListener('click', function () {
-      if (window.SongResources && window.SongResources.showDialog) window.SongResources.showDialog();
-    });
     // 注入随机导航回调
     if (window.SongPlayer) {
       window.SongPlayer.initControls();
@@ -1289,7 +1305,7 @@
     // 先恢复持久化的历史记录（在打开上次歌曲之前，确保历史数组已填充）
     _loadHistoryFromStorage();
     if (!window.SongResources || !window.SongResources.resolvePdf) {
-      _revealApp(); // 网络模式（无本地资源模块），直接显示初始提示
+      _showDownloadTip(); _revealApp(); // 网络模式（无本地资源模块），显示下载提示
       return;
     }
     var lastStr;
@@ -1319,19 +1335,19 @@
   }
 
   function _tryOpenD001() {
-    if (!window.SongResources || !window.SongResources.resolvePdf || !songsData) { _revealApp(); return; }
+    if (!window.SongResources || !window.SongResources.resolvePdf || !songsData) { _showDownloadTip(); _revealApp(); return; }
     var dbCat = songsData.categories && songsData.categories.find
       ? songsData.categories.find(function (c) { return c.name === '大本'; })
       : null;
-    if (!dbCat) { _revealApp(); return; }
+    if (!dbCat) { _showDownloadTip(); _revealApp(); return; }
     _withTimeout(loadCat(dbCat), 4000, '加载大本分类').then(function (cat) {
-      if (!cat || !cat.songs) { _revealApp(); return; }
+      if (!cat || !cat.songs) { _showDownloadTip(); _revealApp(); return; }
       _buildCatSongList(cat); // 建立 _catSongList 使左右滑动可用
       var song = null;
       for (var i = 0; i < cat.songs.length; i++) {
         if (cat.songs[i].no === 1 && !cat.songs[i].variant) { song = cat.songs[i]; break; }
       }
-      if (!song) { _revealApp(); return; }
+      if (!song) { _showDownloadTip(); _revealApp(); return; }
       var label = songFullNo('大本', song) + (song.title ? ' ' + song.title : '');
       var songObj = {
         path: song.path, label: label,
@@ -1341,9 +1357,9 @@
       };
       _withTimeout(window.SongResources.resolvePdf(song.path), 4000, '解析D001路径').then(function (url) {
         if (url) { _doOpenPdf(songObj, label); }
-        else { _revealApp(); } // 没有下载资源，显示初始提示界面
-      }).catch(function () { _revealApp(); });
-    }).catch(function () { _revealApp(); });
+        else { _showDownloadTip(); _revealApp(); } // 没有下载资源，显示下载提示
+      }).catch(function () { _showDownloadTip(); _revealApp(); });
+    }).catch(function () { _showDownloadTip(); _revealApp(); });
   }
 
   function pushHistory(song, label) {
