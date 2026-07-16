@@ -35,15 +35,17 @@ const RESOURCE_DIR = path.resolve(__dirname, '..', 'resource');
 // wrangler: MAX_BUCKET_SIZE = 40 MiB（原始字节，base64 前）
 // base64 膨胀 1.33x，单 bucket 请求体约 53 MiB
 const MAX_BUCKET_SIZE      = 40 * 1024 * 1024;
-// wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows）
+// wrangler: MAX_BUCKET_FILE_COUNT = 1000（Windows 上）
 const MAX_BUCKET_FILE_COUNT = 1000;
-// 并发数设为 1：避免 CF 服务端在大批量上传时触发 ECONNRESET/限速
-// （3 路并发在 ~78 个 bucket 后频繁断连，降到 1 最稳定）
+// 并发数设为 1：避免 CF 服务端在大批量上传时触发 ECONNRESET/限流
+// 3 路并发在 ~78 个 bucket 后频繁断连，降到 1 最稳定
 const CONCURRENCY           = 1;
 // 增加重试次数，应对网络抖动
 const MAX_UPLOAD_ATTEMPTS   = 8;
 // wrangler: MAX_CHECK_MISSING_ATTEMPTS = 5
 const MAX_CHECK_ATTEMPTS    = 5;
+// 每 N 个 bucket 上传完成后创建一次中间 deployment，防止中断时已上传资产丢失
+const DEPLOY_CHECKPOINT_SIZE = 20;
 
 // ── MIME 类型映射 ─────────────────────────────────────────────────────────
 const MIME_MAP = {
@@ -75,7 +77,7 @@ function fmtBytes(n) {
 }
 
 // ── HTTPS 请求工具 ────────────────────────────────────────────────────────
-// timeout: 默认 180 秒，防止连接挂起导致进程静默退出（原 120s 对大 bucket 偶有超时）
+// timeout: 默认 180 秒，防止连接挂起导致进程静默退出（>120s 对大 bucket 偶有超时）
 function apiRequest(options, body, timeoutMs) {
   if (timeoutMs === undefined) timeoutMs = 180000;
   return new Promise((resolve, reject) => {
@@ -170,7 +172,7 @@ function scanDir(dir, base) {
 }
 
 /**
- * 扫描 resource/ 目录，但对 white/ 子目录只保留 white/split/ 下的文件。
+ * 扫描 resource/ 目录，但 white/ 子目录只保留 white/split/ 下的文件。
  * 原始整本白版 PDF（存放于 resource/white/ 根目录）体积过大，
  * deploy-pages 只需要分割好的逐页 PDF（resource/white/split/）。
  */
@@ -200,7 +202,7 @@ function scanResourceDir(resourceDir) {
   return files;
 }
 
-// ── 简易并发队列 ──────────────────────────────────────────────────────────
+// ── 简易并发队列 ───────────────────────────────────────────────────────────
 // 每个 task 独立执行，单个失败不中断其他 worker
 async function runConcurrent(tasks, concurrency) {
   const results = [];
@@ -230,9 +232,43 @@ async function runConcurrent(tasks, concurrency) {
   return results;
 }
 
-// ── 主流程 ────────────────────────────────────────────────────────────────
+// ── Deployment 创建工具 ────────────────────────────────────────────────────
+/** 创建 deployment：将 manifest 提交给 Cloudflare，使已上传资产可通过 URL 访问 */
+async function createDeployment(manifestObj) {
+  const boundary = '----CFPagesBoundary' + crypto.randomBytes(8).toString('hex');
+  const manifestJson = JSON.stringify(manifestObj);
+  const multipartBody = [
+    `--${boundary}`,
+    `Content-Disposition: form-data; name="manifest"`,
+    '',
+    manifestJson,
+    `--${boundary}--`,
+    '',
+  ].join('\r\n');
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const resp = await apiRequest({
+      hostname: 'api.cloudflare.com',
+      path:     `/client/v4/accounts/${ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments`,
+      method:   'POST',
+      headers:  {
+        'Authorization': `Bearer ${API_TOKEN}`,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      },
+    }, multipartBody);
+    if (resp.body && resp.body.success) return resp.body.result;
+    if (attempt < 3) {
+      console.log(`  deployment 创建失败（${attempt}/3），2s 后重试...`);
+      await new Promise(res => setTimeout(res, 2000));
+    } else {
+      throw new Error(`createDeployment: 3 次重试均失败 HTTP ${resp.status}: ${JSON.stringify(resp.body).slice(0, 200)}`);
+    }
+  }
+}
+
+// ── 主流程 ─────────────────────────────────────────────────────────────────
 async function main() {
-  console.log(`=== upload-pages v5 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
+  console.log(`=== upload-pages v6 ${DRY_RUN ? '[DRY RUN]' : ''} ===`);
 
   // 1. 基本检查
   if (!fs.existsSync(RESOURCE_DIR)) {
@@ -245,21 +281,21 @@ async function main() {
     if (!PROJECT_NAME) { process.stderr.write('[ERROR] missing PAGES_PROJECT_NAME\n');    process.exit(1); }
   }
 
-  // 2. 扫描文件：resource/ → /resource/
+  // 2. 扫描文件：resource/ -> /resource/
   // 注意：白版 PDF（resource/white/）只上传 split/ 子目录，跳过整本原始 PDF
   // _headers 不作为普通资产上传，而是在 deployment formData 中单独提交（与 wrangler 一致）
   console.log('正在扫描 resource/ ...');
   // 跨域与缓存头：作为 _headers 文件一并上传到资源 Pages 根目录，
-  // 使 App 跨域（sg-resource.* 与 sg.* 不同源）fetch 资源时不被浏览器 CORS 拦截。
+  // 允许 App 跨域（sg-resource.* 与 sg.* 不同源）fetch 资源时不被浏览器 CORS 拦截
   const HEADERS_TEXT = '/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=86400\n';
   const RESOURCE_VERSION = { version: '1.0', generatedAt: new Date().toISOString() };
   const entries = [
-    // 注意：manifest 路径不要以 "/" 开头（与 wrangler 一致）。
+    // 注意：manifest 路径不要以 "/" 开头（与 wrangler 一致）
     // 原代码写成 '/resource/...'（带前导斜杠），Cloudflare Pages 直接上传 API
-    // 可能无法正确映射路径，导致资源在线上 404 / 远端兜底失效。
+    // 可能无法正确映射路径，导致资源在线上 404 / 远端兜底失效
     ...scanResourceDir(RESOURCE_DIR).map(f => ({ ...f, urlPath: 'resource' + f.urlPath, content: null })),
-    // 根目录 version.json：供 App 启动时网络可达性探测（HEAD /version.json）。
-    // 原代码未上传该文件，导致探测 /version.json 返回 404 -> _networkAvail=false -> 远端兜底被禁用。
+    // 根目录 version.json：供 App 启动时网络可达性探测（HEAD /version.json）
+    // 原代码未上传该文件，导致探测 /version.json 返回 404 -> _networkAvail=false -> 远端兜底被禁用
     { filePath: null, urlPath: 'version.json', mime: 'application/json',
       content: Buffer.from(JSON.stringify(RESOURCE_VERSION), 'utf8') },
     // 根目录 _headers：声明跨域与缓存策略（替代原先依赖 CF Dashboard 手工配置）
@@ -277,8 +313,8 @@ async function main() {
   // 3. 计算 SHA-256 哈希 + 文件大小，构建 manifest
   // 注意：不在此阶段缓存文件内容（buf=null），上传时按需读取，避免 OOM
   console.log('正在计算文件哈希...');
-  const manifest    = {};  // urlPath → sha256hex
-  const hashToEntry = {};  // sha256hex → entry
+  const manifest    = {};  // urlPath -> sha256hex
+  const hashToEntry = {};  // sha256hex -> entry
 
   let doneCount = 0;
   for (const entry of entries) {
@@ -318,9 +354,9 @@ async function main() {
 
   // JWT 使用次数主动管理：超过 15 次或过期时提前刷新（CF 硬限制 ~25 次，留 10 次余量）
   // jwtRefreshPromise：刷新锁，避免并发任务同时触发多次刷新请求
-  // 注意：并发 worker 共享 jwtUseCount，3 路并发时每次刷新后 count 立刻 +3，
-  // 设置为 3 会导致每次刷新后立刻再次触发刷新（138 bucket 需要 46+ 次刷新），
-  // 故调整为 15，兼顾安全余量与刷新频率。
+  // 注意：并发 worker 共享 jwtUseCount，3 路并发时每次刷新后 count 立刻 +3
+  // 设置为 3 会导致每次刷新后立刻再次触发刷新（38 bucket 需要 46+ 次刷新）
+  // 故调整为 15，兼顾安全余量与刷新频率
   const JWT_MAX_USES = 15;
   let jwtUseCount      = 0;
   let jwtRefreshCount  = 0;  // 总刷新次数，方便实际观察
@@ -329,7 +365,7 @@ async function main() {
     if (jwtUseCount >= JWT_MAX_USES || isJwtExpired(jwt)) {
       if (!jwtRefreshPromise) {
         jwtRefreshCount++;
-        // \n 先换行，防止被上方 \r 进度行覆写
+        // \n 先换行，防止被上面 \r 进度行覆盖
         process.stdout.write('[JWT] 刷新 #' + jwtRefreshCount + '（已用 ' + jwtUseCount + ' 次）...\n');
         jwtRefreshPromise = fetchJWT().then(newJwt => {
           jwt = newJwt;
@@ -394,7 +430,7 @@ async function main() {
     console.log(`需要上传：${uniqueMissing.length} / ${entries.length} 个文件（${skipped} 个已存在，跳过）`);
   }
 
-  // 6. 按文件大小（大→小）排序，分配到 bucket（≤40MB/≤1000文件）
+  // 6. 按文件大小（大→小）排序，分配到 bucket（≤40MB/1000文件）
   if (uniqueMissing.length > 0) {
     const sortedEntries = uniqueMissing
       .map(h => hashToEntry[h])
@@ -427,7 +463,7 @@ async function main() {
     }
 
     const activeBuckets = buckets.filter(b => b.entries.length > 0);
-    console.log(`分配到 ${activeBuckets.length} 个 bucket，并发上传（并发数: ${CONCURRENCY}）...`);
+    console.log(`分配到 ${activeBuckets.length} 个 bucket，并发上传（并发= ${CONCURRENCY}）...`);
 
     let uploaded = 0;
     let uploadedBuckets = 0;
@@ -478,7 +514,7 @@ async function main() {
           process.stdout.write(`  上传进度: ${uploadedBuckets}/${activeBuckets.length} bucket | ${uploaded}/${totalToUpload} 文件 | ${fmtBytes(uploadedBytes)} / ${fmtBytes(totalBytes)}\n`);
         } catch (e) {
           if (attempts < MAX_UPLOAD_ATTEMPTS) {
-            // 基础退避：429=60s，ECONNRESET/TIMEOUT=5s，其他=2s；最长 2 分钟
+            // 基础退避：429=60s，ECONNRESET/TIMEOUT=5s，其余 2s；最大 2 分钟
             const base  = e.code === 429 ? 60000 : (e.code === 'ECONNRESET' || e.code === 'TIMEOUT' ? 5000 : 2000);
             const delay = Math.min(base * Math.pow(2, attempts), 120000);
             process.stdout.write('  bucket[' + (bucketIdx+1) + '] failed(' + e.message.slice(0,120) + '), retry in ' + (delay/1000) + 's (attempt ' + (attempts+1) + ')...\n');
@@ -499,9 +535,30 @@ async function main() {
       return doUpload();
     });
 
-    // 并发执行所有 bucket 上传任务
-    await runConcurrent(uploadTasks, CONCURRENCY);
-    process.stdout.write('\n');  // 结束进度行
+    // ── 优化1：分批上传 + 中间 deployment checkpoint ──
+    // 每 DEPLOY_CHECKPOINT_SIZE 个 bucket 完成后创建一次中间 deployment，
+    // 防止中断时已上传资产被 Cloudflare 清理导致全量 404
+    const totalBatches = Math.ceil(uploadTasks.length / DEPLOY_CHECKPOINT_SIZE);
+    for (let batchStart = 0; batchStart < uploadTasks.length; batchStart += DEPLOY_CHECKPOINT_SIZE) {
+      const batchEnd = Math.min(batchStart + DEPLOY_CHECKPOINT_SIZE, uploadTasks.length);
+      const batchTasks = uploadTasks.slice(batchStart, batchEnd);
+      const batchNum = Math.floor(batchStart / DEPLOY_CHECKPOINT_SIZE) + 1;
+
+      process.stdout.write(`\n[CHECKPOINT] 上传批次 ${batchNum}/${totalBatches} (bucket ${batchStart+1}-${batchEnd})...\n`);
+      await runConcurrent(batchTasks, CONCURRENCY);
+
+      // 创建中间 deployment 作为 checkpoint（non-fatal：失败不中断后续上传）
+      process.stdout.write(`[CHECKPOINT] 批次 ${batchNum} 完成，创建中间 deployment...\n`);
+      try {
+        const cpResult = await createDeployment(manifest);
+        const cpUrl = cpResult && (cpResult.url || (cpResult.aliases && cpResult.aliases[0]));
+        process.stdout.write(`[CHECKPOINT] deployment #${batchNum} 创建成功` + (cpUrl ? ' -> ' + cpUrl : '') + '\n');
+      } catch (e) {
+        process.stdout.write('[CHECKPOINT] deployment #' + batchNum + ' 创建失败 (non-fatal): ' + e.message + '\n');
+      }
+    }
+
+    process.stdout.write('\n');
     if (uploadedBuckets !== activeBuckets.length || uploaded !== totalToUpload) {
       throw new Error(
         '上传未完成：bucket ' + uploadedBuckets + '/' + activeBuckets.length +
@@ -511,75 +568,23 @@ async function main() {
     process.stdout.write('upload done, total=' + uploaded + '/' + totalToUpload + '\n');
   }
 
-  // 7. upsert-hashes：告知 CF 所有文件哈希已存在（并行分批，加速下次增量上传）
-  console.log('更新文件哈希缓存（upsert-hashes）...');
-  try {
-    const UPSERT_BATCH = 1000;
-    await Promise.all(
-      Array.from({ length: Math.ceil(allHashes.length / UPSERT_BATCH) }, async (_, i) => {
-        const batch = allHashes.slice(i * UPSERT_BATCH, (i + 1) * UPSERT_BATCH);
-        try {
-          const upsertResp = await apiRequest({
-            hostname: 'api.cloudflare.com',
-            path:     '/client/v4/pages/assets/upsert-hashes',
-            method:   'POST',
-            headers:  { 'Authorization': `Bearer ${await getJwt()}`, 'Content-Type': 'application/json' },
-          }, JSON.stringify({ hashes: batch }), 60000);
-          if (!upsertResp.body || !upsertResp.body.success) {
-            process.stdout.write('  [WARN] upsert-hashes batch[' + (i+1) + '] 失败 (non-fatal): ' + JSON.stringify(upsertResp.body) + '\n');
-          }
-        } catch (e) {
-          process.stdout.write('  [WARN] upsert-hashes batch[' + (i+1) + '] error (non-fatal): ' + e.message + '\n');
-        }
-      })
-    );
-    console.log('  哈希缓存更新成功');
-  } catch (e) {
-    console.warn('  [WARN] upsert-hashes error (non-fatal):', e.message);
-  }
+  // 7. [已移除] upsert-hashes 步骤
+  // 原因：upsert-hashes 会在未实际确认文件存储的情况下告知 CF 哈希已存在，
+  // 导致后续 check-missing 返回假阳性（报告文件已存储但实际未存储），
+  // 进而导致 deployment 后文件全部 404。
+  // 改为完全依赖 check-missing API 的真实查询结果来判断文件是否已存储。
 
-  // 8. 创建 deployment（multipart/form-data）
-  // 仅提交 manifest（资产路径→哈希映射），不附带 _headers（排除 _headers 格式干扰）
+  // 8. 创建最终 deployment（使用 createDeployment 辅助函数）
+  // 仅提交 manifest（资产路径→哈希映射），不附加 _headers（排除 _headers 格式干扰）
   // CORS 头等需要可在 CF Dashboard -> sg-resource -> Settings -> Headers 中配置
-  console.log('\n正在创建 deployment...');
-  const boundary = '----CFPagesBoundary' + crypto.randomBytes(8).toString('hex');
-  const manifestJson = JSON.stringify(manifest);
-  const multipartBody = [
-    `--${boundary}`,
-    `Content-Disposition: form-data; name="manifest"`,
-    '',
-    manifestJson,
-    `--${boundary}--`,
-    '',
-  ].join('\r\n');
+  console.log('\n正在创建最终 deployment...');
+  const finalResult = await createDeployment(manifest);
+  const url = finalResult && (finalResult.url || (finalResult.aliases && finalResult.aliases[0]));
 
-  let deployResp;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    deployResp = await apiRequest({
-      hostname: 'api.cloudflare.com',
-      path:     `/client/v4/accounts/${ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments`,
-      method:   'POST',
-      headers:  {
-        'Authorization': `Bearer ${API_TOKEN}`,
-        'Content-Type': `multipart/form-data; boundary=${boundary}`,
-      },
-    }, multipartBody);
-    if (deployResp.body && deployResp.body.success) break;
-    if (attempt < 3) {
-      console.log(`  deployment 创建失败（${attempt}/3），2s 后重试...`);
-      await new Promise(res => setTimeout(res, 2000));
-    }
-  }
-  if (!deployResp.body || !deployResp.body.success) {
-    throw new Error(`创建 deployment 失败 HTTP ${deployResp.status}: ${JSON.stringify(deployResp.body)}`);
-  }
-
-  const r   = deployResp.body.result || {};
-  const url = r.url || (r.aliases && r.aliases[0]);
   console.log('\n========== 部署成功 ==========');
   console.log(`项目：${PROJECT_NAME}`);
   console.log(`文件：${entries.length} 个`);
-  if (url) console.log(`URL ：${url}`);
+  if (url) console.log(`URL：${url}`);
   console.log('================================');
 }
 

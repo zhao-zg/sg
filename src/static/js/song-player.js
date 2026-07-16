@@ -93,7 +93,7 @@
   // - 整包已下载但本歌无音频（正常：该诗歌本就没有录制）→ 置灰播放键 + 提示「本诗歌暂无音频」，不弹下载
   function _handleNoAudio(letter, shouldPlay) {
     // 清空可能残留的上一段音频 src，避免误播上一首
-    try { _audio.pause(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
+    try { _audio.pause(); _revokeCurrentAudioUrl(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
     var navPlay = document.getElementById('sgBtnPlay');
     var installedP = (win.SongResources && win.SongResources.isPackInstalled)
       ? win.SongResources.isPackInstalled('mp3-' + letter)
@@ -271,11 +271,52 @@
    * onNavigate  — function(delta) 上/下首回调（单曲模式时 delta = ±1）
    * catSongList — 当前分类列表引用（随机播放需要）
    */
+  // 释放当前音频的 Blob URL（切歌/清空时调用，避免 MP3 Blob 内存累积）
+  function _revokeCurrentAudioUrl() {
+    try {
+      var old = _audio.src;
+      if (old && old.indexOf('blob:') === 0 && win.SongResources && win.SongResources.revokeUrl) {
+        win.SongResources.revokeUrl(old);
+      }
+    } catch (e) {}
+  }
+
   function _setAudioSrc(mp3RelPath, srcUrl) {
     _audio.pause();
+    _revokeCurrentAudioUrl();
     _audio.src = srcUrl;
     _audio.load();
     _currentMp3Rel = mp3RelPath;
+  }
+
+  // 回前台恢复（由 Capacitor appStateChange 调用）：Blob URL 可能被系统回收，重新解析并续播
+  function onResume() {
+    try {
+      if (!_currentMp3Rel) return;
+      var wasPlaying = !_audio.paused;
+      // src 仍有效：直接续播；否则重新解析音频
+      var srcValid = _audio.src && _audio.readyState >= 2;
+      if (srcValid) {
+        if (wasPlaying) _audio.play().catch(function () {});
+        return;
+      }
+      var resumeP = (win.SongResources && win.SongResources.resolveAudio)
+        ? win.SongResources.resolveAudio(_currentMp3Rel)
+        : Promise.resolve(null);
+      resumeP.then(function (localUrl) {
+        if (!localUrl) { _hideBar(); return; } // 音频不可用：隐藏播放条，与 updateSong 的 !localUrl 分支对齐
+        _setAudioSrc(_currentMp3Rel, localUrl);
+        if (wasPlaying) {
+          var onReady = function () {
+            _audio.removeEventListener('canplay', onReady);
+            _audio.play().catch(function () {});
+          };
+          _audio.addEventListener('canplay', onReady);
+          // 兜底：5 秒内未 canplay 则清理监听，避免累积残留
+          setTimeout(function () { _audio.removeEventListener('canplay', onReady); }, 5000);
+        }
+      });
+    } catch (e) {}
   }
 
   function load(song, autoPlay, onNavigate, catSongList) {
@@ -305,7 +346,7 @@
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
       if (!localUrl) {
         // 无本地音频：清空上一首残留 src（避免误播），并按「整包是否已下载」决定提示
-        try { _audio.pause(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
+        try { _audio.pause(); _revokeCurrentAudioUrl(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
         if (navPlay) navPlay.style.display = '';
         var _lm = mp3.match(/\/MP3\/([^/]+)\//); var _letter = _lm ? _lm[1] : '';
         if (_letter) _handleNoAudio(_letter, false);
@@ -456,6 +497,7 @@
     toggleMode: toggleMode,
     initControls: initControls,
     isActive: function () { return _playerShown; },
+    onResume: onResume,
     _navigateTo: _navigateTo,   // 由 song-app 覆盖
     registerCat: function (name, letter) { CAT_LETTER[name] = letter; },
   };

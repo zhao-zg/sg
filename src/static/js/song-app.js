@@ -251,6 +251,7 @@
         renderHomeCategories();
         var fm = document.getElementById('footerMeta');
         if (fm) fm.textContent = '共 ' + data.total + ' 首 · ' + data.generated;
+        _revealApp(); // 目录已就绪：提前淡出 splash，PDF 恢复在后台异步进行（_revealApp 幂等）
         _tryRestoreLastSong();
         // 优化：空闲时悄悄预取前3个分类，搜索时无需等待
         _prefetchTopCats();
@@ -1522,7 +1523,7 @@
             renderTask.promise.then(function () {
               var ti = _activePreloadTasks.indexOf(renderTask);
               if (ti !== -1) _activePreloadTasks.splice(ti, 1);
-              _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+              _pdfPageCache[whitePdf] = { canvas: canvas, vp: vp, dpr: dpr };
             }).catch(function () {
               var ti = _activePreloadTasks.indexOf(renderTask);
               if (ti !== -1) _activePreloadTasks.splice(ti, 1);
@@ -2322,6 +2323,21 @@
       _destroyDocCache(path); // 同时清理关联页缓存
       renderPdf(path); // 无 slideDir = 交叉淡入
     }
+
+    // 暴露给 Capacitor appStateChange 总调度（index.html），切回前台时恢复 PDF 渲染
+    window.CX = window.CX || {};
+    // 按需恢复：先检查 canvas 像素是否被系统回收，仅在丢失时才重渲染（与 visibilitychange 策略一致），
+    // 避免每次回前台都强制 _destroyDocCache + renderPdf 造成 PDF 重解码卡顿
+    window.CX.resumeViewer = function () {
+      if (!currentSong || !_appShown) return;
+      var wrap = document.getElementById('sgCanvasWrap');
+      var canvas = wrap && wrap.querySelector('canvas.sg-pdf-page');
+      if (!canvas) { _rerenderCurrent(); return; }
+      try {
+        var d = canvas.getContext('2d').getImageData(0, 0, 1, 1).data;
+        if (d[3] === 0) _rerenderCurrent(); // alpha=0 说明 canvas 内容已被丢弃
+      } catch (e) { _rerenderCurrent(); }
+    };
 
     // iOS Safari / Android Chrome：后台时 canvas 像素可能被系统回收
     document.addEventListener('visibilitychange', function () {

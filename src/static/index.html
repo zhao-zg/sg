@@ -605,6 +605,22 @@
         }
     }
 
+    // ── Capacitor 前后台切换：统一恢复（防白屏核心）──────────────────────────
+    // Android 内存压力下 WebView 渲染内容可能被回收，切回前台时需主动恢复，
+    // 仅依赖 visibilitychange 在 Capacitor WebView 中不可靠，故监听 appStateChange。
+    (function(){
+        if(!(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App)) return;
+        window.Capacitor.Plugins.App.addListener('appStateChange', function(state){
+            if(!state||!state.isActive) return; // 仅处理回前台
+            try{
+                // 恢复 PDF 渲染（canvas 像素被系统回收时重绘）
+                if(window.CX&&window.CX.resumeViewer) window.CX.resumeViewer();
+                // 恢复音频（Blob URL 可能失效，重新解析续播）
+                if(window.SongPlayer&&window.SongPlayer.onResume) window.SongPlayer.onResume();
+            }catch(e){ console.warn('[appStateChange] 恢复失败', e); }
+        });
+    })();
+
     // ── PWA 缓存管理（版本号控制）────────────────────────────────────────
     window.CX.pwaCache = (function(){
         var CACHE_NAME = 'cx-main';
