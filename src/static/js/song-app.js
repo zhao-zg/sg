@@ -334,7 +334,7 @@
       var h = '<div class="sg-cat-group-header">' + escHtml(label) + '</div>';
       items.forEach(function (item) {
         h += '<div class="sg-cat-card" data-idx="' + item.idx + '">' +
-          '<span class="sg-cat-icon">📁</span>' +
+          '<span class="sg-cat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 6a2 2 0 012-2h5l2 2h9a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg></span>' +
           '<span class="sg-cat-name">' + escHtml(item.cat.name) + '</span>' +
           '<span class="sg-cat-count">' + item.cat.total + ' 首</span>' +
           '<span class="sg-cat-arrow">›</span>' +

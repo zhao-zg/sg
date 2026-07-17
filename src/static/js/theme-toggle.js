@@ -447,7 +447,6 @@
                 <div class="theme-panel-title">设置</div>
                 <button class="theme-panel-close" onclick="toggleThemePanel()" title="关闭">×</button>
             </div>
-            <!--
             <div class="theme-section">
                 <div class="theme-section-title">阅读模式</div>
                 <div class="theme-options">
@@ -472,10 +471,18 @@
                             <div class="theme-label">夜间</div>
                         </div>
                     </div>
-
                 </div>
             </div>
-            -->
+            <div class="theme-section">
+                <div class="theme-section-title">字体大小</div>
+                <div class="font-size-slider-container">
+                    <span class="font-label-small">A</span>
+                    <input type="range" class="font-size-slider" id="fontSizeSlider" min="0" max="7" step="1" oninput="handleFontSliderChange(this.value)">
+                    <span class="font-label-large">A</span>
+                </div>
+                <div class="font-size-value" id="fontSizeDisplay">18px</div>
+                <div class="font-size-indicator">拖动滑块调整阅读字体大小</div>
+            </div>
             <div class="theme-section" id="settingsActionsSection" style="display:none">
                 <div class="theme-section-title">操作</div>
                 <div class="actions-grid">
