@@ -273,7 +273,8 @@
         renderHomeCategories();
         var fm = document.getElementById('footerMeta');
         if (fm) fm.textContent = '共 ' + data.total + ' 首 · ' + data.generated;
-        _revealApp(); // 目录已就绪：提前淡出 splash，PDF 恢复在后台异步进行（_revealApp 幂等）
+        // 不在此提前淡出 splash：等 PDF 第一页渲染完成（renderAllPages/doRender）
+        // 或确认无资源（_showDownloadTip）再淡出，避免 splash → 白骨架 → PDF 的中间白底过渡
         _tryRestoreLastSong();
         // 优化：空闲时悄悄预取前3个分类，搜索时无需等待
         _prefetchTopCats();
@@ -1818,6 +1819,7 @@
               if (token !== _renderToken) return;
               inner.innerHTML = '<div class="sg-loading error">PDF 加载失败</div>';
               console.error('[PDF slide load]', e);
+              _revealApp();
             });
           });
         });
@@ -1866,14 +1868,17 @@
           var _bm = pdfPath.match(/^\.\.\/resource\/([^/]+)\//);
           var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
           if (_letter === 'white') {
-            // 白版是单页小文件，本地无缓存时直接走网络/SW，不弹下载提示
+            // 白版走网络/SW 加载，_revealApp 由下游 doRender/renderAllPages 或失败分支处理
           } else if (_letter && window.SongResources.promptDownload) {
             window.SongResources.promptDownload(_letter, 'pdf');
+            _revealApp();
             return;
           } else if (window.SongResources.showDialog) {
             window.SongResources.showDialog();
+            _revealApp();
             return;
           } else {
+            _revealApp();
             return;
           }
         }
@@ -1889,10 +1894,12 @@
             _activeMainLoadingTask = null;
             if (token !== _renderToken) return;
             inner.innerHTML = '<div class="sg-loading error">PDF 加载失败<br><small>' + escHtml((err && err.message) || '') + '</small></div>';
+            _revealApp();
           });
         }).catch(function (err) {
           if (token !== _renderToken) return;
           inner.innerHTML = '<div class="sg-loading error">PDF.js 加载失败<br><small>' + escHtml((err && err.message) || '') + '</small></div>';
+          _revealApp();
         });
       });
     }
@@ -2166,6 +2173,7 @@
                 if (n === pdf.numPages) _tryFireReady(true);
                 // page1 失败也要触发，防止预加载永远不启动
                 if (n === 1 && onPage1Done) onPage1Done();
+                if (n === 1) _revealApp(); // page1 渲染失败也需隐藏 splash，避免只依赖 5 秒兜底
                 return;
               }
               if (wrap) wrap.appendChild(canvas);
