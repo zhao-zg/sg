@@ -2161,6 +2161,58 @@
 
   // ── 搜索视图（内嵌于 tocOverlay）─────────────────────────────────────
   var _searchResultsEl = null, _searchInputEl = null;
+  var SEARCH_HISTORY_KEY = 'sg_search_history';
+  var SEARCH_HISTORY_MAX = 20;
+
+  function _getSearchHistory() {
+    try {
+      var raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) { return []; }
+  }
+
+  function _saveSearchHistory(q) {
+    if (!q || q.length < 1) return;
+    var list = _getSearchHistory();
+    // 去重：移除已有相同项
+    var idx = list.indexOf(q);
+    if (idx !== -1) list.splice(idx, 1);
+    list.unshift(q);
+    if (list.length > SEARCH_HISTORY_MAX) list.length = SEARCH_HISTORY_MAX;
+    try { localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+  }
+
+  function _removeSearchHistory(q) {
+    var list = _getSearchHistory();
+    var idx = list.indexOf(q);
+    if (idx !== -1) {
+      list.splice(idx, 1);
+      try { localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function _clearSearchHistory() {
+    try { localStorage.removeItem(SEARCH_HISTORY_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function _renderSearchHistory() {
+    if (!_searchResultsEl) return;
+    var list = _getSearchHistory();
+    if (!list.length) {
+      _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）/ 歌词关键词 / 简谱（如 5553）</div>';
+      return;
+    }
+    var html = '<div class="sg-search-history-header"><span>搜索历史</span><button class="sg-search-history-clear" data-action="clear-history">清空</button></div>';
+    list.forEach(function (q) {
+      html +=
+        '<div class="sg-search-history-item" data-history="' + escAttr(q) + '">' +
+          '<span class="sg-search-history-icon">🕐</span>' +
+          '<span class="sg-search-history-text">' + escHtml(q) + '</span>' +
+          '<button class="sg-search-history-del" data-action="del-history" data-query="' + escAttr(q) + '" aria-label="删除">×</button>' +
+        '</div>';
+    });
+    _searchResultsEl.innerHTML = html;
+  }
 
   function initSearchOverlay() {
     // DOM 已在 index.html 静态写好，直接绑定事件
@@ -2180,6 +2232,21 @@
       });
     }
     _searchResultsEl.addEventListener('click', function (e) {
+      // 清空历史按钮
+      var clearBtn = e.target.closest('[data-action="clear-history"]');
+      if (clearBtn) { _clearSearchHistory(); _renderSearchHistory(); return; }
+      // 单条删除按钮
+      var delBtn = e.target.closest('[data-action="del-history"]');
+      if (delBtn) { _removeSearchHistory(delBtn.getAttribute('data-query')); _renderSearchHistory(); return; }
+      // 历史项点击 → 重新搜索
+      var histItem = e.target.closest('.sg-search-history-item');
+      if (histItem) {
+        var q = histItem.getAttribute('data-history');
+        if (_searchInputEl) _searchInputEl.value = q;
+        onSearchInput(q);
+        return;
+      }
+      // 搜索结果项点击
       var item = e.target.closest('.sg-search-result-item');
       if (!item) return;
       closeSearchOverlay();
@@ -2205,6 +2272,8 @@
     // 若当前在 catView 层，先退出（不压 backStack，直接切换视图）
     toc.classList.remove('cat-open');
     toc.classList.add('search-open');
+    // 显示搜索历史（输入为空时）
+    if (_searchInputEl && !_searchInputEl.value.trim()) _renderSearchHistory();
     // iOS PWA 要求 focus() 必须在用户手势的同步上下文中调用，否则键盘不弹出
     // display 切换是同步的，无须延迟
     if (_searchInputEl) _searchInputEl.focus();
@@ -2223,10 +2292,13 @@
   var _searchTimer = null;
   function onSearchInput(q) {
     clearTimeout(_searchTimer);
-    if (!q) { _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）/ 歌词关键词 / 简谱（如 5553）</div>'; return; }
+    if (!q) { _renderSearchHistory(); return; }
     _searchTimer = setTimeout(function () {
       // 若有未加载的分类，先全量加载再搜
-      loadAllCats().then(function () { renderSearchResults(searchSongs(q), q); });
+      loadAllCats().then(function () {
+        _saveSearchHistory(q);
+        renderSearchResults(searchSongs(q), q);
+      });
     }, 200);
   }
 

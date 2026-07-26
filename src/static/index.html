@@ -243,7 +243,16 @@
                 .sg-search-snippet mark{background:#fff17a;color:inherit;border-radius:2px;padding:0 1px}
                 .sg-search-jianpu{margin-top:3px;font-size:11px;font-family:monospace;color:var(--brand);line-height:1.5;word-break:break-all}
                 .sg-search-jianpu mark{background:rgba(0,122,255,.15);color:var(--brand);border-radius:2px;padding:0 1px}
-                
+                .sg-search-history-header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 4px;font-size:12px;color:var(--text-muted)}
+                .sg-search-history-clear{border:none;background:none;font-size:12px;color:var(--text-muted);cursor:pointer;padding:2px 6px;border-radius:4px;-webkit-tap-highlight-color:transparent}
+                .sg-search-history-clear:active{background:var(--nav-hover);color:var(--brand)}
+                .sg-search-history-item{display:flex;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-search-history-item:active{background:var(--nav-hover)}
+                .sg-search-history-icon{font-size:14px;color:var(--text-muted);margin-right:10px;flex-shrink:0;opacity:.5}
+                .sg-search-history-text{flex:1;font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+                .sg-search-history-del{border:none;background:none;font-size:16px;color:var(--text-muted);cursor:pointer;padding:4px 6px;margin-left:8px;border-radius:4px;line-height:1;flex-shrink:0;-webkit-tap-highlight-color:transparent;opacity:.4}
+                .sg-search-history-del:active{opacity:1;color:var(--brand)}
+
         /* 伪装页 */
         .cx-dialog-opts{display:flex;flex-direction:column;gap:8px;padding:0 16px 14px}
         .cx-dialog-opt{display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:var(--surface-alt);transition:border-color .15s,background .15s;-webkit-tap-highlight-color:transparent}
