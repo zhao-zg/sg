@@ -50,7 +50,29 @@
     }
   }
 
-  // ── 超时保护：防止 Promise 永远挂起导致 splash 卡死 ──────────────────────
+    // 在确认无可用 PDF 资源时，将查看器骨架屏替换为下载提示
+    function _showDownloadTip() {
+      var wrap = document.getElementById('sgCanvasWrap');
+      if (!wrap) return;
+      var inner = wrap.querySelector('.sg-pdf-inner');
+      if (!inner) {
+        inner = document.createElement('div');
+        inner.className = 'sg-pdf-inner';
+        wrap.innerHTML = '';
+        wrap.appendChild(inner);
+      }
+      inner.innerHTML =
+        '<div class="sg-loading" id="sgInitTip">' +
+          '<div>📖 请从目录选择诗歌</div>' +
+          '<button id="sgGetResTip" style="margin-top:14px;padding:8px 18px;background:var(--brand,#007aff);color:#fff;border:none;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent">下载/恢复 蓝版PDF资源</button>' +
+        '</div>';
+      var resTip = document.getElementById('sgGetResTip');
+      if (resTip) resTip.addEventListener('click', function () {
+        if (window.SongResources && window.SongResources.showDialog) window.SongResources.showDialog();
+      });
+    }
+
+    // ── 超时保护：防止 Promise 永远挂起导致 splash 卡死 ──────────────────────
   function _withTimeout(promise, ms, label) {
     var timer;
     var timeout = new Promise(function (_, reject) {
@@ -251,6 +273,8 @@
         renderHomeCategories();
         var fm = document.getElementById('footerMeta');
         if (fm) fm.textContent = '共 ' + data.total + ' 首 · ' + data.generated;
+        // 不在此提前淡出 splash：等 PDF 第一页渲染完成（renderAllPages/doRender）
+        // 或确认无资源（_showDownloadTip）再淡出，避免 splash → 白骨架 → PDF 的中间白底过渡
         _tryRestoreLastSong();
         // 优化：空闲时悄悄预取前3个分类，搜索时无需等待
         _prefetchTopCats();
@@ -282,6 +306,7 @@
           '<div class="home-status error"><div class="home-status-icon">❌</div>' +
           '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
         console.error('[SongApp]', e);
+        _showDownloadTip(); // 加载失败时将骨架屏替换为下载提示，避免骨架屏永久停留
         _revealApp(); // 加载失败时也需隐藏 splash
       });
   }
@@ -309,7 +334,7 @@
       var h = '<div class="sg-cat-group-header">' + escHtml(label) + '</div>';
       items.forEach(function (item) {
         h += '<div class="sg-cat-card" data-idx="' + item.idx + '">' +
-          '<span class="sg-cat-icon">📁</span>' +
+          '<span class="sg-cat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 6a2 2 0 012-2h5l2 2h9a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg></span>' +
           '<span class="sg-cat-name">' + escHtml(item.cat.name) + '</span>' +
           '<span class="sg-cat-count">' + item.cat.total + ' 首</span>' +
           '<span class="sg-cat-arrow">›</span>' +
@@ -590,10 +615,7 @@
       '</div>' +
       '<div class="sg-canvas-wrap" id="sgCanvasWrap">' +
         '<div class="sg-pdf-inner">' +
-          '<div class="sg-loading" id="sgInitTip">' +
-            '<div>📖 请从目录选择诗歌</div>' +
-            '<button id="sgGetResTip" style="margin-top:14px;padding:8px 18px;background:var(--brand,#007aff);color:#fff;border:none;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent">下载/恢复 蓝版PDF资源</button>' +
-          '</div>' +
+          _SKEL_HTML +
         '</div>' +
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
@@ -633,10 +655,6 @@
     document.getElementById('sgBottomNav').addEventListener('click', revealBars);
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
     setupSwipe(document.getElementById('sgCanvasWrap'));
-    var resTip = document.getElementById('sgGetResTip');
-    if (resTip) resTip.addEventListener('click', function () {
-      if (window.SongResources && window.SongResources.showDialog) window.SongResources.showDialog();
-    });
     // 注入随机导航回调
     if (window.SongPlayer) {
       window.SongPlayer.initControls();
@@ -1288,7 +1306,7 @@
     // 先恢复持久化的历史记录（在打开上次歌曲之前，确保历史数组已填充）
     _loadHistoryFromStorage();
     if (!window.SongResources || !window.SongResources.resolvePdf) {
-      _revealApp(); // 网络模式（无本地资源模块），直接显示初始提示
+      _showDownloadTip(); _revealApp(); // 网络模式（无本地资源模块），显示下载提示
       return;
     }
     var lastStr;
@@ -1318,19 +1336,19 @@
   }
 
   function _tryOpenD001() {
-    if (!window.SongResources || !window.SongResources.resolvePdf || !songsData) { _revealApp(); return; }
+    if (!window.SongResources || !window.SongResources.resolvePdf || !songsData) { _showDownloadTip(); _revealApp(); return; }
     var dbCat = songsData.categories && songsData.categories.find
       ? songsData.categories.find(function (c) { return c.name === '大本'; })
       : null;
-    if (!dbCat) { _revealApp(); return; }
+    if (!dbCat) { _showDownloadTip(); _revealApp(); return; }
     _withTimeout(loadCat(dbCat), 4000, '加载大本分类').then(function (cat) {
-      if (!cat || !cat.songs) { _revealApp(); return; }
+      if (!cat || !cat.songs) { _showDownloadTip(); _revealApp(); return; }
       _buildCatSongList(cat); // 建立 _catSongList 使左右滑动可用
       var song = null;
       for (var i = 0; i < cat.songs.length; i++) {
         if (cat.songs[i].no === 1 && !cat.songs[i].variant) { song = cat.songs[i]; break; }
       }
-      if (!song) { _revealApp(); return; }
+      if (!song) { _showDownloadTip(); _revealApp(); return; }
       var label = songFullNo('大本', song) + (song.title ? ' ' + song.title : '');
       var songObj = {
         path: song.path, label: label,
@@ -1340,9 +1358,9 @@
       };
       _withTimeout(window.SongResources.resolvePdf(song.path), 4000, '解析D001路径').then(function (url) {
         if (url) { _doOpenPdf(songObj, label); }
-        else { _revealApp(); } // 没有下载资源，显示初始提示界面
-      }).catch(function () { _revealApp(); });
-    }).catch(function () { _revealApp(); });
+        else { _showDownloadTip(); _revealApp(); } // 没有下载资源，显示下载提示
+      }).catch(function () { _showDownloadTip(); _revealApp(); });
+    }).catch(function () { _showDownloadTip(); _revealApp(); });
   }
 
   function pushHistory(song, label) {
@@ -1522,7 +1540,7 @@
             renderTask.promise.then(function () {
               var ti = _activePreloadTasks.indexOf(renderTask);
               if (ti !== -1) _activePreloadTasks.splice(ti, 1);
-              _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+              _pdfPageCache[whitePdf] = { canvas: canvas, vp: vp, dpr: dpr };
             }).catch(function () {
               var ti = _activePreloadTasks.indexOf(renderTask);
               if (ti !== -1) _activePreloadTasks.splice(ti, 1);
@@ -1801,6 +1819,7 @@
               if (token !== _renderToken) return;
               inner.innerHTML = '<div class="sg-loading error">PDF 加载失败</div>';
               console.error('[PDF slide load]', e);
+              _revealApp();
             });
           });
         });
@@ -1849,14 +1868,17 @@
           var _bm = pdfPath.match(/^\.\.\/resource\/([^/]+)\//);
           var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
           if (_letter === 'white') {
-            // 白版是单页小文件，本地无缓存时直接走网络/SW，不弹下载提示
+            // 白版走网络/SW 加载，_revealApp 由下游 doRender/renderAllPages 或失败分支处理
           } else if (_letter && window.SongResources.promptDownload) {
             window.SongResources.promptDownload(_letter, 'pdf');
+            _revealApp();
             return;
           } else if (window.SongResources.showDialog) {
             window.SongResources.showDialog();
+            _revealApp();
             return;
           } else {
+            _revealApp();
             return;
           }
         }
@@ -1872,10 +1894,12 @@
             _activeMainLoadingTask = null;
             if (token !== _renderToken) return;
             inner.innerHTML = '<div class="sg-loading error">PDF 加载失败<br><small>' + escHtml((err && err.message) || '') + '</small></div>';
+            _revealApp();
           });
         }).catch(function (err) {
           if (token !== _renderToken) return;
           inner.innerHTML = '<div class="sg-loading error">PDF.js 加载失败<br><small>' + escHtml((err && err.message) || '') + '</small></div>';
+          _revealApp();
         });
       });
     }
@@ -1924,9 +1948,14 @@
               }
               _setDocCache(p, pdf);
               return pdf;
-            }).catch(function () {
+            }, function (err) {
+              // loadingTask 被 destroy() 或 Worker terminated 时触发
+              // 必须用 onReject（不是 .catch）来保证比后续 .catch 更早处理
               var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
               if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
+              return null; // 吞掉错误，返回 null 让后续 getDoc.then 跳过
+            }).catch(function () {
+              // 二次兜底：确保 Worker terminated 等内部 rejection 不泄漏
               return null;
             });
           }
@@ -2034,7 +2063,11 @@
     tasks.forEach(function (t) { try { t.cancel(); } catch (e) {} });
     // 同时取消飞行中的预加载 loading tasks（防遗弃文档在 Worker 中持续解析字体）
     var loadingTasks = _activePreloadLoadingTasks.splice(0);
-    loadingTasks.forEach(function (t) { t.destroy().catch(function () {}); });
+    loadingTasks.forEach(function (t) {
+      // destroy() 会向 Worker 发 Terminate，若 Worker 正在 setup 文档则抛
+      // 'Worker was terminated'。必须 .catch() 吞掉，否则 rejection 泄漏到控制台。
+      t.destroy().catch(function () {}).catch(function () {});
+    });
   }
 
   /**
@@ -2140,6 +2173,7 @@
                 if (n === pdf.numPages) _tryFireReady(true);
                 // page1 失败也要触发，防止预加载永远不启动
                 if (n === 1 && onPage1Done) onPage1Done();
+                if (n === 1) _revealApp(); // page1 渲染失败也需隐藏 splash，避免只依赖 5 秒兜底
                 return;
               }
               if (wrap) wrap.appendChild(canvas);
@@ -2394,6 +2428,21 @@
       _destroyDocCache(path); // 同时清理关联页缓存
       renderPdf(path); // 无 slideDir = 交叉淡入
     }
+
+    // 暴露给 Capacitor appStateChange 总调度（index.html），切回前台时恢复 PDF 渲染
+    window.CX = window.CX || {};
+    // 按需恢复：先检查 canvas 像素是否被系统回收，仅在丢失时才重渲染（与 visibilitychange 策略一致），
+    // 避免每次回前台都强制 _destroyDocCache + renderPdf 造成 PDF 重解码卡顿
+    window.CX.resumeViewer = function () {
+      if (!currentSong || !_appShown) return;
+      var wrap = document.getElementById('sgCanvasWrap');
+      var canvas = wrap && wrap.querySelector('canvas.sg-pdf-page');
+      if (!canvas) { _rerenderCurrent(); return; }
+      try {
+        var d = canvas.getContext('2d').getImageData(0, 0, 1, 1).data;
+        if (d[3] === 0) _rerenderCurrent(); // alpha=0 说明 canvas 内容已被丢弃
+      } catch (e) { _rerenderCurrent(); }
+    };
 
     // iOS Safari / Android Chrome：后台时 canvas 像素可能被系统回收
     document.addEventListener('visibilitychange', function () {

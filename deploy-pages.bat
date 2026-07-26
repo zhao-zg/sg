@@ -4,22 +4,23 @@ echo === sg-resources Pages ===
 echo.
 
 :: ------------------------------------------------------------------
-:: (必填)
+:: Cloudflare credentials: read from environment or .env file
 :: ------------------------------------------------------------------
 
-:: Cloudflare API Token
-set CLOUDFLARE_API_TOKEN=cfut_AjDZDCCvD6XepzW0WX9sVsjWExOMCA80U5ncEGKc1b7ba704
+:: Load from .env if it exists (only sets vars not already in environment)
+if exist .env (
+    for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
+        if not defined %%a set "%%a=%%b"
+    )
+)
 
-:: Cloudflare Account ID
-set CLOUDFLARE_ACCOUNT_ID=076d837b858eccc7476eb4435f370a05
-
-:: Pages project name
-set PAGES_PROJECT_NAME=sg-resource
+:: Default project name if not set
+if not defined PAGES_PROJECT_NAME set PAGES_PROJECT_NAME=sg-resource
 
 :: ------------------------------------------------------------------
 
-if "%CLOUDFLARE_API_TOKEN%"=="" ( echo [Error] CLOUDFLARE_API_TOKEN not set & pause & exit /b 1 )
-if "%CLOUDFLARE_ACCOUNT_ID%"=="" ( echo [Error] CLOUDFLARE_ACCOUNT_ID not set & pause & exit /b 1 )
+if "%CLOUDFLARE_API_TOKEN%"=="" ( echo [Error] CLOUDFLARE_API_TOKEN not set. Set it in environment or create .env file. & pause & exit /b 1 )
+if "%CLOUDFLARE_ACCOUNT_ID%"=="" ( echo [Error] CLOUDFLARE_ACCOUNT_ID not set. Set it in environment or create .env file. & pause & exit /b 1 )
 if "%PAGES_PROJECT_NAME%"=="" ( echo [Error] PAGES_PROJECT_NAME not set & pause & exit /b 1 )
 
 node --version >nul 2>&1

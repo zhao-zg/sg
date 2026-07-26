@@ -90,3 +90,7 @@ debug_outline_parsing.log
 # Keys
 *.keystore
 *.jks
+
+# Environment variables (contains API tokens)
+.env
+.temp/
