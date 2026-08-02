@@ -64,12 +64,13 @@ function normalizeUrl(urlStr) {
 
 // 始终走网络、不缓存的文件（版本检测、目录更新用）
 // index.json 是首页目录，每次加载须取最新，离线时降级到缓存版本
-const NETWORK_ONLY = ['version.json', 'index.json'];
+// zanzhu-* 是赞助二维码，每次须远程获取最新版，不主动缓存
+const NETWORK_ONLY = ['version.json', 'index.json', 'zanzhu-'];
 
 function isNetworkOnly(url) {
   try {
     const path = new URL(url).pathname;
-    return NETWORK_ONLY.some(f => path.endsWith('/' + f) || path === '/' + f || path.endsWith(f));
+    return NETWORK_ONLY.some(f => path.endsWith('/' + f) || path === '/' + f || path.includes(f));
   } catch (e) { return false; }
 }
 
