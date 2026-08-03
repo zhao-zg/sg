@@ -189,6 +189,9 @@
   // ── R2 最快地址选择 ───────────────────────────────────────────────────────
 
   var _r2BestCache = null;
+  var _r2BestCacheTime = 0;   // 缓存时间戳
+  var _r2BestCacheNet = '';   // 缓存时的网络类型（用于网络变化检测）
+  var R2_CACHE_TTL = 5 * 60 * 1000;  // 缓存有效期 5 分钟
   var _r2SelectedLabel = ''; // 测速后记录选中服务器名称（用于 UI 提示）
 
   // 后台下载状态：rowKey → { progress, speedKBs, packIdx, packCount, stage, paused, abortController, onUpdate }
@@ -198,11 +201,30 @@
   var _resourcesDlg = null;
 
   /**
-   * 并发 HEAD 测速所有 R2 地址，返回 Promise<string> 最快的根 URL。
-   * 首次拉清单前不有 manifest 时传入 null。
+   * 获取当前网络类型标识（用于缓存失效检测）
+   * 网络从 WiFi 切到 4G 时应重新测速
+   */
+  function _getNetworkType() {
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    return conn ? (conn.type || conn.effectiveType || 'unknown') : 'unknown';
+  }
+
+  /**
+   * 并发实测下载选最快 R2 地址，返回 Promise<string> 最快的根 URL。
+   * 策略：对每个候选发 Range GET 请求下载前 100KB，按响应时间选最快。
+   * 两阶段选择：2 秒内最快成功的直接选中，超时则等全部完成后选最短响应时间。
+   * 缓存 TTL 5 分钟 + 网络变化时失效。
    */
   function pickFastestR2(manifest) {
-    if (_r2BestCache) return Promise.resolve(_r2BestCache);
+    // 检查缓存是否有效
+    var now = Date.now();
+    var currentNet = _getNetworkType();
+    if (_r2BestCache && (now - _r2BestCacheTime < R2_CACHE_TTL) && _r2BestCacheNet === currentNet) {
+      return Promise.resolve(_r2BestCache);
+    }
+    // 网络变化或缓存过期，清空重测
+    _r2BestCache = null;
+
     // 收集候选：CX_SERVERS.r2 + manifest.r2BaseUrl（若不在列表中则追加）
     var candidates = R2_ORIGINS.map(function (u) { return u.replace(/\/$/, ''); });
     if (manifest && manifest.r2BaseUrl) {
@@ -212,35 +234,76 @@
     if (candidates.length === 0) return Promise.reject(new Error('未配置 R2 访问地址（CX_SERVERS.r2）'));
     if (candidates.length === 1) {
       _r2BestCache = candidates[0];
+      _r2BestCacheTime = Date.now();
+      _r2BestCacheNet = currentNet;
       return Promise.resolve(_r2BestCache);
     }
-    // 并发测速：哪个 HEAD 请求先成功就用哪个
-    return new Promise(function (resolve, reject) {
-      var settled = false;
-      var errors  = 0;
-      candidates.forEach(function (base) {
-        var probe = base + PACKS_JSON_PATH + '?_probe=' + Date.now();
+
+    // 并发实测下载前 100KB（对齐 APK 下载测速逻辑）
+    var testPromises = candidates.map(function (baseUrl) {
+      return new Promise(function (resolve) {
+        var probeUrl = baseUrl + PACKS_JSON_PATH + '?_probe=' + Date.now();
         var t0 = Date.now();
-        fetch(probe, { method: 'HEAD', cache: 'no-store' })
-          .then(function (r) {
-            if (settled) return;
-            if (r.ok || r.status === 304) {
-              settled = true;
-              _r2BestCache = base;
-              _r2SelectedLabel = base + ' (' + (Date.now() - t0) + 'ms)';
-              console.log('[SongResources] R2 最快地址: ' + _r2SelectedLabel);
-              resolve(base);
-            } else {
-              throw new Error('HTTP ' + r.status);
-            }
-          })
-          .catch(function (e) {
-            console.warn('[SongResources] R2 地址不可用: ' + base, e.message);
-            errors++;
-            if (!settled && errors === candidates.length) {
-              reject(new Error('所有 R2 地址均不可达'));
-            }
-          });
+        var timeout = setTimeout(function () {
+          resolve({ base: baseUrl, time: Infinity, success: false });
+        }, 5000);
+
+        fetch(probeUrl, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { 'Range': 'bytes=0-102399' }  // 下载前 100KB 测速
+        }).then(function (r) {
+          clearTimeout(timeout);
+          var elapsed = Date.now() - t0;
+          // 200=完整响应(小文件不支持Range) 206=Partial Content
+          if (r.ok || r.status === 206) {
+            // 消费 body 避免泄漏
+            r.arrayBuffer().catch(function () {});
+            resolve({ base: baseUrl, time: elapsed, success: true });
+          } else {
+            resolve({ base: baseUrl, time: Infinity, success: false });
+          }
+        }).catch(function () {
+          clearTimeout(timeout);
+          resolve({ base: baseUrl, time: Infinity, success: false });
+        });
+      });
+    });
+
+    // 两阶段选择（对齐 APK 下载策略）
+    var racePromise = Promise.race(testPromises.map(function (p) {
+      return p.then(function (r) { return r.success ? r : new Promise(function () {}); });
+    }));
+
+    return Promise.race([
+      racePromise,
+      new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 2000); })
+    ]).then(function (quickResult) {
+      if (quickResult && quickResult.success) {
+        // 第一阶段：2 秒内最快成功的直接选中
+        _r2BestCache = quickResult.base;
+        _r2BestCacheTime = Date.now();
+        _r2BestCacheNet = _getNetworkType();
+        _r2SelectedLabel = quickResult.base + ' (' + quickResult.time + 'ms)';
+        console.log('[SongResources] R2 最快地址(竞速): ' + _r2SelectedLabel);
+        return _r2BestCache;
+      }
+      // 第二阶段：等全部完成，选响应时间最短的
+      return Promise.all(testPromises).then(function (results) {
+        var best = null, bestTime = Infinity;
+        results.forEach(function (r) {
+          if (r.success && r.time < bestTime) {
+            bestTime = r.time;
+            best = r.base;
+          }
+        });
+        if (!best) return Promise.reject(new Error('所有 R2 地址均不可达'));
+        _r2BestCache = best;
+        _r2BestCacheTime = Date.now();
+        _r2BestCacheNet = _getNetworkType();
+        _r2SelectedLabel = best + ' (' + bestTime + 'ms)';
+        console.log('[SongResources] R2 最快地址(全量): ' + _r2SelectedLabel);
+        return _r2BestCache;
       });
     });
   }

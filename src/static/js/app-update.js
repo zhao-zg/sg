@@ -174,6 +174,16 @@
         return getUriResult.uri;
     }
 
+    // ==================== 版本检查竞速缓存 ====================
+    // 缓存 Cloudflare 版本检查结果，避免每次打开对话框都重新竞速
+    var _cfVersionCache = null;      // { serverUrl, versionInfo, timestamp, netType }
+    var _CF_CACHE_TTL = 5 * 60 * 1000;  // 5 分钟有效期
+
+    function _getNetType() {
+        var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        return conn ? (conn.type || conn.effectiveType || 'unknown') : 'unknown';
+    }
+
     // ==================== AppUpdate 对象 ====================
 
     const AppUpdate = {
@@ -359,9 +369,89 @@
                         console.log('[APK下载] 选择:', fastestSource.name, '(', fastestTime, 'ms)');
                         downloadUrl = fastestSource.url;
                     } else {
-                        // 非 GitHub URL（如 Cloudflare），直接下载
-                        console.log('[APK下载] 直接下载:', url);
-                        downloadUrl = url;
+                        // 非 GitHub URL（如 Cloudflare），多地址时测速选最快
+                        var CF_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
+                        // 构建候选列表：从 URL 中提取 APK 文件名，拼接每个服务器
+                        var apkFileName = url.split('/').pop();
+                        var cfCandidates = [];
+                        for (var ci = 0; ci < CF_SERVERS.length; ci++) {
+                            var cfBase = CF_SERVERS[ci].replace(/\/$/, '');
+                            cfCandidates.push({ name: 'CF线路 ' + (ci + 1), url: cfBase + '/' + apkFileName });
+                        }
+                        // 去重（避免原始 URL 重复）
+                        var seen = {};
+                        cfCandidates = cfCandidates.filter(function(s) {
+                            if (seen[s.url]) return false;
+                            seen[s.url] = true;
+                            return true;
+                        });
+
+                        if (cfCandidates.length > 1 && CapacitorHttp) {
+                            // 多地址：测速选最快
+                            console.log('[APK下载] Cloudflare 多地址，测速选择最快线路');
+                            if (onProgress) onProgress('正在选择最快线路...', 0, 0, 0);
+
+                            var cfTestPromises = cfCandidates.map(function(source) {
+                                return new Promise(function(resolve) {
+                                    var st = Date.now();
+                                    var tmo = setTimeout(function() {
+                                        resolve({ source: source, responseTime: Infinity, success: false });
+                                    }, 5000);
+                                    CapacitorHttp.get({
+                                        url: source.url,
+                                        headers: { 'Range': 'bytes=0-102399' },
+                                        connectTimeout: 5000,
+                                        readTimeout: 5000
+                                    }).then(function(resp) {
+                                        clearTimeout(tmo);
+                                        var elapsed = Date.now() - st;
+                                        if (resp.status === 200 || resp.status === 206) {
+                                            console.log('[测速]', source.name, ':', elapsed, 'ms');
+                                            resolve({ source: source, responseTime: elapsed, success: true });
+                                        } else {
+                                            resolve({ source: source, responseTime: Infinity, success: false });
+                                        }
+                                    }).catch(function() {
+                                        clearTimeout(tmo);
+                                        resolve({ source: source, responseTime: Infinity, success: false });
+                                    });
+                                });
+                            });
+
+                            var cfRacing = Promise.race(cfTestPromises.map(function(p) {
+                                return p.then(function(r) { return r.success ? r : new Promise(function(){}); });
+                            }));
+                            var cfQuick = await Promise.race([
+                                cfRacing,
+                                new Promise(function(resolve) { setTimeout(function() { resolve(null); }, 2000); })
+                            ]);
+
+                            var cfBest = null, cfBestTime = Infinity;
+                            if (cfQuick && cfQuick.success) {
+                                cfBest = cfQuick.source;
+                                cfBestTime = cfQuick.responseTime;
+                            } else {
+                                var cfResults = await Promise.all(cfTestPromises);
+                                cfResults.forEach(function(r) {
+                                    if (r.success && r.responseTime < cfBestTime) {
+                                        cfBestTime = r.responseTime;
+                                        cfBest = r.source;
+                                    }
+                                });
+                            }
+
+                            if (cfBest) {
+                                console.log('[APK下载] Cloudflare 选择:', cfBest.name, '(', cfBestTime, 'ms)');
+                                downloadUrl = cfBest.url;
+                            } else {
+                                console.log('[APK下载] Cloudflare 测速全失败，使用原始 URL');
+                                downloadUrl = url;
+                            }
+                        } else {
+                            // 单地址或无 CapacitorHttp，直接下载
+                            console.log('[APK下载] 直接下载:', url);
+                            downloadUrl = url;
+                        }
                     }
                     
                     var result = await downloadApkBlob(downloadUrl, onProgress);
@@ -371,20 +461,83 @@
                     console.log('[APK下载] 下载完成:', (result.size / 1024 / 1024).toFixed(2), 'MB, 耗时:', downloadTime, 's');
                     
                 } else {
-                    // 降级到镜像站
-                    console.log('[APK下载] CapacitorHttp 不可用，使用备用线路');
-                    if (onProgress) onProgress('准备下载...', 0, 0, 0);
+                    // 降级到镜像站（无 CapacitorHttp 时使用 fetch）
+                    console.log('[APK下载] CapacitorHttp 不可用，使用 fetch 备用线路');
+                    if (onProgress) onProgress('正在选择最快线路...', 0, 0, 0);
                     
-                    for (var i = 0; i < this.config.mirrors.length; i++) {
-                        try {
-                            var mirrorUrl = this.config.mirrors[i] + url;
-                            var response = await fetch(mirrorUrl, { method: 'GET', cache: 'no-cache' });
+                    // 构建候选下载列表
+                    var isGitHubUrlFallback = url.indexOf('github.com') !== -1 || url.indexOf('githubusercontent.com') !== -1;
+                    var fallbackSources = [];
+                    if (isGitHubUrlFallback) {
+                        // GitHub URL：原始 + 镜像
+                        fallbackSources.push(url);
+                        this.config.mirrors.forEach(function(mirror) {
+                            fallbackSources.push(mirror + url);
+                        });
+                    } else {
+                        // Cloudflare URL：多服务器候选
+                        var CF_SRV = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
+                        var apkFn = url.split('/').pop();
+                        if (CF_SRV.length > 1) {
+                            CF_SRV.forEach(function(s) {
+                                fallbackSources.push(s.replace(/\/$/, '') + '/' + apkFn);
+                            });
+                            // 去重
+                            var seenU = {};
+                            fallbackSources = fallbackSources.filter(function(u) {
+                                if (seenU[u]) return false; seenU[u] = true; return true;
+                            });
+                        } else {
+                            fallbackSources.push(url);
+                        }
+                    }
+                    
+                    if (fallbackSources.length > 1) {
+                        // 并发 HEAD 测速选最快
+                        var fbTests = fallbackSources.map(function(sUrl) {
+                            return new Promise(function(resolve) {
+                                var st = Date.now();
+                                var tmo = setTimeout(function() { resolve({ url: sUrl, time: Infinity, ok: false }); }, 5000);
+                                fetch(sUrl, { method: 'HEAD', cache: 'no-store' }).then(function(r) {
+                                    clearTimeout(tmo);
+                                    resolve({ url: sUrl, time: Date.now() - st, ok: r.ok || r.status === 206 });
+                                }).catch(function() {
+                                    clearTimeout(tmo);
+                                    resolve({ url: sUrl, time: Infinity, ok: false });
+                                });
+                            });
+                        });
+                        // 2 秒竞速
+                        var fbRacing = Promise.race(fbTests.map(function(p) {
+                            return p.then(function(r) { return r.ok ? r : new Promise(function(){}); });
+                        }));
+                        var fbQuick = await Promise.race([
+                            fbRacing,
+                            new Promise(function(resolve) { setTimeout(function() { resolve(null); }, 2000); })
+                        ]);
+                        var fbBest = null, fbBestTime = Infinity;
+                        if (fbQuick && fbQuick.ok) {
+                            fbBest = fbQuick.url;
+                            fbBestTime = fbQuick.time;
+                        } else {
+                            var fbAll = await Promise.all(fbTests);
+                            fbAll.forEach(function(r) {
+                                if (r.ok && r.time < fbBestTime) { fbBestTime = r.time; fbBest = r.url; }
+                            });
+                        }
+                        if (fbBest) {
+                            console.log('[APK下载] fetch 测速最快:', fbBest, '(', fbBestTime, 'ms)');
+                            var response = await fetch(fbBest, { method: 'GET', cache: 'no-cache' });
                             if (!response.ok) throw new Error('HTTP ' + response.status);
                             blob = await response.blob();
-                            break;
-                        } catch (e) {
-                            if (i === this.config.mirrors.length - 1) throw new Error('所有下载线路都失败');
+                        } else {
+                            throw new Error('所有下载线路都失败');
                         }
+                    } else {
+                        // 单地址直接下载
+                        var response = await fetch(fallbackSources[0] || url, { method: 'GET', cache: 'no-cache' });
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        blob = await response.blob();
                     }
                 }
                 
@@ -888,6 +1041,38 @@
         getCurrentApkVersion().then(function(currentVersion) {
             statusEl.innerHTML = '当前版本: ' + currentVersion + '<br>正在检查远程版本...';
             
+            // 检查缓存是否有效
+            var now = Date.now();
+            var currentNet = _getNetType();
+            if (_cfVersionCache && (now - _cfVersionCache.timestamp < _CF_CACHE_TTL) && _cfVersionCache.netType === currentNet) {
+                console.log('[更新检查] 使用缓存的版本检查结果');
+                var cached = _cfVersionCache;
+                var serverUrl = cached.serverUrl;
+                var versionInfo = cached.versionInfo;
+                var latestVersion = versionInfo.apk_version || versionInfo.version || '未知';
+                var apkFile = versionInfo.apk_file || ('Hymn-v' + latestVersion + '.apk');
+                var apkSize = versionInfo.apk_size;
+                var currentVersionClean = currentVersion.replace('v', '');
+                var latestVersionClean = latestVersion.replace('v', '');
+                var downloadUrl = serverUrl + apkFile;
+                var comparison = AppUpdate.compareVersion(latestVersionClean, currentVersionClean);
+                var sizeText = apkSize ? ' (' + (apkSize / 1024 / 1024).toFixed(1) + ' MB)' : '';
+
+                handleVersionComparison(statusEl, btnEl, comparison, currentVersion, latestVersion, sizeText, downloadUrl);
+
+                if (comparison > 0) {
+                    var clInline = document.getElementById('cloudflareUpdateDialog-cl-inline');
+                    if (clInline) {
+                        clInline.style.display = 'block';
+                        clInline.innerHTML = '<div style="color:#999;font-size:13px;text-align:center;padding:4px 0;">📋 正在加载更新内容...</div>';
+                    }
+                }
+                fetchChangelog(serverUrl).then(function(changelog) {
+                    if (changelog) fillChangelogPanel('cloudflareUpdateDialog', changelog, currentVersion, latestVersion, comparison);
+                });
+                return;
+            }
+            
             // 并发请求所有服务器，最快成功者获胜
             var ts = Date.now();
             var serverPromises = CLOUDFLARE_SERVERS.map(function(serverUrl, idx) {
@@ -920,6 +1105,14 @@
                 });
             
             return racePromise.then(function(result) {
+                // 缓存竞速结果
+                _cfVersionCache = {
+                    serverUrl: result.serverUrl,
+                    versionInfo: result.versionInfo,
+                    timestamp: Date.now(),
+                    netType: _getNetType()
+                };
+                
                 var serverUrl = result.serverUrl;
                 var versionInfo = result.versionInfo;
                 
@@ -1130,6 +1323,19 @@
             var CLOUDFLARE_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
             if (!CLOUDFLARE_SERVERS.length) return;
             getCurrentApkVersion().then(function(currentVersion) {
+                // 检查缓存是否有效
+                var now = Date.now();
+                var currentNet = _getNetType();
+                if (_cfVersionCache && (now - _cfVersionCache.timestamp < _CF_CACHE_TTL) && _cfVersionCache.netType === currentNet) {
+                    console.log('[更新检查] 静默检查使用缓存');
+                    var latest = _cfVersionCache.versionInfo.apk_version || _cfVersionCache.versionInfo.version || '';
+                    if (latest) {
+                        var cmp = AppUpdate.compareVersion(latest.replace('v', ''), currentVersion.replace('v', ''));
+                        if (cmp > 0) showUpdateToast(latest, 'capacitor');
+                    }
+                    return;
+                }
+
                 var ts = Date.now();
                 var fetches = CLOUDFLARE_SERVERS.map(function(url) {
                     return fetch(url + 'version.json?t=' + ts, { cache: 'no-cache' })
@@ -1145,6 +1351,13 @@
                     });
                 race.then(function(result) {
                     if (!result) return;
+                    // 缓存竞速结果
+                    _cfVersionCache = {
+                        serverUrl: result.serverUrl,
+                        versionInfo: result.versionInfo,
+                        timestamp: Date.now(),
+                        netType: _getNetType()
+                    };
                     var latest = result.versionInfo.apk_version || result.versionInfo.version || '';
                     if (!latest) return;
                     var cmp = AppUpdate.compareVersion(latest.replace('v', ''), currentVersion.replace('v', ''));
