@@ -620,8 +620,8 @@
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
         '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
-        '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnPlay" style="display:none"><span class="sg-bottom-icon">♪</span><span class="sg-bottom-label">播放</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
         '<button class="sg-bottom-btn" id="sgBtnMore"><span class="sg-bottom-icon">⋯</span><span class="sg-bottom-label">更多</span></button>' +
       '</div>';
 
