@@ -625,7 +625,7 @@
             } catch(e) {}
         })();
 
-        // ── 顾念微工（远程 version.json features 控制）────────────────────────
+        // ── 顾念微工（远程 version.json sponsor 配置控制）────────────────────────
         (function() {
             function showSponsorBtn() {
                 var sponsorBtn = document.getElementById('sponsorBtn');
@@ -640,14 +640,18 @@
                 var elapsed = firstUse ? (Date.now() - firstUse) : 0;
                 if (elapsed >= 5 * 60 * 1000) showSponsorBtn();
             }
-            // 从远程 version.json 获取 features 配置
+            // 从远程 version.json 获取 sponsor 配置
             try {
                 var root = window.CX_ROOT || './';
                 fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
                     .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                     .then(function(v) {
-                        var features = v.features || {};
-                        if (features.showSponsor === false) return;  // 远程配置关闭赞助
+                        var sponsor = v.sponsor;
+                        if (sponsor) {
+                            // 缓存远程 sponsor 配置供对话框使用
+                            window.CX_SPONSOR_CFG = sponsor;
+                            if (sponsor.enable === false) return;  // 远程配置关闭赞助
+                        }
                         showSponsorBtnIfReady();
                     })
                     .catch(function() {
@@ -893,7 +897,12 @@
     // 赞助对话框
     function showSponsorDialog() {
         var SPONSOR_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
-        var imgFiles = { wx: 'image/zanzhu-wx.png', zfb: 'image/zanzhu-zfb.jpg' };
+        var remoteCfg = window.CX_SPONSOR_CFG || {};
+        var remoteQr = remoteCfg.qr_urls || {};
+        var imgFiles = {
+            wx: remoteQr.wx || 'image/zanzhu-wx.png',
+            zfb: remoteQr.zfb || 'image/zanzhu-zfb.jpg'
+        };
 
         var dlg = window.CX.openDialog({
             id: 'cxSponsorMask',

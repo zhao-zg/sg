@@ -153,11 +153,11 @@ def scan_songs(rescan=False):
         print('✓ output/songs/ → src/static/songs/ 已同步')
 
 
-def generate_version(features=None):
+def generate_version(sponsor=None):
     """生成 output/version.json"""
     try:
         from generate_version import generate_version_file
-        generate_version_file(str(OUTPUT), features=features)
+        generate_version_file(str(OUTPUT), sponsor=sponsor)
     except Exception as e:
         print(f'⚠ generate_version 失败: {e}')
 
@@ -232,16 +232,16 @@ if __name__ == '__main__':
     copy_pdfjs()
     copy_templates()
     scan_songs(rescan=args.rescan)
-    # 从 config.yaml 读取 features 传给 generate_version
-    features = None
+    # 从 config.yaml 读取 sponsor 传给 generate_version
+    sponsor = None
     try:
         import yaml as _yaml
         with open(ROOT / 'config.yaml', 'r', encoding='utf-8') as f:
             _cfg = _yaml.safe_load(f)
-        features = _cfg.get('features') if _cfg else None
+        sponsor = _cfg.get('sponsor') if _cfg else None
     except Exception:
         pass
-    generate_version(features=features)
+    generate_version(sponsor=sponsor)
     inject_servers()
     obfuscate_js()
     print('\n✅ 构建完成')
