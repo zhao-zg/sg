@@ -11,6 +11,7 @@ on:
       - 'tools/scan-songs.js'
       - 'tools/merge-hymn-info.js'
       - 'resource/**'
+      - 'workers/geo-gate/**'
   workflow_dispatch:
 
 jobs:
@@ -173,6 +174,20 @@ jobs:
             fi
           done
       
+      - name: 部署杭州地域限制 Worker
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "🛡️ 部署 geo-gate Worker..."
+          cd workers/geo-gate
+          if wrangler deploy; then
+            echo "✓ Worker 部署成功"
+          else
+            echo "⚠️ Worker 部署失败，不影响 Pages 部署"
+          fi
+
       - name: 部署到 GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
         with:
