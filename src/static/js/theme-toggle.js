@@ -625,19 +625,39 @@
             } catch(e) {}
         })();
 
-        // ── 顾念微工（使用超过 5 分钟后显示）────────────────────────
+        // ── 顾念微工（远程 version.json features 控制）────────────────────────
         (function() {
-            try {
+            function showSponsorBtn() {
+                var sponsorBtn = document.getElementById('sponsorBtn');
+                if (sponsorBtn) {
+                    sponsorBtn.style.display = 'inline-flex';
+                    sponsorBtn.addEventListener('click', showSponsorDialog);
+                }
+            }
+            function showSponsorBtnIfReady() {
+                // 保留原有5分钟冷却逻辑
                 var firstUse = parseInt(localStorage.getItem('cx_first_use') || '0', 10);
                 var elapsed = firstUse ? (Date.now() - firstUse) : 0;
-                if (elapsed >= 5 * 60 * 1000) {
-                    var sponsorBtn = document.getElementById('sponsorBtn');
-                    if (sponsorBtn) {
-                        sponsorBtn.style.display = 'inline-flex';
-                        sponsorBtn.addEventListener('click', showSponsorDialog);
-                    }
-                }
-            } catch(e) {}
+                if (elapsed >= 5 * 60 * 1000) showSponsorBtn();
+            }
+            // 从远程 version.json 获取 features 配置
+            try {
+                var root = window.CX_ROOT || './';
+                fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
+                    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then(function(v) {
+                        var features = v.features || {};
+                        if (features.showSponsor === false) return;  // 远程配置关闭赞助
+                        showSponsorBtnIfReady();
+                    })
+                    .catch(function() {
+                        // 拉取失败时回退：同上逻辑
+                        showSponsorBtnIfReady();
+                    });
+            } catch(e) {
+                // 异常回退
+                showSponsorBtnIfReady();
+            }
         })();
 
         // ── 反馈问题（所有页面）──────────────────────────────────────

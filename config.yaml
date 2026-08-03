@@ -31,3 +31,7 @@ servers:
   ipApis:
     - https://myip.ipip.net
     - https://ipinfo.io/json
+
+# 功能开关（构建时写入 version.json，运行时远程拉取）
+features:
+  showSponsor: true   # 是否显示"顾念微工"赞助按钮
