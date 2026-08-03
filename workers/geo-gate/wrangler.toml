@@ -1,0 +1,69 @@
+name = "geo-gate"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+
+# 环境变量（可在 Cloudflare Dashboard → Workers → Settings 中覆盖）
+[vars]
+LOG_ENABLED = "true"
+# RELAX_MODE = "true"  # 放宽到整个浙江省（默认关闭，仅杭州）
+
+# ========================================================
+# 路由配置（需要在 Dashboard 手动添加，这里仅作记录）
+# ========================================================
+# 每个需要保护的域名都要添加一条路由，指向此 Worker
+#
+# 【主站域名】（Cloudflare Pages 托管）
+# sg.1189.dpdns.org/*       → geo-gate
+# sg.07170501.xyz/*         → geo-gate
+# sg.bxg.dpdns.org/*       → geo-gate
+#
+# 【R2 资源 CDN 域名】（自定义域名走 Cloudflare 代理）
+# sg-res.11891189.xyz/*     → geo-gate
+# sg-res.zhf.dpdns.org/*   → geo-gate
+#
+# 【资源站域名】（Cloudflare Pages 托管）
+# sg-resource.07170501.xyz/*  → geo-gate
+# sg-resource.1189.dpdns.org/* → geo-gate
+#
+# ========================================================
+# 部署方式
+# ========================================================
+#
+# 方式一：wrangler CLI（推荐）
+# -------------------------
+# 1. npm install -g wrangler
+# 2. wrangler login
+# 3. cd workers/geo-gate && wrangler deploy
+# 4. 在 Cloudflare Dashboard 中为每个域名添加路由：
+#    Workers → geo-gate → Settings → Triggers → Add Route
+#
+# 方式二：Dashboard 手动创建
+# -------------------------
+# 1. Workers & Pages → Create → Create Worker
+# 2. 粘贴 worker.js 代码 → Save and Deploy
+# 3. 按上方路由列表逐个添加
+#
+# ========================================================
+# 关键说明
+# ========================================================
+#
+# 1. Worker 路由优先级高于 Pages
+#    路由匹配后由 Worker 拦截，杭州用户调用 fetch(request) 回源到 Pages
+#
+# 2. R2 自定义域名
+#    R2 自定义域名必须添加到 Cloudflare Zone 才能挂 Worker 路由
+#    如果 R2 域名未托管在 Cloudflare，需要先在 DNS 中添加 CNAME 记录
+#    并开启代理（橙色云朵），然后才能添加 Worker 路由
+#
+# 3. GeoIP 精度
+#    Cloudflare GeoIP 的 city 字段对杭州为 "Hangzhou"
+#    少数 IP 可能只定位到省份（regionCode="ZJ"），此时需要开启 RELAX_MODE
+#    建议先严格模式运行，观察日志中 region="ZJ" 但 city 为空的情况再决定
+#
+# 4. 免费额度
+#    Workers 免费版：每天 10 万次请求
+#    如超出可升级到 Workers Paid（$5/月，1000 万次请求）
+#
+# 5. 日志查看
+#    Dashboard → Workers → geo-gate → Logs → Real-time Logs
+#    或使用 wrangler tail geo-gate 实时查看
