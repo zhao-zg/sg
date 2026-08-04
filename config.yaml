@@ -5,7 +5,7 @@ servers:
   appPages:
     - https://sg.1189.dpdns.org/
     - https://sg.07170501.xyz/
-    - https://sg.bxg.dpdns.org/
+    - https://sg.zhaozg.dpdns.org/
 
   # R2 资源包 CDN
   r2:
@@ -18,6 +18,7 @@ servers:
   resourcePages:
   - https://sg-resource.07170501.xyz/
   - https://sg-resource.1189.dpdns.org/
+  - https://sg-resource.zhaozg.dpdns.org/
 
   # GitHub Release 镜像（可留空）
   githubMirrors: []
