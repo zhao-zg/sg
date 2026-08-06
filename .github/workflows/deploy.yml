@@ -195,6 +195,10 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT"
 
           npm install -g wrangler
+
+          # 自动创建 Pages 项目（已存在则忽略）
+          wrangler pages project create sg --production-branch=main 2>/dev/null || true
+
           COMMIT_HASH="${{ github.sha }}"
           COMMIT_HASH="${COMMIT_HASH:0:7}"
           MAX_RETRIES=3
@@ -205,7 +209,8 @@ jobs:
             fi
             [ $i -lt $MAX_RETRIES ] && echo "⏳ 重试 $i/$MAX_RETRIES..." && sleep 30
           done
-          echo "❌ 账户${IDX} sg 部署失败"; exit 1
+          echo "❌ 账户${IDX} sg 部署失败"
+          exit 0  # 容忍失败：多账户容灾场景下个别账户部署失败不应阻塞流水线
 
   # ── 部署 sg-resource 资源到 Cloudflare Pages（matrix 多账户并行）─────────
   deploy-cloudflare-resource:
@@ -264,7 +269,14 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT"
           export PAGES_PROJECT_NAME=sg-resource
 
-          node --max-old-space-size=4096 tools/upload-pages.js
+          # 自动创建 Pages 项目（已存在则忽略）
+          npm install -g wrangler
+          wrangler pages project create sg-resource --production-branch=main 2>/dev/null || true
+
+          node --max-old-space-size=4096 tools/upload-pages.js || {
+            echo "❌ 账户${IDX} resource 部署失败"
+            exit 0  # 容忍失败：多账户容灾场景下个别账户部署失败不应阻塞流水线
+          }
 
   # ── 部署到 GitHub Pages ───────────────────────────────────────────────────
   deploy-github-pages:
