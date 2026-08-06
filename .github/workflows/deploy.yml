@@ -13,22 +13,55 @@ on:
       - 'resource/**'
   workflow_dispatch:
 
+# ── 全局配置 ──────────────────────────────────────────────────────────────────
+# 多账户部署说明：
+#   - prepare job 扫描 MAX_ACCOUNT_SLOTS（默认10）个槽位，输出 matrix
+#   - deploy job 按 matrix.account_index 映射对应的 secret
+#   - 新增账户只需：
+#     1. 设置 CLOUDFLARE_ACCOUNT_ID_N 和 CLOUDFLARE_API_TOKEN_N 两个 secret
+#     2. 在 CF 面板创建 Pages 项目并绑定域名
+#     3. 将域名添加到 config.yaml
+#   - 无需修改本工作流文件
+#   - 超过 10 个账户时，修改 env.MAX_ACCOUNT_SLOTS 即可
+
+env:
+  MAX_ACCOUNT_SLOTS: "10"
+
 jobs:
-  build-and-deploy:
+  # ── 准备：生成账户编号 matrix ────────────────────────────────────────────
+  prepare:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write  # 允许推送到 gh-pages 分支
-    
+    outputs:
+      accounts: ${{ steps.scan.outputs.accounts }}
+    steps:
+      - name: 生成账户矩阵
+        id: scan
+        run: |
+          MAX=${{ env.MAX_ACCOUNT_SLOTS }}
+          echo "🔍 生成 1..${MAX} 账户矩阵..."
+          ACCOUNTS_JSON="["
+          for i in $(seq 1 "$MAX"); do
+            [ $i -gt 1 ] && ACCOUNTS_JSON="${ACCOUNTS_JSON},"
+            ACCOUNTS_JSON="${ACCOUNTS_JSON}{\"account_index\":${i}}"
+          done
+          ACCOUNTS_JSON="${ACCOUNTS_JSON}]"
+          echo "📋 Matrix: $ACCOUNTS_JSON"
+          echo "accounts=$ACCOUNTS_JSON" >> "$GITHUB_OUTPUT"
+
+  # ── 构建：生成 output/ 并上传为 artifact ──────────────────────────────────
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
-      
+
       - name: 设置 Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.9'
           cache: 'pip'
-      
+
       - name: 设置 Node.js
         uses: actions/setup-node@v4
         with:
@@ -44,83 +77,50 @@ jobs:
         run: |
           echo "🔨 生成静态文件..."
           python main.py
-          
           echo "📋 检查生成的文件..."
           ls -la output/js/
-          
           echo "📄 检查 version.json 是否存在..."
           if [ -f output/version.json ]; then
             echo "✓ version.json 文件存在"
-            echo "内容预览:"
             cat output/version.json | head -20
           else
             echo "⚠️ version.json 文件不存在"
           fi
-          
           echo "📄 检查 sw.js 是否存在..."
           if [ -f output/sw.js ]; then
             echo "✓ sw.js 文件存在"
-            echo "文件大小: $(wc -c < output/sw.js) bytes"
-            echo "前 5 行内容:"
             head -5 output/sw.js
           else
             echo "❌ sw.js 文件不存在！"
             exit 1
           fi
-      
+
       - name: 从 GitHub Release 下载 APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "🔍 从 GitHub Release 获取最新 APK..."
-
-          # 获取最新 Release 信息
           RELEASE_INFO=$(gh api repos/zhao-zg/sg/releases/latest 2>/dev/null || echo "{}")
-
           if [ "$RELEASE_INFO" = "{}" ]; then
             echo "ℹ️ 没有找到 Release"
             exit 0
           fi
-
           APK_NAME=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .name // empty' | head -1)
-          APK_SIZE=$(echo "$RELEASE_INFO" | jq -r '.assets[] | select(.name | test("^Hymn-.*\\.apk$")) | .size // empty' | head -1)
           APK_VERSION=$(echo "$RELEASE_INFO" | jq -r '.tag_name // empty' | sed 's/^v//')
           TAG_NAME=$(echo "$RELEASE_INFO" | jq -r '.tag_name // empty')
-
           if [ -n "$APK_NAME" ] && [ "$APK_NAME" != "null" ]; then
-            echo "📥 下载 APK: $APK_NAME"
-            echo "   版本: $APK_VERSION"
-            echo "   大小: $APK_SIZE bytes"
-
-            # 用 gh release download，自动处理认证和重定向
-            if gh release download "$TAG_NAME" \
-                 --repo zhao-zg/sg \
-                 --pattern "Hymn-*.apk" \
-                 --dir output/ \
-                 --clobber; then
+            echo "📥 下载 APK: $APK_NAME ($APK_VERSION)"
+            if gh release download "$TAG_NAME" --repo zhao-zg/sg --pattern "Hymn-*.apk" --dir output/ --clobber; then
               DOWNLOADED_SIZE=$(stat -c%s "output/$APK_NAME" 2>/dev/null || echo "0")
-              echo "✓ APK 下载成功: $APK_NAME ($DOWNLOADED_SIZE bytes)"
-
-              # 更新 version.json 添加 APK 信息
+              echo "✓ APK 下载成功 ($DOWNLOADED_SIZE bytes)"
               if [ -f output/version.json ]; then
-                python3 << PYTHON_EOF
+                python3 -c "
           import json
-
-          with open('output/version.json', 'r', encoding='utf-8') as f:
-              data = json.load(f)
-
-          data['apk_file'] = '$APK_NAME'
-          data['apk_version'] = '$APK_VERSION'
-          data['apk_size'] = $DOWNLOADED_SIZE
-
-          with open('output/version.json', 'w', encoding='utf-8') as f:
-              json.dump(data, f, ensure_ascii=False, indent=2)
-
+          with open('output/version.json','r',encoding='utf-8') as f: data=json.load(f)
+          data['apk_file']='$APK_NAME'; data['apk_version']='$APK_VERSION'; data['apk_size']=$DOWNLOADED_SIZE
+          with open('output/version.json','w',encoding='utf-8') as f: json.dump(data,f,ensure_ascii=False,indent=2)
           print('✓ version.json 已更新')
-          print(f'  APK: $APK_NAME')
-          print(f'  版本: $APK_VERSION')
-          print(f'  大小: $DOWNLOADED_SIZE bytes')
-          PYTHON_EOF
+          "
               fi
             else
               echo "⚠️ APK 下载失败"
@@ -128,51 +128,158 @@ jobs:
           else
             echo "ℹ️ Release 中没有 APK 文件"
           fi
-      
-      - name: 部署到 Cloudflare Pages
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: output/
+          retention-days: 1
+
+  # ── 部署 sg 主应用到 Cloudflare Pages（matrix 多账户并行）───────────────
+  deploy-cloudflare-sg:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.accounts) }}
+      fail-fast: false
+    name: "部署 sg → 账户${{ matrix.account_index }}"
+    steps:
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: build-output
+          path: output/
+
+      - name: 映射账户凭证并部署 sg
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # 按 account_index 映射 secret（GitHub Actions 不支持动态 key）
+          # 账户1（主账户，secret 无后缀）
+          _1_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          _1_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # 账户2..10
+          _2_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+          _2_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          _3_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_3 }}
+          _3_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_3 }}
+          _4_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_4 }}
+          _4_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_4 }}
+          _5_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_5 }}
+          _5_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_5 }}
+          _6_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_6 }}
+          _6_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_6 }}
+          _7_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_7 }}
+          _7_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_7 }}
+          _8_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_8 }}
+          _8_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_8 }}
+          _9_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_9 }}
+          _9_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_9 }}
+          _10_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_10 }}
+          _10_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_10 }}
         run: |
-          echo "🚀 部署到 Cloudflare Pages..."
-          
-          # 安装最新版 wrangler
+          IDX=${{ matrix.account_index }}
+          # Bash indirect expansion: ${!VAR} 获取 VAR 变量名对应的值
+          TOKEN_VAR="_${IDX}_TOKEN"
+          ACCOUNT_VAR="_${IDX}_ACCOUNT"
+          TOKEN="${!TOKEN_VAR}"
+          ACCOUNT="${!ACCOUNT_VAR}"
+
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "⚠️ 账户${IDX} 凭证未配置，跳过 sg 部署"
+            exit 0
+          fi
+
+          echo "🚀 部署 sg → Cloudflare Pages (账户${IDX}, account=${ACCOUNT:0:8}...)"
+          export CLOUDFLARE_API_TOKEN="$TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT"
+
           npm install -g wrangler
-          
-          # 获取 commit 信息（转换为 ASCII，避免 UTF-8 问题）
-          COMMIT_HASH=$(git rev-parse --short HEAD)
-          COMMIT_MSG="Deploy $COMMIT_HASH"
-          
-          # 部署（带重试机制）
+          COMMIT_HASH="${{ github.sha }}"
+          COMMIT_HASH="${COMMIT_HASH:0:7}"
           MAX_RETRIES=3
-          RETRY_COUNT=0
-          SUCCESS=false
-          
-          while [ $RETRY_COUNT -lt $MAX_RETRIES ] && [ "$SUCCESS" = "false" ]; do
-            if [ $RETRY_COUNT -gt 0 ]; then
-              echo "⏳ 等待 30 秒后重试..."
-              sleep 30
-              echo "🔄 重试第 $RETRY_COUNT 次..."
+          for i in $(seq 1 $MAX_RETRIES); do
+            if wrangler pages deploy output --project-name=sg --branch=main \
+              --commit-hash="$COMMIT_HASH" --commit-message="Deploy $COMMIT_HASH via 账户${IDX}"; then
+              echo "✓ 账户${IDX} sg 部署成功"; exit 0
             fi
-            
-            if wrangler pages deploy output \
-              --project-name=sg \
-              --branch=main \
-              --commit-hash="$COMMIT_HASH" \
-              --commit-message="$COMMIT_MSG"; then
-              SUCCESS=true
-              echo "✓ Cloudflare Pages 部署成功"
-            else
-              RETRY_COUNT=$((RETRY_COUNT + 1))
-              if [ $RETRY_COUNT -lt $MAX_RETRIES ]; then
-                echo "⚠️ 部署失败，准备重试 ($RETRY_COUNT/$MAX_RETRIES)"
-              else
-                echo "❌ 部署失败，已达到最大重试次数"
-                exit 1
-              fi
-            fi
+            [ $i -lt $MAX_RETRIES ] && echo "⏳ 重试 $i/$MAX_RETRIES..." && sleep 30
           done
-      
+          echo "❌ 账户${IDX} sg 部署失败"; exit 1
+
+  # ── 部署 sg-resource 资源到 Cloudflare Pages（matrix 多账户并行）─────────
+  deploy-cloudflare-resource:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.accounts) }}
+      fail-fast: false
+    name: "部署 resource → 账户${{ matrix.account_index }}"
+    steps:
+      - name: 检出代码（需要 resource/ 和 tools/）
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 映射账户凭证并部署 resource
+        env:
+          _1_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          _1_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          _2_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+          _2_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          _3_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_3 }}
+          _3_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_3 }}
+          _4_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_4 }}
+          _4_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_4 }}
+          _5_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_5 }}
+          _5_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_5 }}
+          _6_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_6 }}
+          _6_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_6 }}
+          _7_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_7 }}
+          _7_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_7 }}
+          _8_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_8 }}
+          _8_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_8 }}
+          _9_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_9 }}
+          _9_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_9 }}
+          _10_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_10 }}
+          _10_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_10 }}
+        run: |
+          IDX=${{ matrix.account_index }}
+          TOKEN_VAR="_${IDX}_TOKEN"
+          ACCOUNT_VAR="_${IDX}_ACCOUNT"
+          TOKEN="${!TOKEN_VAR}"
+          ACCOUNT="${!ACCOUNT_VAR}"
+
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "⚠️ 账户${IDX} 凭证未配置，跳过 resource 部署"
+            exit 0
+          fi
+
+          echo "📦 部署 resource → Cloudflare Pages (账户${IDX}, account=${ACCOUNT:0:8}...)"
+          export CLOUDFLARE_API_TOKEN="$TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT"
+          export PAGES_PROJECT_NAME=sg-resource
+
+          node --max-old-space-size=4096 tools/upload-pages.js
+
+  # ── 部署到 GitHub Pages ───────────────────────────────────────────────────
+  deploy-github-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: build-output
+          path: output/
+
       - name: 部署到 GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
         with:
@@ -184,11 +291,19 @@ jobs:
           user_email: 'github-actions[bot]@users.noreply.github.com'
           commit_message: '部署到 GitHub Pages'
           cname: sg.xzdjx.dynv6.net
-      
-      - name: 上传全量资源包到 Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: resource-package
-          path: output/*.zip
-          retention-days: 1
-          if-no-files-found: warn
+
+  # ── 部署汇总 ──────────────────────────────────────────────────────────────
+  deploy-summary:
+    needs: [deploy-cloudflare-sg, deploy-cloudflare-resource, deploy-github-pages]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: 部署结果汇总
+        run: |
+          echo "=========================================="
+          echo "  部署结果汇总"
+          echo "=========================================="
+          echo "  CF Pages sg (matrix):         ${{ needs.deploy-cloudflare-sg.result }}"
+          echo "  CF Pages resource (matrix):   ${{ needs.deploy-cloudflare-resource.result }}"
+          echo "  GitHub Pages:                 ${{ needs.deploy-github-pages.result }}"
+          echo "=========================================="

@@ -1,3 +1,14 @@
+---
+AIGC:
+  ContentProducer: '001191110102MAD55U9H0F10002'
+  ContentPropagator: '001191110102MAD55U9H0F10002'
+  Label: '1'
+  ProduceID: '4a8a9a1d-b4df-46ef-bb70-94565e09eb9a'
+  PropagateID: '4a8a9a1d-b4df-46ef-bb70-94565e09eb9a'
+  ReservedCode1: '34da33af-59d4-45be-a6ec-a8c2b203c3c2'
+  ReservedCode2: '34da33af-59d4-45be-a6ec-a8c2b203c3c2'
+---
+
 # 部署到 Cloudflare Pages
 
 本项目配置了自动部署到 Cloudflare Pages。Cloudflare Pages 会直接连接你的 GitHub 仓库，每次推送时自动构建并部署。
@@ -149,6 +160,76 @@ Cloudflare Pages 会为每个分支创建预览 URL：
 - ✅ 如果文件较大（>100MB），考虑使用 Git LFS
 - ✅ 每次推送都会触发构建，建议在本地测试后再推送
 - ✅ 构建时间通常 2-5 分钟，取决于文件数量
+
+## 多账户容灾部署
+
+项目支持同时部署到多个 Cloudflare 账户，实现容灾切换。App 运行时会竞速选择最快镜像，任一账户故障时自动切换。
+
+### 架构说明
+
+| 组件 | 说明 |
+|------|------|
+| `deploy.yml` | CI/CD 工作流，使用 matrix 策略并行部署到多账户 |
+| `config.yaml` | 域名配置，多账户域名写入同一列表，App 自动竞速 |
+| `deploy-pages.bat` | 本地资源部署脚本，顺序部署到多账户 |
+| `.env.example` | 环境变量模板，包含账户1和账户2配置 |
+
+### 配置步骤
+
+#### 1. 设置 GitHub Secrets
+
+在仓库 Settings → Secrets 中添加：
+
+| Secret 名称 | 说明 |
+|-------------|------|
+| `CLOUDFLARE_ACCOUNT_ID` | 账户1 的 Account ID |
+| `CLOUDFLARE_API_TOKEN` | 账户1 的 API Token |
+| `CLOUDFLARE_ACCOUNT_ID_2` | 账户2 的 Account ID（可选） |
+| `CLOUDFLARE_API_TOKEN_2` | 账户2 的 API Token（可选） |
+
+#### 2. 在第二个账户创建 Pages 项目
+
+在第二个 Cloudflare 账户中创建同名 Pages 项目：
+- **sg**（主应用）
+- **sg-resource**（资源文件）
+
+#### 3. 配置域名
+
+在第二个账户的 Pages 项目中绑定自定义域名，然后将域名添加到 `config.yaml`：
+
+```yaml
+servers:
+  appPages:
+    - https://sg.账户1域名/
+    - https://sg.账户2域名/    # 账户2 域名
+  resourcePages:
+    - https://sg-resource.账户1域名/
+    - https://sg-resource.账户2域名/    # 账户2 域名
+```
+
+#### 4. 本地部署（可选）
+
+复制 `.env.example` 为 `.env`，填入两个账户的凭证：
+
+```bash
+CLOUDFLARE_API_TOKEN=cfut_xxx
+CLOUDFLARE_ACCOUNT_ID=xxx
+CLOUDFLARE_API_TOKEN_2=cfut_yyy
+CLOUDFLARE_ACCOUNT_ID_2=yyy
+```
+
+然后运行部署脚本：
+
+```bash
+deploy-pages.bat          # 交互式，逐账户部署
+deploy-pages-auto.bat     # 自动重试，适合无人值守
+```
+
+### 容灾机制
+
+- **CI/CD**：`deploy.yml` 使用 `fail-fast: false`，一个账户部署失败不影响另一个
+- **App 端**：`config.yaml` 中所有域名参与竞速，自动选择最快节点
+- **切换**：无需手动切换，App 自动降级到可用域名
 
 ## 获取帮助
 

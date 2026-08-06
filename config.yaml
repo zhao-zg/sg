@@ -1,11 +1,19 @@
 # 服务器地址配置（部署相关，与 app_config.json 分离）
+#
+# 多账户容灾说明：
+#   账户1 (CLOUDFLARE_ACCOUNT_ID):    主账户，所有域名正常部署
+#   账户2 (CLOUDFLARE_ACCOUNT_ID_2):  容灾账户，域名添加到下方对应列表即可
+#   App 运行时会竞速选择最快镜像，任一账户故障时自动切换
 
 servers:
   # App 网页 CDN（Cloudflare Pages 托管）
+  # 多账户域名：第一个域名来自账户1，其余来自账户1或账户2
   appPages:
     - https://sg.1189.dpdns.org/
     - https://sg.07170501.xyz/
     - https://sg.zhaozg.dpdns.org/
+    # ── 账户2 域名（取消注释并填入实际域名）──
+    # - https://sg.账户2域名/
 
   # R2 资源包 CDN
   r2:
@@ -19,6 +27,8 @@ servers:
   - https://sg-resource.07170501.xyz/
   - https://sg-resource.1189.dpdns.org/
   - https://sg-resource.zhaozg.dpdns.org/
+  # ── 账户2 域名（取消注释并填入实际域名）──
+  # - https://sg-resource.账户2域名/
 
   # GitHub Release 镜像（可留空）
   githubMirrors: []
