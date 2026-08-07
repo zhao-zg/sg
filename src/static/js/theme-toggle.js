@@ -640,12 +640,14 @@
                 var elapsed = firstUse ? (Date.now() - firstUse) : 0;
                 if (elapsed >= 5 * 60 * 1000) showSponsorBtn();
             }
-            // 从远程 version.json 获取 sponsor 配置
+            // 从远程 version.json 获取 sponsor 配置（共享 CX.getVersionJson 去重）
             try {
-                var root = window.CX_ROOT || './';
-                fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
-                    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                    .then(function(v) {
+                var fetchVer = window.CX && window.CX.getVersionJson
+                    ? window.CX.getVersionJson()
+                    : fetch((window.CX_ROOT || './') + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
+                        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+                fetchVer.then(function(v) {
+                        if (!v) { showSponsorBtnIfReady(); return; }
                         var sponsor = v.sponsor;
                         if (sponsor) {
                             // 缓存远程 sponsor 配置供对话框使用
@@ -768,12 +770,15 @@
                         window.AppUpdate.showCloudflareUpdateDialog();
                         return;
                     }
-                    // 降级：直接下载
+                    // 降级：直接下载（共享 CX.getVersionJson 去重）
                     var root = window.CX_ROOT || './';
                     if (statusEl) { statusEl.textContent = '正在获取最新版本...'; statusEl.className = 'cache-status'; }
-                    fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
-                        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                        .then(function(v) {
+                    var fetchVer = window.CX && window.CX.getVersionJson
+                        ? window.CX.getVersionJson()
+                        : fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
+                            .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+                    fetchVer.then(function(v) {
+                            if (!v) { if (statusEl) { statusEl.textContent = '获取失败'; statusEl.className = 'cache-status error'; } return; }
                             var f = v.apk_file || ('Hymn-v' + (v.apk_version || v.version) + '.apk');
                             var sz = v.apk_size ? ' (' + (v.apk_size / 1024 / 1024).toFixed(1) + ' MB)' : '';
                             if (statusEl) { statusEl.textContent = '正在下载 v' + (v.apk_version || v.version) + sz + '...'; statusEl.className = 'cache-status success'; }

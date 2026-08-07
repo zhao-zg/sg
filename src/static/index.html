@@ -630,6 +630,33 @@
         });
     })();
 
+    // ── 共享 version.json 请求（全局单例去重）──────────────────────────────
+    // 同一会话内所有调用方共享同一次 fetch 结果，避免重复网络请求
+    // 错误不会抛出，返回 null 表示获取失败，不影响任何调用方正常使用
+    window.CX._versionJsonPromise = null;
+    window.CX._versionJsonTimestamp = 0;
+    window.CX.getVersionJson = function() {
+        var CACHE_TTL = 60 * 1000; // 60秒内复用同一结果
+        var now = Date.now();
+        if (window.CX._versionJsonPromise && (now - window.CX._versionJsonTimestamp < CACHE_TTL)) {
+            return window.CX._versionJsonPromise;
+        }
+        var root = window.CX_ROOT || './';
+        window.CX._versionJsonTimestamp = now;
+        window.CX._versionJsonPromise = fetch(root + 'version.json?t=' + now, { cache: 'no-cache' })
+            .then(function(r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .catch(function() {
+                // 获取失败时清空 Promise，下次调用可重试
+                window.CX._versionJsonPromise = null;
+                window.CX._versionJsonTimestamp = 0;
+                return null;
+            });
+        return window.CX._versionJsonPromise;
+    };
+
     // ── PWA 缓存管理（版本号控制）────────────────────────────────────────
     window.CX.pwaCache = (function(){
         var CACHE_NAME = 'cx-main';
@@ -685,11 +712,10 @@
         function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';} }
         function setLocalVersion(v){ try{localStorage.setItem(LS_VERSION,v);}catch(e){} }
 
-        // 检查远端版本
+        // 检查远端版本（共享 CX.getVersionJson 去重）
         function fetchRemoteVersion(){
-            return fetch(root+'version.json?t='+Date.now(),{cache:'no-cache'})
-                .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-                .then(function(d){ return d.version||d.apk_version||''; });
+            return (window.CX.getVersionJson ? window.CX.getVersionJson() : Promise.resolve(null))
+                .then(function(d){ return d ? (d.version||d.apk_version||'') : ''; });
         }
 
         // 对外：全量安装/更新（带进度回调）

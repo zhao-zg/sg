@@ -266,39 +266,37 @@
     initPwaResilience();
     // 自动弹出目录
     openTocOverlay();
-    _withTimeout(fetch('songs/index.json'), 5000, '加载目录索引')
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (data) {
-        songsData = data;
-        renderHomeCategories();
-        var fm = document.getElementById('footerMeta');
-        if (fm) fm.textContent = '共 ' + data.total + ' 首 · ' + data.generated;
-        // 不在此提前淡出 splash：等 PDF 第一页渲染完成（renderAllPages/doRender）
-        // 或确认无资源（_showDownloadTip）再淡出，避免 splash → 白骨架 → PDF 的中间白底过渡
-        _tryRestoreLastSong();
-        // 优化：空闲时悄悄预取前3个分类，搜索时无需等待
-        _prefetchTopCats();
-        // 注入已安装的 combined 包分类（数据驱动，无需硬编码）
-        if (window.SongResources && window.SongResources.getDynamicCats) {
-          window.SongResources.getDynamicCats().then(function (dynCats) {
-            if (!dynCats || !dynCats.length) return;
-            var changed = false;
-            dynCats.forEach(function (cat) {
-              if (!songsData.categories.some(function (c) { return c.id === cat.id; })) {
-                cat.group = 'personal';
-                songsData.categories.push(cat);
-                _CAT_LETTERS[cat.name] = cat.letter;
-                changed = true;
-              }
-            });
-            if (changed) {
-              renderHomeCategories();
-              if (window.SongPlayer && window.SongPlayer.registerCat) {
-                dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
-              }
+    // 并行获取静态索引和动态分类，统一渲染避免"标语诗歌慢一拍"
+    var indexPromise = _withTimeout(fetch('songs/index.json'), 5000, '加载目录索引')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    var dynCatsPromise = (window.SongResources && window.SongResources.getDynamicCats)
+      ? window.SongResources.getDynamicCats().catch(function () { return []; })
+      : Promise.resolve([]);
+
+    indexPromise.then(function (data) {
+      songsData = data;
+      // 将动态分类注入 songsData，再统一渲染一次
+      return dynCatsPromise.then(function (dynCats) {
+        if (dynCats && dynCats.length) {
+          dynCats.forEach(function (cat) {
+            if (!songsData.categories.some(function (c) { return c.id === cat.id; })) {
+              cat.group = 'personal';
+              songsData.categories.push(cat);
+              _CAT_LETTERS[cat.name] = cat.letter;
             }
-          }).catch(function () {});
+          });
         }
+        renderHomeCategories();
+        if (dynCats && dynCats.length && window.SongPlayer && window.SongPlayer.registerCat) {
+          dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
+        }
+      });
+    })
+      .then(function () {
+        var fm = document.getElementById('footerMeta');
+        if (fm) fm.textContent = '共 ' + songsData.total + ' 首 · ' + songsData.generated;
+        _tryRestoreLastSong();
+        _prefetchTopCats();
       })
       .catch(function (e) {
         var grid = document.getElementById('sgCatGrid');

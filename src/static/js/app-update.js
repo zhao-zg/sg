@@ -1243,9 +1243,12 @@
 
         statusEl.innerHTML = (currentVersion ? '当前版本: v' + currentVersion + '<br>' : '') + '正在检查远程版本...';
 
-        fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
-            .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(function(v) {
+        var fetchP = window.CX && window.CX.getVersionJson
+            ? window.CX.getVersionJson()
+            : fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
+                .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+        fetchP.then(function(v) {
+                if (!v) { statusEl.innerHTML = '❌ 检查失败: 无法获取版本信息'; return; }
                 var remoteVersion = v.version || v.apk_version || '';
                 var comparison = currentVersion
                     ? AppUpdate.compareVersion(remoteVersion, currentVersion)
@@ -1365,18 +1368,20 @@
                 }).catch(function() {});
             }).catch(function() {});
         } else if (isStandalone) {
-            // PWA standalone：用 pwaCache 模块检查（若未就绪则降级）
+            // PWA standalone：用共享 CX.getVersionJson 去重（若未就绪则降级直接 fetch）
             var currentPwa = window.CX && window.CX.pwaCache
                 ? window.CX.pwaCache.getLocalVersion()
                 : (function(){ try{ return localStorage.getItem('cx_pwa_version')||''; }catch(e){ return ''; } })();
-            var fetchFn = window.CX && window.CX.pwaCache
-                ? window.CX.pwaCache.fetchRemoteVersion()
-                : (function(){
-                    var root = window.CX_ROOT || './';
-                    return fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
-                        .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-                        .then(function(v){ return v.version || v.apk_version || ''; });
-                  })();
+            var fetchFn = window.CX && window.CX.getVersionJson
+                ? window.CX.getVersionJson().then(function(d){ return d ? (d.version || d.apk_version || '') : ''; })
+                : window.CX && window.CX.pwaCache
+                    ? window.CX.pwaCache.fetchRemoteVersion()
+                    : (function(){
+                        var root = window.CX_ROOT || './';
+                        return fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
+                            .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+                            .then(function(v){ return v.version || v.apk_version || ''; });
+                      })();
             fetchFn.then(function(latest) {
                     if (!latest) return;
                     var cmp = currentPwa
