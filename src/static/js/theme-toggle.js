@@ -625,7 +625,8 @@
             } catch(e) {}
         })();
 
-        // ── 顾念微工（远程 version.json sponsor 配置控制）────────────────────────
+        // ── 顾念微工 ────────────────────────────────────────────────────────
+        // 赞助按钮默认可见（5 分钟后），远程 sponsor 配置延迟到用户点击对话框时再拉取
         (function() {
             function showSponsorBtn() {
                 var sponsorBtn = document.getElementById('sponsorBtn');
@@ -634,36 +635,10 @@
                     sponsorBtn.addEventListener('click', showSponsorDialog);
                 }
             }
-            function showSponsorBtnIfReady() {
-                // 保留原有5分钟冷却逻辑
-                var firstUse = parseInt(localStorage.getItem('cx_first_use') || '0', 10);
-                var elapsed = firstUse ? (Date.now() - firstUse) : 0;
-                if (elapsed >= 5 * 60 * 1000) showSponsorBtn();
-            }
-            // 从远程 version.json 获取 sponsor 配置（共享 CX.getVersionJson 去重）
-            try {
-                var fetchVer = window.CX && window.CX.getVersionJson
-                    ? window.CX.getVersionJson()
-                    : fetch((window.CX_ROOT || './') + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
-                        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-                fetchVer.then(function(v) {
-                        if (!v) { showSponsorBtnIfReady(); return; }
-                        var sponsor = v.sponsor;
-                        if (sponsor) {
-                            // 缓存远程 sponsor 配置供对话框使用
-                            window.CX_SPONSOR_CFG = sponsor;
-                            if (sponsor.enable === false) return;  // 远程配置关闭赞助
-                        }
-                        showSponsorBtnIfReady();
-                    })
-                    .catch(function() {
-                        // 拉取失败时回退：同上逻辑
-                        showSponsorBtnIfReady();
-                    });
-            } catch(e) {
-                // 异常回退
-                showSponsorBtnIfReady();
-            }
+            // 保留原有5分钟冷却逻辑
+            var firstUse = parseInt(localStorage.getItem('cx_first_use') || '0', 10);
+            var elapsed = firstUse ? (Date.now() - firstUse) : 0;
+            if (elapsed >= 5 * 60 * 1000) showSponsorBtn();
         })();
 
         // ── 反馈问题（所有页面）──────────────────────────────────────
@@ -902,6 +877,12 @@
     // 赞助对话框
     function showSponsorDialog() {
         var SPONSOR_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
+        // 如果启动时跳过了远程配置拉取（关闭自动检查更新），在此补拉取
+        if (!window.CX_SPONSOR_CFG && window.CX && window.CX.getVersionJson) {
+            window.CX.getVersionJson().then(function(v) {
+                if (v && v.sponsor) window.CX_SPONSOR_CFG = v.sponsor;
+            }).catch(function() {});
+        }
         var remoteCfg = window.CX_SPONSOR_CFG || {};
         var remoteQr = remoteCfg.qr_urls || {};
         var imgFiles = {

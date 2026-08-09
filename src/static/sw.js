@@ -44,10 +44,13 @@ self.addEventListener('fetch', function(e) {
     /* PDF 文件直接走网络 */
     if (url.indexOf('.pdf') !== -1) return;
     /* 分类 JSON (已访问过的)：缓存优先，同时后台刷新 */
+    /* 带 X-Cache-Only: 1 header 时，只返回缓存不刷新（关闭自动检查更新时使用） */
     if (url.indexOf('/songs/') !== -1 && url.indexOf('.json') !== -1) {
+        var cacheOnly = e.request.headers.get('X-Cache-Only') === '1';
         e.respondWith(
             caches.open(CACHE).then(function(cache) {
                 return cache.match(e.request).then(function(cached) {
+                    if (cacheOnly) return cached || fetch(e.request);
                     var networkFetch = fetch(e.request).then(function(resp) {
                         if (resp && resp.status === 200) cache.put(e.request, resp.clone());
                         return resp;

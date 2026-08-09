@@ -267,7 +267,13 @@
     // 自动弹出目录
     openTocOverlay();
     // 并行获取静态索引和动态分类，统一渲染避免"标语诗歌慢一拍"
-    var indexPromise = _withTimeout(fetch('songs/index.json'), 5000, '加载目录索引')
+    // 关闭自动检查更新时：优先读 SW 缓存（cache-only），避免启动网络请求
+    var _noAutoUpdate = false;
+    try { _noAutoUpdate = localStorage.getItem('cx_auto_check_update') === '0'; } catch(e) {}
+    var _indexOpts = _noAutoUpdate
+      ? { headers: { 'X-Cache-Only': '1' }, cache: 'force-cache' }
+      : {};
+    var indexPromise = _withTimeout(fetch('songs/index.json', _indexOpts), 5000, '加载目录索引')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
     var dynCatsPromise = (window.SongResources && window.SongResources.getDynamicCats)
       ? window.SongResources.getDynamicCats().catch(function () { return []; })
@@ -398,10 +404,13 @@
   }
 
   // 优化：空闲时预取前3个分类 JSON，加速搜索首次响应，避免用户搜索时才开始下载
+  // 受"自动检查更新"开关控制：关闭时不预取，避免启动时产生多余网络请求
   function _prefetchTopCats() {
     if (!songsData || !songsData.categories) return;
     // 首次安装前不预取：避免与安装进度竞争带宽（3个分类合计 ~3.3MB），且安装时会重复下载
     try { if (!localStorage.getItem('cx_pwa_version')) return; } catch(e) {}
+    // 关闭自动检查更新时不预取
+    try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
     var cats = songsData.categories.slice(0, 3);
     var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 500); };
     ric(function () {

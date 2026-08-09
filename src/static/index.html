@@ -609,6 +609,8 @@
         var _isNativeApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
         if(!_isNativeApp){
             navigator.serviceWorker.register('./sw.js').then(function(reg){
+                // 主动检查 SW 更新受"自动检查更新"开关控制；关闭时跳过 reg.update()
+                try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
                 reg.update().catch(function(){});
             }).catch(function(e){console.error('[SW]',e);});
         }
@@ -735,9 +737,15 @@
 
         // 对外：启动时检查（PWA standalone 环境）
         // 首次安装自动弹进度框；有新版本时像 APK 一样只弹 toast，由用户自主选择是否更新
+        // 受"自动检查更新"开关控制：关闭时不在启动时发起网络请求（首次安装除外）
         function checkOnStartup(){
             var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
             if(!isPwa) return;
+            var local = getLocalVersion();
+            // 非首次安装且关闭自动检查更新时，跳过网络请求
+            if(local){
+                try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
+            }
 
             fetchRemoteVersion().then(function(remote){
                 if(!remote) return;

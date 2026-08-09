@@ -46,21 +46,27 @@
     white: '白版合集', all: '蓝版PDF合集',
   };
 
-  // ── 全局网络可达性（启动时探测一次，后续所有远程兜底均依赖此结果）──────────
+  // ── 全局网络可达性（延迟探测：启动时不再无条件发起，改为首次使用时才检测）────────
   // 探测目标：resourcePages（在线资源访问 CDN），未配置则视为不可达
-  var _networkAvail = null; // null=检测中, true=可达, false=不可达
-  var _networkCheckP = (function () {
+  var _networkAvail = null; // null=未检测, true=可达, false=不可达
+  var _networkCheckStarted = false;
+  var _networkCheckP = null;
+  function _startNetworkCheck() {
+    if (_networkCheckStarted) return _networkCheckP || Promise.resolve(false);
+    _networkCheckStarted = true;
     var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
     if (!pages || pages.length === 0) {
       // 未配置 resourcePages，兜底无意义，直接标记不可达
       _networkAvail = false;
-      return Promise.resolve(false);
+      _networkCheckP = Promise.resolve(false);
+      return _networkCheckP;
     }
     var probe = pages[0].replace(/\/$/, '') + '/version.json?_net=' + Date.now();
-    return fetch(probe, { method: 'HEAD', cache: 'no-store' })
+    _networkCheckP = fetch(probe, { method: 'HEAD', cache: 'no-store' })
       .then(function (r) { _networkAvail = (r.ok || r.status === 304); return _networkAvail; })
       .catch(function () { _networkAvail = false; return false; });
-  })();
+    return _networkCheckP;
+  }
 
   // ── IndexedDB ─────────────────────────────────────────────────────────────
 
@@ -1172,8 +1178,8 @@
         _detectEviction(key);
         var pages = win.CX_SERVERS && win.CX_SERVERS.resourcePages;
         if (!pages || pages.length === 0) return null;
-        // 等待启动时的网络探测结果；不可达则不走远程兜底，直接返回 null
-        return _networkCheckP.then(function (avail) {
+        // 延迟启动网络探测，不可达则不走远程兜底，直接返回 null
+        return _startNetworkCheck().then(function (avail) {
           return avail ? pages[0].replace(/\/$/, '') + '/' + key : null;
         });
       }
@@ -2873,8 +2879,9 @@
     getDynamicCats:  getDynamicCats,
     resolveSongData: resolveSongData,
     verifyIntegrity: verifyIntegrity,
-    networkCheckP:   _networkCheckP,          // 供外部等待网络检测完成
-    get networkAvail() { return _networkAvail; }, // 供外部同步读取（null=检测中）
+    startNetworkCheck: _startNetworkCheck,   // 供外部触发网络检测（延迟启动）
+    get networkCheckP() { return _networkCheckP; }, // 供外部等待网络检测完成（需先触发）
+    get networkAvail() { return _networkAvail; }, // 供外部同步读取（null=未检测）
   };
 
 }(window));
