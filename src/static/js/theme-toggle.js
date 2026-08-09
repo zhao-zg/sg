@@ -707,13 +707,13 @@
             var autoCheckToggle  = document.getElementById('autoCheckUpdateToggle');
             if (autoCheckSection) autoCheckSection.style.display = '';
             if (autoCheckToggle) {
-                try { autoCheckToggle.checked = localStorage.getItem('cx_auto_check_update') !== '0'; } catch(e) {}
+                try { autoCheckToggle.checked = localStorage.getItem('cx_auto_check_update') === '1'; } catch(e) {}
                 autoCheckToggle.addEventListener('change', function() {
                     try {
                         if (this.checked) {
-                            localStorage.removeItem('cx_auto_check_update');
+                            localStorage.setItem('cx_auto_check_update', '1');
                         } else {
-                            localStorage.setItem('cx_auto_check_update', '0');
+                            localStorage.removeItem('cx_auto_check_update');
                         }
                     } catch(e) {}
                 });

@@ -204,7 +204,7 @@
             this.loadConfig();
             // 自动检查更新（默认开启，用户可关闭）
             try {
-                if (localStorage.getItem('cx_auto_check_update') !== '0') {
+                if (localStorage.getItem('cx_auto_check_update') === '1') {
                     setTimeout(function() { AppUpdate.silentCheckUpdate(); }, 2000);
                 }
             } catch(e) {}
@@ -1449,7 +1449,7 @@
                            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
         if (!isStandalone) return;
         try {
-            if (localStorage.getItem('cx_auto_check_update') !== '0') {
+            if (localStorage.getItem('cx_auto_check_update') === '1') {
                 setTimeout(function() { AppUpdate.silentCheckUpdate(); }, 2000);
             }
         } catch(e) {}

@@ -744,7 +744,7 @@
             var local = getLocalVersion();
             // 非首次安装且关闭自动检查更新时，跳过网络请求
             if(local){
-                try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
+                try { if (localStorage.getItem('cx_auto_check_update') !== '1') return; } catch(e) {}
             }
 
             fetchRemoteVersion().then(function(remote){

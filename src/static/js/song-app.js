@@ -269,7 +269,7 @@
     // 并行获取静态索引和动态分类，统一渲染避免"标语诗歌慢一拍"
     // 关闭自动检查更新时：优先读 SW 缓存（cache-only），避免启动网络请求
     var _noAutoUpdate = false;
-    try { _noAutoUpdate = localStorage.getItem('cx_auto_check_update') === '0'; } catch(e) {}
+    try { _noAutoUpdate = localStorage.getItem('cx_auto_check_update') !== '1'; } catch(e) {}
     var _indexOpts = _noAutoUpdate
       ? { headers: { 'X-Cache-Only': '1' }, cache: 'force-cache' }
       : {};
@@ -410,7 +410,7 @@
     // 首次安装前不预取：避免与安装进度竞争带宽（3个分类合计 ~3.3MB），且安装时会重复下载
     try { if (!localStorage.getItem('cx_pwa_version')) return; } catch(e) {}
     // 关闭自动检查更新时不预取
-    try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
+    try { if (localStorage.getItem('cx_auto_check_update') !== '1') return; } catch(e) {}
     var cats = songsData.categories.slice(0, 3);
     var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 500); };
     ric(function () {
