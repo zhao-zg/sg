@@ -212,71 +212,7 @@ jobs:
           echo "❌ 账户${IDX} sg 部署失败"
           exit 0  # 容忍失败：多账户容灾场景下个别账户部署失败不应阻塞流水线
 
-  # ── 部署 sg-resource 资源到 Cloudflare Pages ────────────────────────────
-  # 注意：sg-resource 不自动部署，需用户本地手动执行 scripts/ 发布脚本
-    needs: [prepare, build]
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include: ${{ fromJson(needs.prepare.outputs.accounts) }}
-      fail-fast: false
-    name: "部署 resource → 账户${{ matrix.account_index }}"
-    steps:
-      - name: 检出代码（需要 resource/ 和 tools/）
-        uses: actions/checkout@v4
-
-      - name: 设置 Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-
-      - name: 映射账户凭证并部署 resource
-        env:
-          _1_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          _1_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          _2_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
-          _2_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
-          _3_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_3 }}
-          _3_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_3 }}
-          _4_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_4 }}
-          _4_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_4 }}
-          _5_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_5 }}
-          _5_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_5 }}
-          _6_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_6 }}
-          _6_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_6 }}
-          _7_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_7 }}
-          _7_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_7 }}
-          _8_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_8 }}
-          _8_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_8 }}
-          _9_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_9 }}
-          _9_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_9 }}
-          _10_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_10 }}
-          _10_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_10 }}
-        run: |
-          IDX=${{ matrix.account_index }}
-          TOKEN_VAR="_${IDX}_TOKEN"
-          ACCOUNT_VAR="_${IDX}_ACCOUNT"
-          TOKEN="${!TOKEN_VAR}"
-          ACCOUNT="${!ACCOUNT_VAR}"
-
-          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
-            echo "⚠️ 账户${IDX} 凭证未配置，跳过 resource 部署"
-            exit 0
-          fi
-
-          echo "📦 部署 resource → Cloudflare Pages (账户${IDX}, account=${ACCOUNT:0:8}...)"
-          export CLOUDFLARE_API_TOKEN="$TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$ACCOUNT"
-          export PAGES_PROJECT_NAME=sg-resource
-
-          # 自动创建 Pages 项目（已存在则忽略）
-          npm install -g wrangler
-          wrangler pages project create sg-resource --production-branch=main 2>/dev/null || true
-
-          node --max-old-space-size=4096 tools/upload-pages.js || {
-            echo "❌ 账户${IDX} resource 部署失败"
-            exit 0  # 容忍失败：多账户容灾场景下个别账户部署失败不应阻塞流水线
-          }
+  # ── sg-resource 已禁用自动部署，需用户本地手动执行 scripts/ 发布脚本 ────
 
   # ── 部署到 GitHub Pages ───────────────────────────────────────────────────
   deploy-github-pages:
