@@ -25,8 +25,8 @@ servers:
   # 否则 App 不知道资源地址、且启动网络探测失败，在线资源兜底会被完全禁用。
   resourcePages:
   - https://sg-resource.07170501.xyz/
+  - https://sg-resource.zhaozg.cloudns.org/
   - https://sg-resource.1189.dpdns.org/
-  - https://sg-resource.zhaozg.dpdns.org/
   # ── 账户2 域名（取消注释并填入实际域名）──
   # - https://sg-resource.账户2域名/
 
