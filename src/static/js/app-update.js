@@ -1144,6 +1144,11 @@
             }).catch(function(error) {
                 statusEl.innerHTML = '❌ 所有服务器均无法访问';
                 console.error('[更新检查] 所有服务器均失败:', error.message);
+                // 清理竞速缓存，下次检查时重新竞速
+                _cfVersionCache = null;
+                if (window.SongResources && typeof window.SongResources.invalidateRaceCache === 'function') {
+                    window.SongResources.invalidateRaceCache();
+                }
             });
         }).catch(function(error) {
             console.error('[更新检查] 失败:', error);
@@ -1353,7 +1358,14 @@
                         setTimeout(function() { if (!done) resolve(null); }, 8000);
                     });
                 race.then(function(result) {
-                    if (!result) return;
+                    if (!result) {
+                        // 竞速全部失败，清理缓存
+                        _cfVersionCache = null;
+                        if (window.SongResources && typeof window.SongResources.invalidateRaceCache === 'function') {
+                            window.SongResources.invalidateRaceCache();
+                        }
+                        return;
+                    }
                     // 缓存竞速结果
                     _cfVersionCache = {
                         serverUrl: result.serverUrl,

@@ -35,6 +35,10 @@
         function tryNext() {
             if (tried >= servers.length) {
                 container.innerHTML = '<div class="cx-remote-img-loading">' + errorText + '</div>';
+                // 所有图片服务器都失败，清理 R2 竞速缓存以便下次重新竞速
+                if (window.SongResources && typeof window.SongResources.invalidateRaceCache === 'function') {
+                    window.SongResources.invalidateRaceCache();
+                }
                 if (opts.onError) opts.onError();
                 return;
             }

@@ -188,8 +188,22 @@
         });
     }).catch(function (err) {
       console.error('[SongResources] getManifest 失败:', err.message);
+      _invalidateRaceCache();
       return Promise.reject(err);
     });
+  }
+
+  // ── 竞速缓存清理 ──────────────────────────────────────────────────────────
+  // 任何网络请求失败一次即清空所有竞速缓存，下次请求时自动重新竞速
+  function _invalidateRaceCache() {
+    _r2BestCache = null;
+    _r2BestCacheTime = 0;
+    _r2BestCacheNet = '';
+    _manifestCache = null;
+    _networkAvail = null;
+    _networkCheckStarted = false;
+    _networkCheckP = null;
+    console.log('[SongResources] 竞速缓存已清理，下次请求将重新竞速');
   }
 
   // ── R2 最快地址选择 ───────────────────────────────────────────────────────
@@ -939,20 +953,13 @@
   }
 
   /**
-   * 带自动重试（最多 2 次）的下载。
+   * 下载资源包（支持断点续传，不重试同一地址）。
    * 支持文件级断点续传（v2 格式）及旧字节级 checkpoint（v1，一次性迁移）。
-   * 网络错误时等 1500ms 后重试；用户暂停（AbortError）不重试。
+   * 网络失败时清理竞速缓存，下次请求自动重新竞速选择新地址。
+   * 用户暂停（AbortError）不清理缓存。
    */
-  function _downloadPackWithRetry(pack, onProgress, signal, retryState) {
-    var MAX_RETRY = 2;
-    retryState = retryState || { retries: 0 };
-
-    // 首次尝试时读取断点数据
-    var loadPartial = retryState.retries === 0
-      ? idbLoadPartial(pack.id)
-      : Promise.resolve(null);
-
-    return loadPartial.then(function (partial) {
+  function _downloadPackWithRetry(pack, onProgress, signal) {
+    return idbLoadPartial(pack.id).then(function (partial) {
       var rangedOpts = { signal: signal };
 
       if (partial) {
@@ -980,17 +987,10 @@
     }).catch(function (err) {
       var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
       if (isAbort || (signal && signal.aborted)) return Promise.reject(err);
-
-      if (retryState.retries < MAX_RETRY) {
-        retryState.retries++;
-        console.warn('[SongResources] 下载失败，' + retryState.retries + '/' + MAX_RETRY + ' 次重试: ' + (err.message || err));
-        if (onProgress) onProgress(-1, 0, 'retry:' + retryState.retries + ':' + MAX_RETRY);
-        return new Promise(function (res) { setTimeout(res, 1500); }).then(function () {
-          if (signal && signal.aborted) return Promise.reject(err);
-          return _downloadPackWithRetry(pack, onProgress, signal, retryState);
-        });
-      }
-      // 重试耗尽：保留 checkpoint（不删除），让下次启动仍可续传
+      // 非用户取消的失败：清理竞速缓存，下次请求将重新竞速
+      console.warn('[SongResources] 下载失败，清理竞速缓存: ' + (err.message || err));
+      _invalidateRaceCache();
+      // 保留 checkpoint（不删除），让下次仍可续传
       return Promise.reject(err);
     });
   }
@@ -2113,14 +2113,6 @@
           return _downloadPackWithRetry(pack, function (ratio, speedKBs, stage) {
             var s = _activeDownloads[rowKey];
             if (!s) return;
-            // ratio === -1 表示重试通知
-            if (ratio === -1) {
-              var retryMatch = (stage || '').match(/^retry:(\d+):(\d+)$/);
-              if (retryMatch && s.onUpdate) {
-                s.onUpdate(s.progress, 0, s.packIdx, s.packCount, null, 'retry:' + retryMatch[1] + ':' + retryMatch[2]);
-              }
-              return;
-            }
             s.progress  = Math.round((baseRatio + ratio / needPacks.length) * 100);
             s.speedKBs  = speedKBs || 0;
             s.stage     = stage || 'download';
@@ -2216,11 +2208,6 @@
         return _downloadPackWithRetry(pack, function (ratio, speedKBs, stage) {
           var ss = _activeDownloads[rowKey];
           if (!ss) return;
-          if (ratio === -1) {
-            var retryMatch = (stage || '').match(/^retry:(\d+):(\d+)$/);
-            if (retryMatch && ss.onUpdate) ss.onUpdate(ss.progress, 0, ss.packIdx, ss.packCount, null, 'retry:' + retryMatch[1] + ':' + retryMatch[2]);
-            return;
-          }
           ss.progress  = Math.round((baseRatio + ratio / needPacks.length) * 100);
           ss.speedKBs  = speedKBs || 0;
           ss.stage     = stage || 'download';
@@ -2880,6 +2867,7 @@
     resolveSongData: resolveSongData,
     verifyIntegrity: verifyIntegrity,
     startNetworkCheck: _startNetworkCheck,   // 供外部触发网络检测（延迟启动）
+    invalidateRaceCache: _invalidateRaceCache, // 供外部清理竞速缓存（请求失败时调用）
     get networkCheckP() { return _networkCheckP; }, // 供外部等待网络检测完成（需先触发）
     get networkAvail() { return _networkAvail; }, // 供外部同步读取（null=未检测）
   };
