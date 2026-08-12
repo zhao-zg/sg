@@ -17,6 +17,7 @@
   var _historyIdx = -1;     // 当前在历史中的位置
   var _pdfZoom = 1.0;       // PDF 缩放级别（捏合手势）
   var _appShown = false;    // 首帧渲染后才淡入 #app
+  var _restoreCancelled = false; // 用户手动操作后取消静默恢复上次歌曲
   var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染的首屏 canvas（离屏）
                             // key 统一为 pdfPath（蓝版和白版切割后单页 PDF 均以路径为 key）
   var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
@@ -266,6 +267,8 @@
     initPwaResilience();
     // 自动弹出目录
     openTocOverlay();
+    // P0-1: 并行预加载 PDF.js（与 fetch index.json 并行，不阻塞首屏）
+    if (typeof loadPdfJs === 'function') loadPdfJs().catch(function () {});
     // 并行获取静态索引和动态分类，统一渲染避免"标语诗歌慢一拍"
     // 关闭自动检查更新时：优先读 SW 缓存（cache-only），避免启动网络请求
     var _noAutoUpdate = false;
@@ -293,6 +296,8 @@
           });
         }
         renderHomeCategories();
+        // P0-2: 首页分类渲染完成后立即隐藏 splash，不等待歌曲恢复
+        _revealApp();
         if (dynCats && dynCats.length && window.SongPlayer && window.SongPlayer.registerCat) {
           dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
         }
@@ -301,6 +306,7 @@
       .then(function () {
         var fm = document.getElementById('footerMeta');
         if (fm) fm.textContent = '共 ' + songsData.total + ' 首 · ' + songsData.generated;
+        // P0-2: 静默恢复上次歌曲（splash 已隐藏，不阻塞首屏交互）
         _tryRestoreLastSong();
         _prefetchTopCats();
       })
@@ -355,6 +361,7 @@
     if (!grid || grid._sgBound) return;
     grid._sgBound = true;
     grid.addEventListener('click', function (e) {
+      _restoreCancelled = true; // 用户手动操作，取消静默恢复
       var card = e.target.closest('.sg-cat-card');
       if (!card || !songsData) return;
       var idx = parseInt(card.getAttribute('data-idx'), 10);
@@ -1310,6 +1317,7 @@
   }
 
   function _tryRestoreLastSong() {
+    if (_restoreCancelled) { _revealApp(); return; }
     // 先恢复持久化的历史记录（在打开上次歌曲之前，确保历史数组已填充）
     _loadHistoryFromStorage();
     if (!window.SongResources || !window.SongResources.resolvePdf) {
@@ -1332,6 +1340,7 @@
             if (cat) _buildCatSongList(cat);
             return _withTimeout(window.SongResources.resolvePdf(last.path), 4000, '解析PDF路径');
           }).then(function (url) {
+            if (_restoreCancelled) return; // 用户已手动操作，放弃恢复
             if (url) { _doOpenPdf(last, last.label || ''); }
             else { _tryOpenD001(); }
           }).catch(function () { _tryOpenD001(); });
@@ -1343,6 +1352,7 @@
   }
 
   function _tryOpenD001() {
+    if (_restoreCancelled) { _revealApp(); return; }
     if (!window.SongResources || !window.SongResources.resolvePdf || !songsData) { _showDownloadTip(); _revealApp(); return; }
     var dbCat = songsData.categories && songsData.categories.find
       ? songsData.categories.find(function (c) { return c.name === '大本'; })
@@ -2307,6 +2317,7 @@
   }
 
   function openSearchOverlay() {
+    _restoreCancelled = true; // 用户手动搜索，取消静默恢复
     var toc = document.getElementById('tocOverlay');
     if (!toc) return;
     // 确保 tocOverlay 已打开
