@@ -296,8 +296,8 @@
           });
         }
         renderHomeCategories();
-        // P0-2: 首页分类渲染完成后立即隐藏 splash，不等待歌曲恢复
-        _revealApp();
+        // splash 盖住直到页面完全渲染好再退出（_revealApp 在 PDF 首帧后调用）
+        // 此处不再提前调 _revealApp，避免首页阶段 #app 显示空白骨架
         if (dynCats && dynCats.length && window.SongPlayer && window.SongPlayer.registerCat) {
           dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
         }
