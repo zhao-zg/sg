@@ -172,8 +172,9 @@
   // ── 清单获取 ──────────────────────────────────────────────────────────────
 
   var _manifestCache = null;
+  var MANIFEST_IDB_KEY = '__manifest__'; // IDB 持久化 key
 
-  // 清单和包文件同源均在 R2，先测速再拉取清单
+  // 清单和包文件同源均在 R2，先测速再拉取清单；网络失败时从 IDB 降级读取
   function getManifest() {
     if (_manifestCache) return Promise.resolve(_manifestCache);
     return pickFastestR2(null).then(function (r2Base) {
@@ -184,22 +185,35 @@
         })
         .then(function (data) {
           _manifestCache = data;
+          // 持久化到 IDB，供离线降级使用
+          idbPut(STORE_FILES, MANIFEST_IDB_KEY, data).catch(function () {});
           return data;
         });
     }).catch(function (err) {
       console.error('[SongResources] getManifest 失败:', err.message);
-      _invalidateRaceCache();
-      return Promise.reject(err);
+      // 尝试从 IDB 读取离线 manifest 降级
+      return idbGet(STORE_FILES, MANIFEST_IDB_KEY).then(function (cached) {
+        if (cached) {
+          _manifestCache = cached;
+          console.log('[SongResources] 使用 IDB 缓存的 manifest 降级');
+          return cached;
+        }
+        _invalidateRaceCache();
+        return Promise.reject(err);
+      }).catch(function () {
+        _invalidateRaceCache();
+        return Promise.reject(err);
+      });
     });
   }
 
   // ── 竞速缓存清理 ──────────────────────────────────────────────────────────
-  // 任何网络请求失败一次即清空所有竞速缓存，下次请求时自动重新竞速
+  // 任何网络请求失败一次即清空竞速缓存，下次请求时自动重新竞速
+  // 注意：不再清空 _manifestCache，因为它是独立于竞速的缓存
   function _invalidateRaceCache() {
     _r2BestCache = null;
     _r2BestCacheTime = 0;
     _r2BestCacheNet = '';
-    _manifestCache = null;
     _networkAvail = null;
     _networkCheckStarted = false;
     _networkCheckP = null;
