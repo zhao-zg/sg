@@ -2287,9 +2287,10 @@
         onSearchInput(q);
         return;
       }
-      // 搜索结果项点击
+      // 搜索结果项点击 → 保存搜索词到历史
       var item = e.target.closest('.sg-search-result-item');
       if (!item) return;
+      if (_searchInputEl) _saveSearchHistory(_searchInputEl.value.trim());
       closeSearchOverlay();
       closeTocOverlay();
       var path = item.getAttribute('data-path');
@@ -2337,7 +2338,6 @@
     _searchTimer = setTimeout(function () {
       // 若有未加载的分类，先全量加载再搜
       loadAllCats().then(function () {
-        _saveSearchHistory(q);
         renderSearchResults(searchSongs(q), q);
       });
     }, 200);
