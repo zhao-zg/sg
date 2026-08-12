@@ -1340,7 +1340,7 @@
             if (cat) _buildCatSongList(cat);
             return _withTimeout(window.SongResources.resolvePdf(last.path), 4000, '解析PDF路径');
           }).then(function (url) {
-            if (_restoreCancelled) return; // 用户已手动操作，放弃恢复
+            if (_restoreCancelled) { _revealApp(); return; } // 用户已手动操作，放弃恢复
             if (url) { _doOpenPdf(last, last.label || ''); }
             else { _tryOpenD001(); }
           }).catch(function () { _tryOpenD001(); });
