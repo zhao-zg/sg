@@ -30,7 +30,7 @@
         .container{padding:0;overflow:hidden}
         .header{color:var(--header-text);margin-bottom:20px}
         .content{padding:0}
-        @media(min-width:768px){.header{margin-bottom:30px}}
+        @media(min-width:768px) and (min-height:501px){.header{margin-bottom:30px}}
         .trainings-grid{display:flex;flex-direction:column;gap:1px;margin:0;background:var(--group-divider-bg);overflow:hidden;border-radius:12px}
         .training-card{background:var(--surface);overflow:hidden;transition:background-color .2s}
         .training-card:hover{background:var(--nav-hover)}
@@ -315,8 +315,8 @@
         .sg-splash-inner{text-align:center;padding:20px 18px;max-width:320px}
         .sg-splash-ref{font-size:15px;color:var(--brand,#007aff);font-weight:600;letter-spacing:.08em;margin-bottom:10px;text-transform:uppercase}
         .sg-splash-text{font-size:17px;color:var(--text,#1a1a1a);line-height:2;font-weight:400}
-        /* 平板横屏：目录面板改为侧边栏 */
-        @media(min-width:768px) and (orientation:landscape){
+        /* 平板横屏：目录面板改为侧边栏（手机横屏高度不足，保持底部弹出） */
+        @media(min-width:768px) and (min-height:501px) and (orientation:landscape){
             #tocOverlay{align-items:stretch}
             .toc-panel{width:340px;max-width:40vw;max-height:100vh;border-radius:0 16px 16px 0;box-shadow:4px 0 24px rgba(0,0,0,.15)}
         }

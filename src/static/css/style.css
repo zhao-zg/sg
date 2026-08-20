@@ -292,7 +292,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .header h1{font-size:1.17em;margin-bottom:8px;color:var(--header-text);line-height:1.8;font-weight:600}
 .header .subtitle{font-size:0.88em;color:var(--header-subtitle);line-height:1.8}
 .header--chapter .chapter-title{margin:0;padding:0;background:transparent;box-shadow:none;color:var(--header-text);font-size:1.17em;font-weight:600;line-height:1.8}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .container{padding:16px}
     .header{margin:0px -16px 0;padding:20px 50px 20px}
     .header h1{font-size:1.5em;margin-bottom:10px}
@@ -368,7 +368,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 
 /* ── 七、章节标题、字体控件、经文 ─────────────────────────── */
 .chapter-title{font-size:1.15em;font-weight:700;margin:0 0 20px;color:var(--heading-strong);line-height:1.8;text-align:center;padding:18px 15px;background:var(--surface-alt);border-radius:12px;box-shadow:var(--shadow-sm)}
-@media(min-width:768px){.chapter-title{font-size:1.5em;padding:20px 18px;margin-bottom:22px}}
+@media(min-width:768px) and (min-height:501px){.chapter-title{font-size:1.5em;padding:20px 18px;margin-bottom:22px}}
 .font-size-controls{display:flex;gap:10px;justify-content:center;margin:15px 0;padding:10px}
 .font-btn{min-width:44px;min-height:44px;padding:8px 16px;border:1px solid var(--btn-secondary-border);border-radius:var(--radius-md);background:var(--btn-secondary-bg);color:var(--btn-secondary-text);font-size:16px;font-weight:600;cursor:pointer;user-select:none;box-shadow:var(--shadow-sm)}
 .font-btn:active{transform:translateY(0)}
@@ -377,7 +377,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .scripture{font-size:1.00em;color:var(--text);margin:10px 0;padding:8px 10px;background:var(--scripture-bg);border-radius:6px;line-height:1.9;text-align:justify}
 .scripture-verses{font-size:1.00em;color:var(--text);margin:10px 0;padding:8px 10px;background:var(--scripture-bg);border:1px solid var(--border);border-radius:6px;line-height:1.9;text-align:justify}
 .section{margin:18px 0}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .scripture,.scripture-verses{font-size:1.00em;padding:12px;line-height:1.9}
     .section{margin:20px 0}
 }
@@ -392,7 +392,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .outline-item .outline-level,.outline-item .outline-text{display:inline}
 .outline-children{margin-left:0}
 .content-text{margin:14px 0;padding-inline:0.3em;text-indent:2em;color:var(--text);line-height:1.8;font-size:1.00em;text-align:justify}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .content-text{font-size:1.05em}
     .section-level1,.outline-item.level-1{margin:18px 0 16px;font-size:1.15em;margin-left:10px;padding-left:1.75em;text-indent:-1.75em}
     .section-level2,.outline-item.level-2{margin:15px 0 10px;font-size:1.10em;margin-left:24px;padding-left:1.75em;text-indent:-1.75em}
@@ -516,7 +516,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .scripture-block .scripture-popup-ref{flex-shrink:0;font-size:0.88em;color:var(--brand);font-weight:600;padding-right:0.4em}
 .scripture-block .scripture-popup-text{flex:1;color:var(--text);font-size:1em}
 .scripture-block-static{margin:8px 0;padding:10px 14px;background:var(--surface-alt);border-left:3px solid var(--brand);border-radius:6px;font-size:1.01em;color:var(--text);line-height:1.8;font-weight:550;text-align:justify;letter-spacing:0.1px}
-@media(min-width:768px){.feeding-section h4,.reading-section h4{font-size:1.08em}.feeding-scripture{font-size:1.05em;padding:12px 16px}}
+@media(min-width:768px) and (min-height:501px){.feeding-section h4,.reading-section h4{font-size:1.08em}.feeding-scripture{font-size:1.05em;padding:12px 16px}}
 @media(max-width:768px){.day-navigation{gap:0}.page-controls{margin:20px 0 10px}.prev-btn,.next-btn{padding:8px 12px;font-size:14px}.btn-text{display:none}}
 @media(max-width:480px){.day-link{padding:0 4px;font-size:0.78em}}
 
@@ -528,12 +528,12 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .index-page{padding:6px 0}
 .index-page .page-navigation{margin-bottom:12px}
 .toc-item:active{background:var(--nav-hover)}
-@media(min-width:768px){.toc-item{padding:16px 20px;gap:14px}.toc-item:hover{background:var(--nav-hover)}.toc-num{font-size:1em}.toc-title{font-size:1.0625em}}
+@media(min-width:768px) and (min-height:501px){.toc-item{padding:16px 20px;gap:14px}.toc-item:hover{background:var(--nav-hover)}.toc-num{font-size:1em}.toc-title{font-size:1.0625em}}
 
 /* ── 十五、详情页（details.html）──────────────────────────── */
 .details-page{padding:8px}
 .details-content{margin-top:15px;line-height:1.8;text-align:justify}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .details-page{padding:20px 8px}
     .details-content{margin-top:30px}
 }
@@ -554,7 +554,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .click-hint{margin-top:8px;font-size:12px;color:var(--text-muted);text-align:center}
 .hymn-note{margin:20px 0;padding:15px;background:var(--callout-bg);border-left:4px solid var(--callout-border);border-radius:4px}
 .hymn-note p{margin:0;color:var(--callout-text);font-size:14px;line-height:1.8}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .hymn-page{padding:20px 8px}
     .hymn-info{margin:30px 0;padding:20px}
     .hymn-info h3{font-size:18px;margin-bottom:15px}
@@ -573,7 +573,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .message-content{margin-top:15px;line-height:1.8;font-size:1em;text-align:justify}
 .message-page [class^="section-level"]{text-indent:0;padding-left:10px}
 .section-content{margin:12px 0 16px 0}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .message-page{padding:20px 8px}
     .message-content{margin-top:30px}
     .message-page .section{margin-bottom:30px}
@@ -583,7 +583,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .ministry-page{padding:8px}
 .ministry-content{margin-top:20px;line-height:1.8;text-align:justify}
 .ministry-subtitle{margin-top:20px;margin-bottom:12px;font-size:1em;font-weight:bold;color:var(--heading-soft);text-align:center}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .ministry-page{padding:20px 8px}
     .ministry-content{margin-top:30px;line-height:2}
     .ministry-subtitle{margin-top:30px;margin-bottom:15px;font-size:1.1em}
@@ -598,7 +598,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .motto-paragraph .motto-line:last-child{margin-bottom:0}
 .motto-paragraph:last-child{margin-bottom:0}
 .no-motto{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:0.95em}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .motto-container{padding:20px 0}
     .motto-paragraph{padding:10px 32px;margin:0 0 12px;font-size:1.15em;line-height:2.4}
 }
@@ -611,7 +611,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .song-image{max-width:100%;height:auto;border-radius:8px;box-shadow:var(--card-shadow);cursor:pointer;transition:transform 0.2s,box-shadow 0.2s}
 .song-image:hover{transform:scale(1.02);box-shadow:var(--card-shadow-hover)}
 .song-image:active{transform:scale(0.98)}
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .song-container{padding:30px}
     .song-image{width:auto}
     .click-hint{font-size:14px;margin-top:15px}
@@ -774,7 +774,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .image-viewer-overlay.portrait .image-viewer-content{height:auto;min-height:100%}
 .image-viewer-overlay.portrait .image-viewer-content img{max-height:none;width:100%;transform-origin:50% 0;touch-action:pan-y}
 /* 桌面端：竖版图片不拉满，限制最大宽度 */
-@media(min-width:768px){
+@media(min-width:768px) and (min-height:501px){
     .image-viewer-content img{max-width:min(100%,90vh);max-height:90vh}
     .image-viewer-overlay.portrait .image-viewer-content img{width:auto;max-width:min(100%,60vh)}
 }
