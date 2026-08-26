@@ -1270,7 +1270,7 @@
                         if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
                             window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
                         } else if (window.CX && window.CX.pwaCache) {
-                            window.CX.pwaCache.install('update', null).then(function() { window.location.reload(); });
+                            window.CX.pwaCache.install('update', null, remoteVersion).then(function() { window.location.reload(); });
                         } else {
                             window.location.replace(root + 'index.html');
                         }
@@ -1298,7 +1298,7 @@
                         if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
                             window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
                         } else if (window.CX && window.CX.pwaCache) {
-                            window.CX.pwaCache.install('update', null).then(function() { window.location.reload(); });
+                            window.CX.pwaCache.install('update', null, remoteVersion).then(function() { window.location.reload(); });
                         } else {
                             try { localStorage.setItem('cx_pwa_version', remoteVersion); } catch(ex) {}
                             window.location.replace(root + 'index.html');

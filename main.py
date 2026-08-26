@@ -194,6 +194,24 @@ def inject_servers():
     print('✓ CX_SERVERS 已注入 index.html')
 
 
+def inject_app_version():
+    """将 APP_VERSION 注入到 output/index.html 的 CX_APP_VERSION_INJECT 占位符"""
+    index_path = OUTPUT / 'index.html'
+    if not index_path.exists():
+        return
+    with open(index_path, 'r', encoding='utf-8') as f:
+        html = f.read()
+    placeholder = '/* CX_APP_VERSION_INJECT */'
+    if placeholder not in html:
+        print('⚠ index.html 中未找到 CX_APP_VERSION_INJECT 占位符，跳过注入')
+        return
+    inject_script = "window.CX_APP_VERSION = '%s';" % APP_VERSION
+    html = html.replace(placeholder, inject_script)
+    with open(index_path, 'w', encoding='utf-8') as f:
+        f.write(html)
+    print('✓ CX_APP_VERSION=%s 已注入 index.html' % APP_VERSION)
+
+
 def obfuscate_js():
     """用 javascript-obfuscator 混淆指定 JS 文件（仅本地已安装时执行）"""
     # 只用本地安装版本，避免 npx 联网下载卡住
@@ -243,5 +261,6 @@ if __name__ == '__main__':
         pass
     generate_version(sponsor=sponsor)
     inject_servers()
+    inject_app_version()
     obfuscate_js()
     print('\n✅ 构建完成')

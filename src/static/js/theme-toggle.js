@@ -410,10 +410,11 @@
                 window.location.replace(root + 'index.html');
                 return;
             }
-            // 有版本记录但缓存可能已被清除：检查 cx-main 是否存在
+            // 有版本记录但缓存可能已被清除：检查数据桶是否存在
+            // 数据桶格式 cx-data-{version}（切换桶方案）；兼容旧版 cx-data / cx-main / cx-main-*
             caches.keys().then(function(keys) {
                 var hasCoreCache = keys.some(function(k) {
-                    return k === 'cx-main' || k.indexOf('cx-main-') === 0;
+                    return k.indexOf('cx-data-') === 0 || k === 'cx-data' || k === 'cx-main' || k.indexOf('cx-main-') === 0;
                 });
                 if (!hasCoreCache) {
                     window.location.replace(root + 'index.html');

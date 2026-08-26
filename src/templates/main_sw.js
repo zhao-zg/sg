@@ -3,8 +3,12 @@
  * App 版本: {{APP_VERSION}}
  */
 
-// 缓存名包含版本号，版本升级时自动淘汰旧缓存，强制取新资源
-const CACHE_NAME = 'cx-main-{{APP_VERSION}}';
+// 静态资源缓存：固定名 cx-main（不带版本号）
+// 数据缓存桶由页面 pwaCache 管理（cx-data-{version} 切换桶方案），SW 不参与其生命周期
+// SW activate 零清理：不删除任何缓存（含旧版数据桶），只做 clients.claim() 接管页面
+// SW 字节变化检测由注释中的 App 版本号驱动（升级时 sw.js 内容变化触发更新）
+const CACHE_NAME = 'cx-main';
+const DATA_CACHE_PREFIX = 'cx-data-';
 
 const CONFIG = {
   TIMEOUT: 5000,
@@ -21,18 +25,11 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  // 清除所有旧名称缓存（应用更新后旧资源应即时迃出）
-  event.waitUntil(
-    caches.keys()
-      .then(function(keys) {
-        return Promise.all(
-          keys.filter(function(k) { return k !== CACHE_NAME; })
-              .map(function(k) { return caches.delete(k); })
-        );
-      })
-      .then(function() { return self.clients.claim(); })
-  );
+  // 零清理：不删除任何缓存（含旧版 cx-main-*），仅接管页面
+  event.waitUntil(self.clients.claim());
 });
+
+
 
 // --------------------------------------------------------------------------
 // 2. URL 规范化 (处理中文路径)
@@ -160,10 +157,9 @@ self.addEventListener('message', event => {
     if (!port) return;
     event.waitUntil(
       caches.keys().catch(() => []).then(allKeys => {
-        const trainingCacheCount = allKeys.filter(k => k.startsWith('cx-') && k !== CACHE_NAME).length;
         port.postMessage({
-          trainingCacheCount: trainingCacheCount,
-          ok: allKeys.includes(CACHE_NAME)
+          ok: allKeys.includes(CACHE_NAME),
+          dataOk: allKeys.some(k => k.indexOf(DATA_CACHE_PREFIX) === 0)
         });
       }).catch(err => {
         port.postMessage({ ok: false });
