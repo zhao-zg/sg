@@ -1433,9 +1433,15 @@
 
   // ── 左右导航切换诗歌 ─────────────────────────────────────────────────────
   function navigateSong(delta) {
-    if (_catSongList.length === 0) return;
+    if (_catSongList.length === 0) {
+      if (window.SongPlayer && window.SongPlayer.cancelAutoPlay) window.SongPlayer.cancelAutoPlay();
+      return;
+    }
     var idx = _catSongIdx + delta;
-    if (idx < 0 || idx >= _catSongList.length) return;
+    if (idx < 0 || idx >= _catSongList.length) {
+      if (window.SongPlayer && window.SongPlayer.cancelAutoPlay) window.SongPlayer.cancelAutoPlay();
+      return;
+    }
     var s = _catSongList[idx];
     _catSongIdx = idx;
     currentSong = s;

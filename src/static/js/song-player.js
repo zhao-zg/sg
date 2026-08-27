@@ -55,6 +55,13 @@
     return m + ':' + (sec < 10 ? '0' : '') + sec;
   }
 
+  function _resetSeekBar() {
+    var seek = _seekEl(); if (seek) { seek.value = 0; }
+    var cur  = _curEl();  if (cur)  { cur.textContent = '0:00'; }
+    var dur  = _durEl();  if (dur)  { dur.textContent = '-:--'; }
+    _updateSeekFill();
+  }
+
   function _updateSeekFill() {
     var seek = _seekEl();
     if (!seek) return;
@@ -151,7 +158,9 @@
     var bar = _barEl();
     if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
     _audio.pause();
-    _audio.src = '';
+    _revokeCurrentAudioUrl();
+    _audio.removeAttribute('src');
+    _audio.load();
     _playerShown = false;
     var navPlay = document.getElementById('sgBtnPlay');
     if (navPlay) navPlay.style.display = 'none';
@@ -210,6 +219,9 @@
 
   // autoPlay: 切歌后是否自动播放
   function _navigateByMode(fallbackDelta, autoPlay) {
+    // 先设标记，再调 _onNavigate → song-app.navigateSong → updateSong
+    // updateSong 内部读取 _autoPlayNext，顺序不能反（Bug 修复）
+    if (autoPlay) _autoPlayNext = true;
     if (_mode === 'random') {
       var pick = _pickRandom();
       if (pick) {
@@ -221,9 +233,6 @@
     }
     // seq / once / loop 均按顺序
     if (_onNavigate) _onNavigate(fallbackDelta);
-    // autoPlay 时通知 updateSong 在下一个 canplay 自动播放
-    // (updateSong 由 song-app.navigateSong 内部调用，此处靠 _autoPlayNext 标记)
-    if (autoPlay) _autoPlayNext = true;
   }
 
   _audio.addEventListener('ended', function () {
@@ -322,6 +331,7 @@
   function load(song, autoPlay, onNavigate, catSongList) {
     _onNavigate = onNavigate || null;
     _catSongListRef = catSongList || null;
+    _autoPlayNext = false; // load 是全新打开（非导航切歌），清除可能残留的标记
     var mp3 = _pdfToMp3(song && song.path);
     if (!mp3) { _hideBar(); return; }
     _currentSong = song;
@@ -331,10 +341,7 @@
     _playerShown = false;
     var bar = _barEl();
     if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
-    var seek = _seekEl(); if (seek) { seek.value = 0; }
-    var cur = _curEl(); if (cur) cur.textContent = '0:00';
-    var dur = _durEl(); if (dur) dur.textContent = '-:--';
-    _updateSeekFill();
+    _resetSeekBar();
     _updateMediaSession(song);
     var resolveP = (win.SongResources && win.SongResources.resolveAudio)
       ? win.SongResources.resolveAudio(mp3)
@@ -384,6 +391,7 @@
     } else {
       _showBar();
     }
+    _resetSeekBar();
     _updateMediaSession(song);
     var resolveP = (win.SongResources && win.SongResources.resolveAudio)
       ? win.SongResources.resolveAudio(mp3)
@@ -482,6 +490,15 @@
         _seeking = false;
         _updateSeekFill();
       });
+      // touchcancel：系统中断触摸时恢复进度条，防止 _seeking 卡死
+      seekEl.addEventListener('touchcancel', function () {
+        _seeking = false;
+        var seek = _seekEl();
+        if (seek && isFinite(_audio.currentTime)) seek.value = _audio.currentTime;
+        var cur = _curEl();
+        if (cur) cur.textContent = _fmtTime(_audio.currentTime);
+        _updateSeekFill();
+      });
     }
   }
 
@@ -498,6 +515,7 @@
     initControls: initControls,
     isActive: function () { return _playerShown; },
     onResume: onResume,
+    cancelAutoPlay: function () { _autoPlayNext = false; },
     _navigateTo: _navigateTo,   // 由 song-app 覆盖
     registerCat: function (name, letter) { CAT_LETTER[name] = letter; },
   };
