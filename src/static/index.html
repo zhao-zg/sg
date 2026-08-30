@@ -840,6 +840,7 @@
                     '<progress id="cxPwaCacheProg" max="100" value="0" style="width:100%;margin-bottom:8px"></progress>' +
                     '<div id="cxPwaCacheMsg" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">准备中…</div>' +
                     '<button id="cxPwaCacheClose" class="action-btn primary" style="display:none">完成</button>' +
+                    (isInstall ? '' : '<button id="cxPwaCacheLater" class="action-btn" style="display:block;margin-top:8px;background:var(--surface-alt,#eef1f6);color:var(--text-muted,#666);border:1px solid var(--border,#ddd)">稍后再说</button>') +
                 '</div>',
             });
             if(!dlg) return;
@@ -847,8 +848,12 @@
             var progEl = dlg.mask.querySelector('#cxPwaCacheProg');
             var msgEl  = dlg.mask.querySelector('#cxPwaCacheMsg');
             var closeEl = dlg.mask.querySelector('#cxPwaCacheClose');
+            var laterEl = dlg.mask.querySelector('#cxPwaCacheLater');
             if(closeEl) closeEl.addEventListener('click', dlg.close);
+            if(laterEl) laterEl.addEventListener('click', dlg.close);
 
+            // install 模式自动执行；update 模式等用户选择
+            if(isInstall) {
             install(mode, function(ratio, done, total){
                 if(progEl) progEl.value = Math.round(ratio*100);
                 if(msgEl) msgEl.textContent = '正在缓存资源 '+done+'/'+total+'…';
@@ -868,7 +873,7 @@
                 if(msgEl) msgEl.textContent = '❌ 失败: '+(e.message||'未知错误');
                 if(closeEl) closeEl.style.display = '';
             });
-        }
+            }
 
         return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress };
     })();

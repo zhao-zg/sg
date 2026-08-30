@@ -73,6 +73,24 @@
       });
     }
 
+    // 网络失败时显示错误页——已有卡片则不替换，仅底部提示
+    function _showLoadError() {
+      var grid = document.getElementById('sgCatGrid');
+      if (!grid) { _showDownloadTip(); _revealApp(); return; }
+      if (grid.querySelector('.home-cat-card')) {
+        console.warn('[SongApp] 网络失败，保留已有内容');
+        var fm = document.getElementById('footerMeta');
+        if (fm) fm.textContent = '⚠ 网络不可用，显示缓存内容';
+        _revealApp();
+        return;
+      }
+      grid.innerHTML =
+        '<div class="home-status error"><div class="home-status-icon">❌</div>' +
+        '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
+      _showDownloadTip();
+      _revealApp();
+    }
+
     // ── 超时保护：防止 Promise 永远挂起导致 splash 卡死 ──────────────────────
   function _withTimeout(promise, ms, label) {
     var timer;
@@ -311,13 +329,25 @@
         _prefetchTopCats();
       })
       .catch(function (e) {
-        var grid = document.getElementById('sgCatGrid');
-        if (grid) grid.innerHTML =
-          '<div class="home-status error"><div class="home-status-icon">❌</div>' +
-          '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
         console.error('[SongApp]', e);
-        _showDownloadTip(); // 加载失败时将骨架屏替换为下载提示，避免骨架屏永久停留
-        _revealApp(); // 加载失败时也需隐藏 splash
+        // 网络失败：先尝试 Cache API 回退，不替换已有内容
+        if ('caches' in window) {
+          caches.match('songs/index.json').then(function (cached) {
+            if (cached && cached.ok) {
+              cached.json().then(function (data) {
+                songsData = data;
+                renderHomeCategories();
+                var fm = document.getElementById('footerMeta');
+                if (fm) fm.textContent = '⚠ 网络不可用，显示缓存内容 · 共 ' + (songsData.total || 0) + ' 首';
+                _revealApp();
+              }).catch(function () { _showLoadError(); });
+            } else {
+              _showLoadError();
+            }
+          }).catch(function () { _showLoadError(); });
+        } else {
+          _showLoadError();
+        }
       });
   }
 
