@@ -1462,7 +1462,7 @@
   }
 
   // ── 左右导航切换诗歌 ─────────────────────────────────────────────────────
-  function navigateSong(delta) {
+  function navigateSong(delta, dragInner) {
     if (_catSongList.length === 0) {
       if (window.SongPlayer && window.SongPlayer.cancelAutoPlay) window.SongPlayer.cancelAutoPlay();
       return;
@@ -1492,7 +1492,7 @@
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
     var pdfPath = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-    renderPdf(pdfPath, delta > 0 ? 'left' : 'right');
+    renderPdf(pdfPath, dragInner ? 'drag' : (delta > 0 ? 'left' : 'right'), dragInner);
   }
 
   /**
@@ -1638,9 +1638,185 @@
     if (wrap) applyPdfZoom(wrap, 1.0);
   }
 
+  // ── 跟手翻页（drag-to-follow）────────────────────────────────────────────
+  // touchmove 阶段即把新旧页并排摆放并跟随手指位移；touchend 时按位移+速度
+  // 决定提交（commit）或回弹（rollback）。新页内容预加载命中时即时可见，
+  // 未命中时先展示骨架，renderPdf('drag') 就绪后接管填充。
+  var _drag = null;
+
+  function _beginDrag(el, startX, startY, numTouches) {
+    var wrap = el;
+    var oldInner = wrap.querySelector('.sg-pdf-inner');
+    if (!oldInner) return false;
+    // 已有拖拽未收尾（理论不可达，防御性清理）
+    if (_drag) { _drag.cancel(true); _drag = null; }
+
+    var savedScrollTop = wrap.scrollTop;
+    var oldInnerH = oldInner.offsetHeight;
+    var wh = wrap.clientHeight || window.innerHeight;
+
+    // 冻结当前页为绝对定位快照，视觉与正常滚动状态一致
+    oldInner.style.cssText =
+      'position:absolute;top:' + (-savedScrollTop) + 'px;left:0;right:0;height:' + oldInnerH + 'px;transform:translateX(0)';
+    wrap.style.overflow = 'hidden';
+    wrap.scrollTop = 0;
+
+    var inner = document.createElement('div');
+    inner.className = 'sg-pdf-inner';
+    inner.innerHTML = _SKEL_HTML;
+    inner.style.cssText =
+      'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(100%)';
+    wrap.appendChild(inner);
+
+    // 视差阻尼系数：>1 则位移衰减（边界效果由 commit/rollback 逻辑本身承担）
+    var DAMPING = 1.0;
+    // 方向状态在 _drag.dir 上维护（-1 下一页 / +1 上一页）
+
+    function setX(dx, dir) {
+      var x = dx / DAMPING;
+      inner.style.transform = 'translateX(' + (x + (dir < 0 ? wrap.clientWidth : -wrap.clientWidth)) + 'px)';
+      oldInner.style.transform = 'translateX(' + x + 'px)';
+    }
+
+    _drag = {
+      el: el,
+      inner: inner,
+      oldInner: oldInner,
+      dir: 0,
+      startX: startX,
+      startY: startY,
+      lastX: startX,
+      lastT: Date.now(),
+      vx: 0,
+      dx: 0,
+      committed: false,
+      done: false,
+      canCommit: function () { return true; }, // 上层注入：越界判定
+      _prefilled: false, // 是否已预填内容
+      // 拖拽方向确定时，从预加载缓存预填第一页 canvas 到新页面 inner，消除空白
+      _prefill: function () {
+        if (this._prefilled || this.done) return;
+        if (this.dir === 0) return; // 方向未定
+        var goNext = this.dir < 0;
+        var idx = _catSongIdx + (goNext ? 1 : -1);
+        if (idx < 0 || idx >= _catSongList.length) return;
+        var s = _catSongList[idx];
+        var p2 = (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
+        var cached = _pdfPageCache[p2];
+        if (cached && cached.canvas) {
+          // 用 clone 避免缓存原始 canvas 被 innerHTML='' 销毁后引用 stale
+          this.inner.innerHTML = '';
+          this.inner.appendChild(cached.canvas.cloneNode(true));
+          this._prefilled = true;
+        } else if (_pdfDocCache[p2]) {
+          // doc 已缓存但首页未预渲染：异步快速渲染第一页填入
+          var self = this;
+          var doc = _pdfDocCache[p2];
+          doc.getPage(1).then(function (page) {
+            if (self.done || self._prefilled) return;
+            var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
+            var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
+            var cv = document.createElement('canvas');
+            cv.className = 'sg-pdf-page';
+            cv.width = vp.width; cv.height = vp.height;
+            page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () {
+              if (self.done || self._prefilled) return;
+              self.inner.innerHTML = '';
+              self.inner.appendChild(cv);
+              self._prefilled = true;
+            }).catch(function () {});
+          }).catch(function () {});
+        }
+      },
+      // move 阶段更新方向与位移
+      update: function (dx) {
+        if (this.done) return; // 动画收尾窗口期忽略新触摸，避免与 transition 冲突
+        var adx = dx;
+        var newDir = adx < 0 ? -1 : 1;
+        // 连续模型：dx 过零点仅换方向，两页相对关系不变，无需重摆
+        var oldDir = this.dir;
+        this.dir = newDir;
+        if (oldDir === 0) this._prefill(); // 方向首次确定时预填内容
+        this.dx = adx;
+        setX(adx, this.dir);
+      },
+      // touchend：提交或回弹，完成后执行清理并回调
+      finish: function () {
+        var self = this;
+        if (this.done) return;
+        this.done = true;
+        var wrapW = wrap.clientWidth;
+        var w = this.dx;
+        var vel = this.vx;
+        var goNext = this.dir < 0;
+        // 提交条件：过半 或 沿拖拽方向快速轻扫
+        var commit = (goNext ? -w : w) > wrapW * 0.5 || (goNext ? -vel : vel) > 0.5;
+        // 越界方向强制回弹：列表已到头时该方向无歌可切
+        if (commit && !this.canCommit(goNext)) commit = false;
+        var innerTo = commit ? 0 : (goNext ? wrapW : -wrapW);
+        var oldTo = commit ? (goNext ? -wrapW : wrapW) : 0;
+        // 时长按剩余距离线性映射，钳制 80-320ms
+        var remain = Math.abs(innerTo - (this.dx - (goNext ? -wrapW : wrapW))); // inner 当前位 = dx - dir*wrapW
+        var dur = Math.max(80, Math.min(320, Math.round(remain / wrapW * 320)));
+        var trans = 'transform ' + dur + 'ms cubic-bezier(.25,.46,.45,.94)';
+        this.inner.style.transition = trans;
+        this.oldInner.style.transition = trans;
+        this.inner.style.transform = 'translateX(' + innerTo + 'px)';
+        this.oldInner.style.transform = 'translateX(' + oldTo + 'px)';
+        setTimeout(function () {
+          self.finalize(commit);
+        }, dur + 30);
+      },
+      // 提交/回弹动画结束后的收尾
+      finalize: function (commit) {
+        var self = this;
+        this.committed = !!commit;
+        var innerEl = this.inner, oldEl = this.oldInner;
+        if (commit) {
+          // 旧页退场、新页就位
+          if (oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
+          innerEl.style.cssText = '';
+          wrap.style.overflow = '';
+          wrap.scrollTop = 0;
+          _drag = null;
+          // 通知上层执行真正的导航（状态更新 + renderPdf('drag') 复用此 inner）
+          if (this.onCommit) this.onCommit(this.dir < 0 ? 1 : -1, innerEl); // 用最终方向（支持中途反向）
+        } else {
+          // 回弹：两页恢复原位，拖拽层整体拆除
+          innerEl.style.cssText = '';
+          if (innerEl.parentNode) innerEl.parentNode.removeChild(innerEl);
+          oldEl.style.cssText = '';
+          wrap.style.overflow = '';
+          _drag = null;
+          wrap.scrollTop = savedScrollTop; // 回弹后恢复拖拽前的滚动位置
+          if (this.onRollback) this.onRollback();
+        }
+      },
+      // 直接放弃拖拽（如 touchcancel）
+      cancel: function (skipAnim) {
+        var self = this;
+        if (this.done) return;
+        this.done = true;
+        if (skipAnim) {
+          this.finalize(false);
+        } else {
+          // 带动画回弹
+          var trans = 'transform 200ms ease-out';
+          this.inner.style.transition = trans;
+          this.oldInner.style.transition = trans;
+          var goNext = this.dir < 0;
+          this.inner.style.transform = 'translateX(' + (goNext ? wrap.clientWidth : -wrap.clientWidth) + 'px)';
+          this.oldInner.style.transform = 'translateX(0px)';
+          setTimeout(function () { self.finalize(false); }, 230);
+        }
+      }
+    };
+    return true;
+  }
+
   function setupSwipe(el) {
     if (!el) return;
-    var sx = 0, sy = 0, dx = 0, trackH = false, decided = false, numTouches = 1;
+    var sx = 0, sy = 0, dx = 0, trackH = false, decided = false, numTouches = 1, stale = false;
     var pinching = false, pinchStartDist = 0, pinchStartZoom = 1.0;
 
     function touchDist(e) {
@@ -1650,6 +1826,7 @@
     }
 
     el.addEventListener('touchstart', function (e) {
+      if (_drag) { stale = true; return; } // 动画/拖拽进行中：忽略新触摸，整段手势作废
       numTouches = e.touches.length;
       pinching = false;
       if (numTouches >= 2) {
@@ -1664,6 +1841,22 @@
     }, { passive: true });
 
     el.addEventListener('touchmove', function (e) {
+      if (stale) return;
+      if (_drag) {
+        // 跟手翻页进行中：更新位移（单指场景）
+        if (e.touches.length === 1 && e.cancelable) e.preventDefault();
+        if (e.touches.length === 1) {
+          var dxc = e.touches[0].clientX;
+          var now = Date.now();
+          if (now - _drag.lastT > 0) {
+            _drag.vx = 0.8 * _drag.vx + 0.2 * ((dxc - _drag.lastX) / (now - _drag.lastT)); // px/ms EMA
+            _drag.lastX = dxc;
+            _drag.lastT = now;
+          }
+          _drag.update(dxc - _drag.startX);
+        }
+        return;
+      }
       if (e.touches.length >= 2) {
         var ratio = touchDist(e) / (pinchStartDist || 1);
         // 已确认为水平平移时不再进入 pinch；
@@ -1679,7 +1872,7 @@
           applyPdfZoom(el, z);
           return;
         }
-        // 双指平移（非 pinch）→ 历史滑动
+        // 双指平移（非 pinch）→ 历史滑动：保持原 touchend 判定
         var cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         var cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         dx = cx - sx;
@@ -1695,15 +1888,49 @@
           var adx = Math.abs(dx), ady = Math.abs(cy - sy);
           if (adx > 8 || ady > 8) { decided = true; trackH = adx > ady * 1.2; }
         }
+        // 已判定为水平滑动且未放大：进入跟手翻页（单指，右滑=上一首）
+        if (decided && trackH && numTouches === 1 && _pdfZoom <= 1.01 && !_drag) {
+          if (_beginDrag(el, sx, sy, 1)) {
+            // 越界方向不允许启动跟手拖拽：列表已到头时手势保持原瞬时翻页行为
+            _drag.canCommit = function (goNext) {
+              var idx = _catSongIdx + (goNext ? 1 : -1);
+              return idx >= 0 && idx < _catSongList.length;
+            };
+            _drag.onCommit = function (delta, innerEl) {
+              navigateSong(delta, innerEl);
+            };
+            _drag.onRollback = function () {
+              // 回弹无需导航：UI 状态未变
+            };
+            _drag.update(e.touches[0].clientX - sx);
+          }
+        }
       }
-      if (trackH && e.cancelable) e.preventDefault();
+      if ((trackH || _drag) && e.cancelable) e.preventDefault();
     }, { passive: false });
 
+    el.addEventListener('touchcancel', function (e) {
+      if (stale) { stale = false; return; }
+      if (_drag) {
+        if (e.touches.length > 0) return; // 多指场景等全部离屏
+        _drag.cancel(true); // 立即回弹，防来电/手势中断悬挂拖拽层
+        return;
+      }
+    });
+
     el.addEventListener('touchend', function (e) {
+      if (stale) { stale = false; return; }
+      if (_drag) {
+        if (e.touches.length > 0) return; // 多指场景等全部离屏
+        var d = _drag;
+        d.finish();
+        return;
+      }
       if (pinching) { pinching = false; return; }
       // 还有手指未抬起时不触发，等待全部手指离屏后统一判断，避免多次 touchend 重复导航
       if (e.touches.length > 0) return;
       if (trackH && Math.abs(dx) >= 60) {
+        // 跟手模式未启动（如已放大或拖拽初始化失败）时退回瞬时翻页
         if (numTouches >= 2) {
           dx < 0 ? navigateHistory(1) : navigateHistory(-1);
         } else {
@@ -1725,7 +1952,7 @@
   // 骨架占位 HTML（A4 空白纸页，视觉比 spinner 更自然）
   var _SKEL_HTML = '<div class="sg-pdf-skeleton"><div class="sg-skel-page"></div></div>';
 
-  function renderPdf(pdfPath, slideDir) {
+  function renderPdf(pdfPath, slideDir, reuseInner) {
     var token = ++_renderToken;
     // 取消飞行中的主渲染 loading task：防止旧文档字体解析在 Worker 中持续活跃与新渲染竞争
     if (_activeMainLoadingTask) {
@@ -1740,7 +1967,9 @@
 
     // ── 清理上轮动画残留（防止快速连续滑动时 inner 堆积、overflow 卡死）──
     // 每次新渲染开始时：取消所有挂起的首帧回调，移除多余 inner，恢复 overflow
-    if (wrap) {
+    // drag 跟手模式：wrap 处于拖拽布局（absolute 双页），不能在此处清理，
+    // 交由 doRender 直接复用拖拽层 inner
+    if (wrap && slideDir !== 'drag') {
       wrap.style.overflow = '';
       var _staleList = wrap.querySelectorAll('.sg-pdf-inner');
       if (_staleList.length > 0) {
@@ -1762,11 +1991,18 @@
       }
     }
 
+    var inner;
     var oldInner = wrap ? wrap.querySelector('.sg-pdf-inner') : null;
 
-    var inner = document.createElement('div');
-    inner.className = 'sg-pdf-inner';
-    inner.innerHTML = _SKEL_HTML;
+    // ── drag 跟手模式：复用拖拽层 inner（骨架已随手指可见），直接渲染内容 ──
+    if (slideDir === 'drag' && wrap && reuseInner) {
+      inner = reuseInner;
+      oldInner = null; // 拖拽层布局已就位，无需再动旧页
+    } else {
+      inner = document.createElement('div');
+      inner.className = 'sg-pdf-inner';
+      inner.innerHTML = _SKEL_HTML;
+    }
 
     // ── 加载 PDF（优先使用缓存）────────────────────────────────────────
     function doRender(pdf) {
@@ -1800,7 +2036,7 @@
       });
     }
 
-    if (slideDir && oldInner && wrap) {
+    if (slideDir && oldInner && wrap && slideDir !== 'drag') {
       // ── 双页同步滑动：等首帧就绪后再开始过渡 ─────────────────────────
       var DURATION = 260;
       var startX = slideDir === 'left' ? 100 : -100;
@@ -1901,9 +2137,8 @@
           }, 160);
         };
       } else {
-        wrap.innerHTML = '';
+        if (inner.parentNode !== wrap) { wrap.innerHTML = ''; wrap.appendChild(inner); }
         wrap.scrollTop = 0;
-        wrap.appendChild(inner);
       }
     }
 
