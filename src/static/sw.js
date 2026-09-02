@@ -13,7 +13,6 @@ var CORE = [
     './js/speech.js',
     './js/image-utils.js',
     './js/nav-stack.js',
-    './js/highlight.js',
     './js/resource-pack.js',
     './vendor/localforage.min.js',
     './vendor/jszip.min.js',

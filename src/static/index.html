@@ -679,7 +679,8 @@
             var base = window.__cxCoreUrls ? window.__cxCoreUrls.slice() : [];
             var books = ['大本','补充本','唱诗人','儿童诗歌','青年诗歌','新歌颂咏'];
             books.forEach(function(b){ base.push('./songs/'+encodeURIComponent(b)+'.json'); });
-            ['app-update.js','search.js','font-control.js','highlight.js'].forEach(function(f){
+            // app-update.js 实际存在；search.js/font-control.js/highlight.js 已不存在，剔除幽灵引用
+            ['app-update.js'].forEach(function(f){
                 if(base.indexOf('./js/'+f)===-1) base.push('./js/'+f);
             });
             return base.filter(function(u,i,a){ return a.indexOf(u)===i; });
@@ -874,6 +875,7 @@
                 if(closeEl) closeEl.style.display = '';
             });
             }
+        }
 
         return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress };
     })();
