@@ -1562,6 +1562,7 @@
   function _preloadWhitePdf(whitePdf, localUrl) {
     // 白版已切割为单页 PDF，始终预渲染第1页，pageKey = 路径
     if (_pdfDocCache[whitePdf] && _pdfPageCache[whitePdf]) return; // 已缓存，跳过
+    if (_pdfPageCache[whitePdf]) return; // 页缓存已就绪（doc 已被 LRU 淘汰也无妨），跳过
     loadPdfJs().then(function (lib) {
       var resolveP = localUrl
         ? Promise.resolve(localUrl)
@@ -1570,11 +1571,17 @@
             : Promise.resolve(whitePdf));
       resolveP.then(function (src) {
         if (!src) return;
-        var getDoc = _pdfDocCache[whitePdf]
-          ? Promise.resolve(_pdfDocCache[whitePdf])
-          : lib.getDocument(_pdfDocParams(src)).promise.then(function (pdf) {
-              _setDocCache(whitePdf, pdf); return pdf;
-            });
+        var ownTask = null; // 自建 loadingTask（仅当复用 LRU doc 时为 null）
+        var getDoc;
+        // 自建路径不进 LRU（否则白版 doc 挤掉相邻歌 doc 并连带删页缓存，
+        // 导致拖拽预填查空——既有缺陷）；渲染完成后用后即焚
+        if (_pdfDocCache[whitePdf]) {
+          getDoc = Promise.resolve(_pdfDocCache[whitePdf]); // 复用 LRU 中的 doc：归 LRU 管理，不 burn
+        } else {
+          var loadingTask = lib.getDocument(_pdfDocParams(src));
+          ownTask = loadingTask;
+          getDoc = loadingTask.promise;
+        }
         getDoc.then(function (pdf) {
           if (_pdfPageCache[whitePdf]) return; // 已渲染，跳过
           if (whitePdf === _activePdfPath) return; // 主渲染器正在用此文档，跳过
@@ -1594,12 +1601,18 @@
               var ti = _activePreloadTasks.indexOf(renderTask);
               if (ti !== -1) _activePreloadTasks.splice(ti, 1);
               _pdfPageCache[whitePdf] = { canvas: canvas, vp: vp, dpr: dpr };
+              if (ownTask) ownTask.destroy().catch(function () {}); // 用后即焚（自建 task 才销毁）
             }).catch(function () {
               var ti = _activePreloadTasks.indexOf(renderTask);
               if (ti !== -1) _activePreloadTasks.splice(ti, 1);
+              if (ownTask) ownTask.destroy().catch(function () {});
             });
+          }).catch(function () {
+            if (ownTask) ownTask.destroy().catch(function () {});
           });
-        }).catch(function () {});
+        }).catch(function () {
+          if (ownTask) ownTask.destroy().catch(function () {});
+        });
       }).catch(function () {});
     }).catch(function () {});
   }
@@ -1644,9 +1657,41 @@
   // 未命中时先展示骨架，renderPdf('drag') 就绪后接管填充。
   var _drag = null;
 
+  /** 预填渲染单页（拖拽预览用）：gen 变化（doRender 接管/方向反转）或 inner 脱离文档时放弃。 */
+  function _prefillRenderPage(innerEl, doc, n, myGen, cb) {
+    if (innerEl._prefillGen !== myGen || !innerEl.parentNode) { cb(false); return; }
+    doc.getPage(n).then(function (page) {
+      if (innerEl._prefillGen !== myGen || !innerEl.parentNode) { cb(false); return; }
+      var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
+      var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
+      var cv = document.createElement('canvas');
+      cv.className = 'sg-pdf-page';
+      cv.width = vp.width; cv.height = vp.height;
+      page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () {
+        if (innerEl._prefillGen !== myGen || !innerEl.parentNode) { cb(false); return; }
+        var skel = innerEl.querySelector('.sg-pdf-skeleton');
+        if (skel && skel.parentNode) skel.parentNode.removeChild(skel); // 首页预填前清掉骨架
+        innerEl.appendChild(cv);
+        cb(true);
+      }).catch(function () { cb(false); });
+    }).catch(function () { cb(false); });
+  }
+
+  /** 预填链：从第 n 页顺序渲染到最后一页，任一步失败即停。 */
+  function _prefillChain(innerEl, doc, n, total, myGen) {
+    if (n > total) return;
+    _prefillRenderPage(innerEl, doc, n, myGen, function (ok) {
+      if (!ok) return;
+      _prefillChain(innerEl, doc, n + 1, total, myGen);
+    });
+  }
+
   function _beginDrag(el, startX, startY, numTouches) {
     var wrap = el;
-    var oldInner = wrap.querySelector('.sg-pdf-inner');
+    // 取文档序最后一个 inner 作为旧页：正常状态唯一；
+    // 点击导航交叉淡入期间可能有多个，最后一个是最新创建、视觉在上层的
+    var _bgInners = wrap.querySelectorAll('.sg-pdf-inner');
+    var oldInner = _bgInners.length ? _bgInners[_bgInners.length - 1] : null;
     if (!oldInner) return false;
     // 已有拖拽未收尾（理论不可达，防御性清理）
     if (_drag) { _drag.cancel(true); _drag = null; }
@@ -1693,7 +1738,8 @@
       done: false,
       canCommit: function () { return true; }, // 上层注入：越界判定
       _prefilled: false, // 是否已预填内容
-      // 拖拽方向确定时，从预加载缓存预填第一页 canvas 到新页面 inner，消除空白
+      // 拖拽方向确定时，从预加载缓存预填内容到新页面 inner，消除空白；
+      // 多页歌继续链式预填后续页，使预览与提交后的最终排布一致（自顶部连续多页）
       _prefill: function () {
         if (this._prefilled || this.done) return;
         if (this.dir === 0) return; // 方向未定
@@ -1703,29 +1749,28 @@
         var s = _catSongList[idx];
         var p2 = (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
         var cached = _pdfPageCache[p2];
+        var doc = _pdfDocCache[p2];
+        var self = this;
+        var myGen = this.inner._prefillGen = this.inner._prefillGen || 0; // 首次调用固化初始代数（undefined→0），否则守卫误判中止链
         if (cached && cached.canvas) {
-          // 用 clone 避免缓存原始 canvas 被 innerHTML='' 销毁后引用 stale
+          // 缓存 canvas 直接移动引用会被 renderPdf('drag') 的 innerHTML='' 销毁致 stale；
+          // cloneNode(true) 不复制位图像素（Chrome 中克隆结果空白），故新建 canvas 并用 drawImage 拷贝像素
+          var cv = document.createElement('canvas');
+          cv.className = 'sg-pdf-page';
+          cv.width = cached.canvas.width;
+          cv.height = cached.canvas.height;
+          cv.getContext('2d').drawImage(cached.canvas, 0, 0);
           this.inner.innerHTML = '';
-          this.inner.appendChild(cached.canvas.cloneNode(true));
+          this.inner.appendChild(cv);
           this._prefilled = true;
-        } else if (_pdfDocCache[p2]) {
-          // doc 已缓存但首页未预渲染：异步快速渲染第一页填入
-          var self = this;
-          var doc = _pdfDocCache[p2];
-          doc.getPage(1).then(function (page) {
-            if (self.done || self._prefilled) return;
-            var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
-            var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
-            var cv = document.createElement('canvas');
-            cv.className = 'sg-pdf-page';
-            cv.width = vp.width; cv.height = vp.height;
-            page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () {
-              if (self.done || self._prefilled) return;
-              self.inner.innerHTML = '';
-              self.inner.appendChild(cv);
-              self._prefilled = true;
-            }).catch(function () {});
-          }).catch(function () {});
+          if (doc && doc.numPages > 1) _prefillChain(this.inner, doc, 2, doc.numPages, myGen);
+        } else if (doc) {
+          // doc 已缓存但首页未预渲染：异步快速渲染第一页填入，成功后继续后续页
+          _prefillRenderPage(this.inner, doc, 1, myGen, function (ok) {
+            if (!ok || self.done || self._prefilled || self.dir === 0) return;
+            self._prefilled = true;
+            if (doc.numPages > 1) _prefillChain(self.inner, doc, 2, doc.numPages, myGen);
+          });
         }
       },
       // move 阶段更新方向与位移
@@ -1736,7 +1781,15 @@
         // 连续模型：dx 过零点仅换方向，两页相对关系不变，无需重摆
         var oldDir = this.dir;
         this.dir = newDir;
-        if (oldDir === 0) this._prefill(); // 方向首次确定时预填内容
+        if (oldDir === 0) {
+          this._prefill(); // 方向首次确定时预填内容
+        } else if (newDir !== oldDir) {
+          // 方向反转：已预填内容属于旧方向的目标歌，换回骨架并按新方向重新预填
+          this._prefilled = false;
+          this.inner._prefillGen = (this.inner._prefillGen || 0) + 1; // 终止飞行中的旧预填链
+          this.inner.innerHTML = _SKEL_HTML;
+          this._prefill();
+        }
         this.dx = adx;
         setX(adx, this.dir);
       },
@@ -1998,6 +2051,17 @@
     if (slideDir === 'drag' && wrap && reuseInner) {
       inner = reuseInner;
       oldInner = null; // 拖拽层布局已就位，无需再动旧页
+      // 清理拖拽层之外的孤儿 inner：如点击导航后 PDF 未加载完即拖走，
+      // 其临时 inner 既不在拖拽层也无法等待 stale 回调清理，若不移除
+      // 会永久残留（不透明背景遮挡内容，并干扰下次 _beginDrag 选页）
+      var _dragOrphans = wrap.querySelectorAll('.sg-pdf-inner');
+      for (var _doi = 0; _doi < _dragOrphans.length; _doi++) {
+        var _doEl = _dragOrphans[_doi];
+        if (_doEl !== reuseInner && _doEl.parentNode) {
+          _doEl._onFirstCanvas = null; // 取消首帧回调，防止旧 token 迟到触发
+          _doEl.parentNode.removeChild(_doEl);
+        }
+      }
     } else {
       inner = document.createElement('div');
       inner.className = 'sg-pdf-inner';
@@ -2009,9 +2073,37 @@
       if (token !== _renderToken) {
         // token 已失效：立即 destroy 被遗弃的文档，防止 Worker 中字体解析持续活跃产生竞争
         pdf.destroy().catch(function () {});
+        // 普通临时 inner 一并清理：PDF 迟到时若不做，孤儿层会永久残留
+        // （如点击导航后立即拖走，drag 模式跳过入口清理，此 inner 无人认领）。
+        // drag 复用层除外——其归属由新的 renderPdf 调用方管理
+        if (wrap && inner !== reuseInner && inner.parentNode) {
+          inner._onFirstCanvas = null;
+          inner.parentNode.removeChild(inner);
+        }
         return;
       }
       _setDocCache(pdfPath, pdf);
+
+      // ── drag 复用层：预填内容可能已完整/部分渲染，沿用可避免清空重画闪断 ──
+      if (slideDir === 'drag' && inner === reuseInner) {
+        inner._prefillGen = (inner._prefillGen || 0) + 1; // 终止飞行中的预填渲染链，防乱序追加
+        var prePages = inner.querySelectorAll('.sg-pdf-page');
+        if (prePages.length >= pdf.numPages) {
+          // 已完整预填：直接沿用，无需任何重画
+          _revealApp();
+          if (token === _renderToken) _preloadAdjacentPdfs(token);
+          return;
+        }
+        if (prePages.length > 0) {
+          // 部分预填：保留已有页，从下一页继续渲染
+          _revealApp();
+          if (token === _renderToken) _preloadAdjacentPdfs(token); // 第1页已就绪，可安全启动预加载
+          renderAllPages(pdf, inner, token, null, false, null, prePages.length + 1);
+          return;
+        }
+        // 零预填（未及预填或缓存未命中）：落入下方常规路径
+      }
+
       inner.innerHTML = '';
       // 蓝版多页和白版单页 PDF 统一走 renderAllPages（key 均为 pdfPath）
       var cached1 = _pdfPageCache[pdfPath] || null;
@@ -2313,12 +2405,28 @@
     if (idx !== -1) _docCacheOrder.splice(idx, 1);
     _docCacheOrder.push(path);
     _pdfDocCache[path] = pdf;
-    // 超出上限：evict 最旧的（跳过当前活跃路径，避免 destroy 正在渲染的文档）
+    // 超出上限：优先 evict 工作集（当前+前后相邻歌）之外的最旧条目，
+    // 保证相邻歌 doc 不被无关文档挤掉（拖拽预填依赖）；
+    // 全部属于工作集时（槽位恰为 3）退回最旧
     while (_docCacheOrder.length > _MAX_DOC_CACHE) {
-      var oldest = _docCacheOrder[0];
+      var ws = {};
+      ws[_activePdfPath] = 1;
+      var _wsKey = function (s) { return (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path; };
+      var _wsPrev = _catSongList[_catSongIdx - 1];
+      var _wsCur = _catSongList[_catSongIdx];
+      var _wsNext = _catSongList[_catSongIdx + 1];
+      if (_wsPrev) ws[_wsKey(_wsPrev)] = 1;
+      if (_wsCur) ws[_wsKey(_wsCur)] = 1;
+      if (_wsNext) ws[_wsKey(_wsNext)] = 1;
+      var evictIdx = -1;
+      for (var _ei = 0; _ei < _docCacheOrder.length; _ei++) {
+        if (!ws[_docCacheOrder[_ei]]) { evictIdx = _ei; break; }
+      }
+      if (evictIdx === -1) evictIdx = 0;
+      var oldest = _docCacheOrder[evictIdx];
       if (oldest === _activePdfPath) break; // 正在渲染，不可 evict
-      _docCacheOrder.shift();
-      _destroyDocCache(oldest, true); // skipOrderUpdate=true，已手动 shift
+      _docCacheOrder.splice(evictIdx, 1);
+      _destroyDocCache(oldest, true); // skipOrderUpdate=true，已手动 splice
     }
   }
 
@@ -2408,11 +2516,18 @@
   // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
   // waitForFill: true 时等累积高度 >= 屏幕再触发 _onFirstCanvas（防底部白边）
   // onPage1Done: 第1页渲染完成后的回调（用于触发预加载，比固定 setTimeout 更精确）
-  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill, onPage1Done) {
+  // startPage: 起始页码（默认1）。drag 复用层已带 K 页预填时传 K+1，从断点续渲
+  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill, onPage1Done, startPage) {
+    var firstN = startPage || 1;
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
     var dpr = window.devicePixelRatio || 1;
     // 已累积的 CSS 像素高度（cachedPage1 已 append，从其高度起算）
     var accCssH = cachedPage1 ? (cachedPage1.canvas.height / (cachedPage1.dpr || dpr)) : 0;
+    if (firstN > 1 && wrap) {
+      // drag 复用：已有预填页高度计入累积（供 waitForFill 判定）
+      var _exPages = wrap.querySelectorAll('.sg-pdf-page');
+      for (var _ep = 0; _ep < _exPages.length; _ep++) accCssH += _exPages[_ep].height / dpr;
+    }
     function _tryFireReady(isLast) {
       if (!wrap || !wrap._onFirstCanvas) return;
       // waitForFill：等积累高度填满屏幕；否则（目录/淡入路径）立即触发
@@ -2421,7 +2536,7 @@
       }
     }
     var chain = Promise.resolve();
-    for (var i = 1; i <= pdf.numPages; i++) {
+    for (var i = firstN; i <= pdf.numPages; i++) {
       (function (n) {
         chain = chain.then(function () {
           if (token !== _renderToken) return; // 已取代，停止渲染后续页
