@@ -687,19 +687,35 @@
         }
 
         // 缓存全部 URL 到指定桶，返回 Promise<{ok,total,failed}>
+        // 三态兜底：fetch 失败(reject) 计失败继续；fetch 挂起由超时 abort 兜底；
+        //          非 200 响应（如 404）计失败不再静默吞掉。
         function cacheAllInto(cacheName, onProgress) {
             if(!('caches' in window)) return Promise.resolve({ok:0,total:0,failed:0});
             var urls = buildUrlList();
             var total = urls.length, done = 0, failed = 0;
+            var TIMEOUT_MS = 15000; // 单文件超时：覆盖 TCP 已连接但永不响应的挂起场景
             return caches.open(cacheName).then(function(cache){
                 function next(i){
                     if(i >= total) return Promise.resolve();
                     var url = urls[i];
-                    return fetch(url, {cache:'no-cache'}).then(function(r){
+                    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+                    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+                    var fetchInit = {cache:'no-cache'};
+                    if(ctrl) fetchInit.signal = ctrl.signal; // 超时信号必须传入 fetch 才能真正中断挂起请求
+                    var p = fetch(url, fetchInit).then(function(r){
                         if(r && r.status===200) return cache.put(url, r);
-                    }).catch(function(){
+                        // 非 200：视为失败，避免「全成功」但文件缺失的静默隐患
+                        return Promise.reject(new Error('HTTP ' + (r ? r.status : '?')));
+                    });
+                    if(ctrl) p = p.catch(function(e){
+                        // abort 超时统一转为网络错误语义，与 reject 场景同路径计失败
+                        if(e && e.name === 'AbortError') throw new TypeError('timeout after ' + TIMEOUT_MS + 'ms');
+                        throw e;
+                    });
+                    return p.catch(function(){
                         failed++;
                     }).then(function(){
+                        if(timer) clearTimeout(timer);
                         done++;
                         if(onProgress) onProgress(done/total, done, total);
                         return next(i+1);
@@ -742,7 +758,14 @@
         // 首次安装：直接写入 cx-data-{version}
         // 更新：写新桶 cx-data-{newVersion}，全量成功后删旧桶——切换桶
         //       中途断网/失败则旧桶完好不动，下次重试
+        var _installing = false; // 防重入：update「稍后再说」后不取消后台链，重复点击会并发写同一新桶
         function install(mode, onProgress, version) {
+            // 已有安装/更新在跑：直接复用，避免并发写桶
+            if(_installing) {
+                return Promise.resolve({ok:0, total:0, failed:-1, busy:true});
+            }
+            _installing = true;
+            var _finallyUnlock = function(res){ _installing = false; return res; };
             // 1. 确定版本号
             var verP;
             if (version) {
@@ -759,19 +782,29 @@
                 var oldBucket = null;
                 try { oldBucket = localStorage.getItem(LS_BUCKET) || null; } catch(e) {}
 
-                return cacheAllInto(newBucket, onProgress).then(function(res){
-                    if(res.failed > 0) {
-                        // 有失败：删新桶，保留旧桶
-                        return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });
-                    }
-                    // 全量成功：记录新桶名和版本号，删旧桶
-                    try { localStorage.setItem(LS_BUCKET, newBucket); } catch(e) {}
-                    setLocalVersion(ver);
-                    if(oldBucket && oldBucket !== newBucket) {
-                        return caches.delete(oldBucket).catch(function(){}).then(function(){ return res; });
-                    }
-                    return res;
+                // 清掉上次失败/被关掉对话框遗留的半成品新桶，避免脏数据叠加
+                var cleanupP = (oldBucket && oldBucket !== newBucket)
+                    ? caches.delete(newBucket).catch(function(){})
+                    : Promise.resolve();
+
+                return cleanupP.then(function(){
+                    return cacheAllInto(newBucket, onProgress).then(function(res){
+                        if(res.failed > 0) {
+                            // 有失败：删新桶，保留旧桶
+                            return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });
+                        }
+                        // 全量成功：记录新桶名和版本号，删旧桶
+                        try { localStorage.setItem(LS_BUCKET, newBucket); } catch(e) {}
+                        setLocalVersion(ver);
+                        if(oldBucket && oldBucket !== newBucket) {
+                            return caches.delete(oldBucket).catch(function(){}).then(function(){ return res; });
+                        }
+                        return res;
+                    });
                 });
+            }).then(_finallyUnlock, function(e){
+                _installing = false;
+                throw e;
             });
         }
 
@@ -859,6 +892,12 @@
                 if(progEl) progEl.value = Math.round(ratio*100);
                 if(msgEl) msgEl.textContent = '正在缓存资源 '+done+'/'+total+'…';
             }, remoteVer).then(function(res){
+                // 防重入命中：已有安装/更新在后台跑，提示用户等待即可
+                if(res && res.busy) {
+                    if(msgEl) msgEl.textContent = '⏳ 已有更新任务在进行中，请稍候…';
+                    if(closeEl) closeEl.style.display = '';
+                    return;
+                }
                 if(progEl) progEl.value = 100;
                 if(msgEl) msgEl.textContent = '✅ 完成（'+res.ok+'/'+res.total+' 个文件'+(res.failed?' ⚠ '+res.failed+'个失败':'')+')';
                 if(closeEl) {
