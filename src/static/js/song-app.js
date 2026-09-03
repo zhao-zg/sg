@@ -30,6 +30,12 @@
   var _whiteBtnAvailCache = {}; // whitePdf path → true/false，白版可用性缓存，避免重复 HEAD 请求
   var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
+  // 拖拽兜底预取与相邻歌预加载共用一个在飞去重表（path → loadingTask），
+  // 保证同一时刻同一路径绝不并发 getDocument（防字体竞争与重复解码）
+  var _prefetchInFlight = {};
+  // 等待某路径 doc 就绪的回调队列（path → [cb]）：预取完成后统一通知，
+  // 拖拽 _prefill 兜底由此与后台预加载协同，谁先发起谁负责加载、后到者挂等待
+  var _prefetchWaiters = {};
 
   function _revealApp() {
     if (_appShown) return;
@@ -1787,6 +1793,10 @@
             self._prefilled = true;
             if (doc.numPages > 1) _prefillChain(self.inner, doc, 2, doc.numPages, myGen);
           });
+        } else {
+          // doc 与首页页缓存双缺失（快速连续翻页把预加载反复取消后追不上时）：
+          // 定向加载目标歌并渲染第 1 页，预览层骨架 → 真内容，绝不白屏
+          _dragFallbackRender(this.inner, p2, myGen, self);
         }
       },
       // move 阶段更新方向与位移
@@ -2376,35 +2386,8 @@
           if (token !== _renderToken) return;
           if (_pdfDocCache[p] && _pdfPageCache[pageKey]) return;
           if (p === _activePdfPath) return; // 主渲染器正在用此路径，跳过
-          var getDoc;
-          if (_pdfDocCache[p]) {
-            getDoc = Promise.resolve(_pdfDocCache[p]);
-          } else {
-            var preLoadTask = lib.getDocument(_pdfDocParams(src));
-            _activePreloadLoadingTasks.push(preLoadTask);
-            getDoc = preLoadTask.promise.then(function (pdf) {
-              // 从追踪列表移除
-              var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
-              if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
-              // token 或路径失效：立即销毁，不入缓存（防止僵尸文档积累）
-              if (token !== _renderToken || p === _activePdfPath) {
-                pdf.destroy().catch(function () {});
-                return null;
-              }
-              _setDocCache(p, pdf);
-              return pdf;
-            }, function (err) {
-              // loadingTask 被 destroy() 或 Worker terminated 时触发
-              // 必须用 onReject（不是 .catch）来保证比后续 .catch 更早处理
-              var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
-              if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
-              return null; // 吞掉错误，返回 null 让后续 getDoc.then 跳过
-            }).catch(function () {
-              // 二次兜底：确保 Worker terminated 等内部 rejection 不泄漏
-              return null;
-            });
-          }
-          getDoc.then(function (pdf) {
+          // doc 就绪后的第 1 页离屏渲染（含多页预热链启动），与拖拽兜底共用
+          var renderFirst = function (pdf) {
             if (!pdf) return;
             // token 守卫
             if (token !== _renderToken) return;
@@ -2447,9 +2430,112 @@
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
               });
             });
+          };
+          // 去重：已有在飞加载（拖拽兜底 _ensurePdfDoc 或先前自身发起）→ 挂等待，绝不重复 getDocument
+          if (_prefetchInFlight[p]) {
+            (_prefetchWaiters[p] = _prefetchWaiters[p] || []).push(function (pdf) {
+              if (pdf) renderFirst(pdf);
+            });
+            return;
+          }
+          var getDoc;
+          if (_pdfDocCache[p]) {
+            getDoc = Promise.resolve(_pdfDocCache[p]);
+          } else {
+            var preLoadTask = lib.getDocument(_pdfDocParams(src));
+            _activePreloadLoadingTasks.push(preLoadTask);
+            _prefetchInFlight[p] = preLoadTask; // 登记去重表，与 _ensurePdfDoc 协同
+            getDoc = preLoadTask.promise.then(function (pdf) {
+              // 从追踪列表移除
+              var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
+              if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
+              delete _prefetchInFlight[p]; // 清理在飞表
+              var ws = _prefetchWaiters[p]; delete _prefetchWaiters[p];
+              // token 或路径失效：立即销毁，不入缓存（防止僵尸文档积累）
+              if (token !== _renderToken || p === _activePdfPath) {
+                pdf.destroy().catch(function () {});
+                if (ws) ws.forEach(function (w) { try { w(null); } catch (e) {} });
+                return null;
+              }
+              _setDocCache(p, pdf);
+              if (ws) ws.forEach(function (w) { try { w(pdf); } catch (e) {} });
+              return pdf;
+            }, function (err) {
+              // loadingTask 被 destroy() 或 Worker terminated 时触发
+              // 必须用 onReject（不是 .catch）来保证比后续 .catch 更早处理
+              var ti = _activePreloadLoadingTasks.indexOf(preLoadTask);
+              if (ti !== -1) _activePreloadLoadingTasks.splice(ti, 1);
+              delete _prefetchInFlight[p];
+              var ws = _prefetchWaiters[p]; delete _prefetchWaiters[p];
+              if (ws) ws.forEach(function (w) { try { w(null); } catch (e) {} });
+              return null; // 吞掉错误，返回 null 让后续 getDoc.then 跳过
+            }).catch(function () {
+              // 二次兜底：确保 Worker terminated 等内部 rejection 不泄漏
+              return null;
+            });
+          }
+          getDoc.then(function (pdf) {
+            renderFirst(pdf);
           }).catch(function () {});
         });
       }).catch(function () {});
+    });
+  }
+
+  /**
+   * 保证指定路径的 PDF doc 可用，供拖拽兜底与相邻歌预加载共用。
+   * - 命中缓存 → 同步回调
+   * - 已在飞（_prefetchInFlight / _activePreloadLoadingTasks 领取处有 task）→ 挂 _prefetchWaiters 等待，绝不重复 getDocument
+   * - 都没有 → 自建 loadingTask 立即加载，完成后入 _pdfDocCache 并通知 waiters
+   * 失败（含被 destroy）：从在飞表移除并按失败通知，等待者可自行决定重试或放弃。
+   */
+  function _ensurePdfDoc(p, cb) {
+    if (_pdfDocCache[p]) { cb(_pdfDocCache[p]); return; }
+    if (_prefetchInFlight[p]) {
+      (_prefetchWaiters[p] = _prefetchWaiters[p] || []).push(cb);
+      return;
+    }
+    var resolveP = (window.SongResources && window.SongResources.resolvePdf)
+      ? window.SongResources.resolvePdf(p)
+      : Promise.resolve(null);
+    resolveP.then(function (localUrl) {
+      var src = localUrl || p;
+      if (!src) { cb(null); return; }
+      loadPdfJs().then(function (lib) {
+        if (_pdfDocCache[p]) { cb(_pdfDocCache[p]); return; } // 竞态兜底：等待期间主渲染已完成
+        var task = lib.getDocument(_pdfDocParams(src));
+        _prefetchInFlight[p] = task;
+        task.promise.then(function (pdf) {
+          delete _prefetchInFlight[p];
+          _setDocCache(p, pdf);
+          var ws = _prefetchWaiters[p]; delete _prefetchWaiters[p];
+          cb(pdf);
+          if (ws) ws.forEach(function (w) { try { w(pdf); } catch (e) {} });
+        }, function () {
+          delete _prefetchInFlight[p];
+          var ws = _prefetchWaiters[p]; delete _prefetchWaiters[p];
+          cb(null);
+          if (ws) ws.forEach(function (w) { try { w(null); } catch (e) {} });
+        });
+      }).catch(function () { cb(null); });
+    }).catch(function () { cb(null); });
+  }
+
+  /**
+   * 拖拽方向确定但目标歌 doc/首页页缓存双缺失时的兜底渲染：
+   * 定向加载目标歌 PDF（不依赖相邻歌预加载是否来得及），
+   * doc 就绪后异步渲染第 1 页填入预览层（骨架 → 真内容，消除白屏）。
+   * gen/done 守卫齐全：拖拽结束或方向反转后迟到的结果一律丢弃。
+   */
+  function _dragFallbackRender(innerEl, p, myGen, drag) {
+    _ensurePdfDoc(p, function (pdf) {
+      if (!pdf || innerEl._prefillGen !== myGen || !innerEl.parentNode) return;
+      if (drag.done || drag._prefilled || drag.dir === 0) return;
+      _prefillRenderPage(innerEl, pdf, 1, myGen, function (ok) {
+        if (!ok || drag.done || drag._prefilled || drag.dir === 0) return;
+        drag._prefilled = true;
+        if (pdf.numPages > 1) _prefillChain(innerEl, pdf, 2, pdf.numPages, myGen);
+      });
     });
   }
 
