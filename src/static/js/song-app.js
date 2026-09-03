@@ -18,11 +18,13 @@
   var _pdfZoom = 1.0;       // PDF 缩放级别（捏合手势）
   var _appShown = false;    // 首帧渲染后才淡入 #app
   var _restoreCancelled = false; // 用户手动操作后取消静默恢复上次歌曲
-  var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染的首屏 canvas（离屏）
-                            // key 统一为 pdfPath（蓝版和白版切割后单页 PDF 均以路径为 key）
+  var _pdfPageCache = {};   // cacheKey → {canvas,vp,dpr}，预渲染 canvas（离屏）
+                            // 首屏页 key=pdfPath；相邻歌预热页 key=pdfPath:N（N=2..），
+                            // _destroyDocCache 前缀清理天然覆盖两者
   var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
   var _docCacheOrder = [];  // _pdfDocCache LRU 访问顺序（最旧→最新）
   var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
+  var _MAX_PREHEAT_PAGES = 3; // 相邻歌空闲预热最大页数（拖拽预览触摸开始即有内容，无白帧）
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
   var _activePreloadLoadingTasks = []; // 正在飞行的预加载 getDocument 任务（主渲染开始前统一 destroy）
   var _whiteBtnAvailCache = {}; // whitePdf path → true/false，白版可用性缓存，避免重复 HEAD 请求
@@ -1653,8 +1655,8 @@
 
   // ── 跟手翻页（drag-to-follow）────────────────────────────────────────────
   // touchmove 阶段即把新旧页并排摆放并跟随手指位移；touchend 时按位移+速度
-  // 决定提交（commit）或回弹（rollback）。新页内容预加载命中时即时可见，
-  // 未命中时先展示骨架，renderPdf('drag') 就绪后接管填充。
+  // 决定提交（commit）或回弹（rollback）。相邻歌前 _MAX_PREHEAT_PAGES 页已
+  // 空闲预热，方向确定时同步秒填（无白帧）；超出部分继续链式渲染补齐。
   var _drag = null;
 
   /** 预填渲染单页（拖拽预览用）：gen 变化（doRender 接管/方向反转）或 inner 脱离文档时放弃。 */
@@ -1748,24 +1750,38 @@
         if (idx < 0 || idx >= _catSongList.length) return;
         var s = _catSongList[idx];
         var p2 = (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
-        var cached = _pdfPageCache[p2];
         var doc = _pdfDocCache[p2];
         var self = this;
         var myGen = this.inner._prefillGen = this.inner._prefillGen || 0; // 首次调用固化初始代数（undefined→0），否则守卫误判中止链
-        if (cached && cached.canvas) {
-          // 缓存 canvas 直接移动引用会被 renderPdf('drag') 的 innerHTML='' 销毁致 stale；
-          // cloneNode(true) 不复制位图像素（Chrome 中克隆结果空白），故新建 canvas 并用 drawImage 拷贝像素
-          var cv = document.createElement('canvas');
-          cv.className = 'sg-pdf-page';
-          cv.width = cached.canvas.width;
-          cv.height = cached.canvas.height;
-          cv.getContext('2d').drawImage(cached.canvas, 0, 0);
+        // 空闲预热页（前缀连续 1..k，key=path 与 path:N）：同步 drawImage 秒填，
+        // 触摸开始瞬间预览层即有连续多页内容，彻底消除白帧；缺页即停（预热链保证前缀连续）
+        var ready = [];
+        for (var pn = 1; pn <= _MAX_PREHEAT_PAGES; pn++) {
+          var ce = _pdfPageCache[pn === 1 ? p2 : (p2 + ':' + pn)];
+          if (!ce || !ce.canvas) break;
+          ready.push(ce);
+        }
+        if (ready.length) {
+          // 缓存 canvas 移动引用会被 renderPdf('drag') 的清理销毁致 stale，
+          // 且第1页 canvas 可能同时挂在主 inner 上，故新建 canvas 并 drawImage 拷贝像素
           this.inner.innerHTML = '';
-          this.inner.appendChild(cv);
+          for (var ri = 0; ri < ready.length; ri++) {
+            var src = ready[ri].canvas;
+            var cv = document.createElement('canvas');
+            cv.className = 'sg-pdf-page';
+            cv.width = src.width;
+            cv.height = src.height;
+            cv.getContext('2d').drawImage(src, 0, 0);
+            this.inner.appendChild(cv);
+          }
           this._prefilled = true;
-          if (doc && doc.numPages > 1) _prefillChain(this.inner, doc, 2, doc.numPages, myGen);
-        } else if (doc) {
-          // doc 已缓存但首页未预渲染：异步快速渲染第一页填入，成功后继续后续页
+          // 提交路径：renderPdf('drag') 会复用此 inner（完整预填直接沿用/部分预填断点续渲）；
+          // 后续页继续链式渲染，保证提交后完整排布与预览一致
+          if (doc && doc.numPages > ready.length) _prefillChain(this.inner, doc, ready.length + 1, doc.numPages, myGen);
+          return;
+        }
+        if (doc) {
+          // doc 已缓存但首页未预热：异步快速渲染第一页填入，成功后继续后续页
           _prefillRenderPage(this.inner, doc, 1, myGen, function (ok) {
             if (!ok || self.done || self._prefilled || self.dir === 0) return;
             self._prefilled = true;
@@ -2288,6 +2304,49 @@
   // 预加载相邻歌曲 PDF（静默，不影响当前渲染）
   // token 参数：调用时的 _renderToken 快照，任一异步边界检测到 token 变化则放弃，
   // 防止旧预加载链在新渲染启动后继续向 Worker 投递 getDocument/render 造成字体竞争乱码。
+  /** 空闲预热相邻歌第 n 页到 _pdfPageCache（key=path:N，_destroyDocCache 前缀清理已覆盖）。
+   * 失败/失效即 cb(false) 中止调用链，保证缓存页前缀连续（_prefill 秒填顺序安全）。 */
+  function _preheatPage(pdf, path, n, token, cb) {
+    if (token !== _renderToken) { cb(false); return; }
+    var key = path + ':' + n;
+    if (_pdfPageCache[key]) { cb(true); return; } // 幂等：已预热直接继续
+    pdf.getPage(n).then(function (page) {
+      if (token !== _renderToken || _pdfPageCache[key]) { cb(false); return; }
+      var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
+      var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
+      var canvas = document.createElement('canvas');
+      canvas.className = 'sg-pdf-page';
+      canvas.width = vp.width; canvas.height = vp.height;
+      var rt = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+      _activePreloadTasks.push(rt); // 主渲染开始时统一 cancel，防字体竞争
+      rt.promise.then(function () {
+        var ti = _activePreloadTasks.indexOf(rt);
+        if (ti !== -1) _activePreloadTasks.splice(ti, 1);
+        if (token !== _renderToken || _pdfPageCache[key]) { cb(false); return; }
+        _pdfPageCache[key] = { canvas: canvas, vp: vp, dpr: dpr };
+        cb(true);
+      }).catch(function () {
+        var ti = _activePreloadTasks.indexOf(rt);
+        if (ti !== -1) _activePreloadTasks.splice(ti, 1);
+        cb(false);
+      });
+    }).catch(function () { cb(false); });
+  }
+
+  /** 空闲分片链式预热 path 第 from..to 页：每页之间 requestIdleCallback 让出主线程，
+   * 不与用户交互争帧；重复调用幂等（已预热页直接跳过）。 */
+  function _preheatChain(pdf, path, n, total, token) {
+    if (n > total) return;
+    var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 120); };
+    ric(function () {
+      if (token !== _renderToken) return;
+      _preheatPage(pdf, path, n, token, function (ok) {
+        if (!ok) return; // 失败/失效即停，保证缓存前缀连续
+        _preheatChain(pdf, path, n + 1, total, token);
+      });
+    });
+  }
+
   function _preloadAdjacentPdfs(token) {
     [-1, 1].forEach(function (d) {
       var idx = _catSongIdx + d;
@@ -2296,8 +2355,14 @@
       var p = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
       // 蓝版多页和白版单页 PDF 统一以路径为 key，预渲染第1页
       var pageKey = p;
-      // 已有 doc 且已预渲染目标页，跳过
-      if (_pdfDocCache[p] && _pdfPageCache[pageKey]) return;
+      // 已有 doc 且已预渲染目标页：若多页预热未完成则续跑预热链（幂等），否则跳过
+      if (_pdfDocCache[p] && _pdfPageCache[pageKey]) {
+        if (_pdfDocCache[p].numPages > 1) {
+          var _phLast = Math.min(_MAX_PREHEAT_PAGES, _pdfDocCache[p].numPages);
+          if (!_pdfPageCache[p + ':' + _phLast]) _preheatChain(_pdfDocCache[p], p, 2, _phLast, token);
+        }
+        return;
+      }
       var resolveP = (window.SongResources && window.SongResources.resolvePdf)
         ? window.SongResources.resolvePdf(p)
         : Promise.resolve(null);
@@ -2343,7 +2408,14 @@
             if (!pdf) return;
             // token 守卫
             if (token !== _renderToken) return;
-            if (_pdfPageCache[pageKey]) return;
+            if (_pdfPageCache[pageKey]) {
+              // 第1页已预热（缓存残留）：仅需补齐多页预热
+              if (pdf.numPages > 1) {
+                var _pl = Math.min(_MAX_PREHEAT_PAGES, pdf.numPages);
+                if (!_pdfPageCache[p + ':' + _pl]) _preheatChain(pdf, p, 2, _pl, token);
+              }
+              return;
+            }
             if (p === _activePdfPath) return;
             // 离屏预渲染目标页（第1页）
             var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
@@ -2366,6 +2438,10 @@
                 // token 守卫：写入缓存前再确认一次
                 if (token !== _renderToken) return;
                 _pdfPageCache[pageKey] = { canvas: canvas, vp: vp, dpr: dpr };
+                // 第1页就绪后空闲分片预热后续页（上限 _MAX_PREHEAT_PAGES），拖拽预览免白帧
+                if (pdf.numPages > 1) {
+                  _preheatChain(pdf, p, 2, Math.min(_MAX_PREHEAT_PAGES, pdf.numPages), token);
+                }
               }).catch(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
