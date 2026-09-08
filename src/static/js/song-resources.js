@@ -2862,6 +2862,30 @@
     }
   });
 
+  // ── 清除全部远程资源（供「清除数据 → 远程资源」方向调用）───────────────────
+  // 删除 sg-resources 数据库中所有 store 的数据（files/packs/download-temp），
+  // 并回收内存中的 ObjectURL。不清 SW 缓存、不清 localStorage（那是「安装与记忆」方向）。
+  function deleteAllResources() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var tx = db.transaction([STORE_FILES, STORE_PACKS, STORE_TEMP], 'readwrite');
+        tx.oncomplete = resolve;
+        tx.onerror    = function () { resolve(); }; // 失败也不阻塞，尽力而为
+        [STORE_FILES, STORE_PACKS, STORE_TEMP].forEach(function (store) {
+          try { tx.objectStore(store).clear(); } catch (e) {}
+        });
+      });
+    }).then(function () {
+      // 回收内存中由 IDB 生成的 ObjectURL
+      Object.keys(_objectUrls).forEach(function (k) {
+        try { URL.revokeObjectURL(_objectUrls[k]); } catch (e) {}
+      });
+      _objectUrls = {};
+      // 清内存清单缓存，下次重新拉取
+      _manifestCache = null;
+    });
+  }
+
   // ── 暴露 ──────────────────────────────────────────────────────────────────
 
   win.SongResources = {
@@ -2870,6 +2894,7 @@
     isPackInstalled: isPackInstalled,
     downloadPack:    downloadPack,
     deletePack:      deletePack,
+    deleteAllResources: deleteAllResources,
     resolveAudio:    resolveAudio,
     resolvePdf:      resolvePdf,
     revokeUrl:       revokeUrl,

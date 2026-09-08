@@ -8,6 +8,7 @@ on:
       - 'src/static/**'
       - 'src/templates/**'
       - 'main.py'
+      - 'functions/**'
       - 'tools/scan-songs.js'
       - 'tools/merge-hymn-info.js'
       # - 'resource/**'  # sg-resource 已禁用自动部署，需本地手动发布

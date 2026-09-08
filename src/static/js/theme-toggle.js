@@ -801,15 +801,33 @@
     }
 
     // 清除数据对话框（所有页面共用）
-    // onConfirm(selected) selected = 'regular' | 'notes'
+    // 两个方向：remote — 远程下载的诗歌资源（PDF/MP3 离线包，IDB sg-resources）
+    //           memory — 安装与记忆（本地设置/搜索缓存/高亮等，回到出厂态）
+    // onConfirm(selected) selected = 'remote' | 'memory'
     function showClearDialog(onConfirm) {
-        var selected = 'regular';
+        var selected = 'remote';
         var dlg = window.CX.openDialog({
             id: 'cxClearDialogMask',
             html: [
                 '<div class="cx-dialog">',
                 '  <div class="cx-dialog-title">清除数据</div>',
-                '  <div class="cx-dialog-desc">将清除离线缓存及本地设置，下次打开需重新加载资源。</div>',
+                '  <div class="cx-dialog-desc">请选择要清除的方向：</div>',
+                '  <div class="cx-dialog-opts">',
+                '    <div class="cx-dialog-opt' + (selected === 'remote' ? ' selected' : '') + '" data-value="remote">',
+                '      <span class="cx-dialog-opt-icon">📦</span>',
+                '      <span class="cx-dialog-opt-body">',
+                '        <span class="cx-dialog-opt-title">远程下载的诗歌资源</span>',
+                '        <span class="cx-dialog-opt-sub">删除已下载的 PDF / MP3 等离线资源包，需重新下载。</span>',
+                '      </span>',
+                '    </div>',
+                '    <div class="cx-dialog-opt" data-value="memory">',
+                '      <span class="cx-dialog-opt-icon">⚙️</span>',
+                '      <span class="cx-dialog-opt-body">',
+                '        <span class="cx-dialog-opt-title">安装与记忆设定</span>',
+                '        <span class="cx-dialog-opt-sub">清除本地缓存、搜索记录与设置，回到首次安装状态。</span>',
+                '      </span>',
+                '    </div>',
+                '  </div>',
                 '  <div class="cx-dialog-actions">',
                 '    <button class="cx-dialog-cancel" data-action="cancel">取消</button>',
                 '    <button class="cx-dialog-confirm" data-action="confirm">确定清除</button>',
@@ -825,13 +843,42 @@
                 dlg.close();
                 return;
             }
+            // 点选卡片或 radio 时切换选中方向
+            var opt = t.closest ? t.closest('.cx-dialog-opt') : null;
+            if (opt) {
+                var val = opt.getAttribute('data-value');
+                if (val) {
+                    selected = val;
+                    var opts = dlg.mask.querySelectorAll('.cx-dialog-opt');
+                    for (var i = 0; i < opts.length; i++) {
+                        if (opts[i].getAttribute('data-value') === val) {
+                            opts[i].className = 'cx-dialog-opt selected';
+                        } else {
+                            opts[i].className = 'cx-dialog-opt';
+                        }
+                    }
+                }
+                return;
+            }
             if (t.getAttribute('data-action') === 'confirm') {
                 dlg.close();
                 var statusEl = document.getElementById('actionStatus');
                 if (statusEl) { statusEl.textContent = '🧹 正在清理中，请稍候...'; statusEl.className = 'cache-status'; }
                 if (onConfirm) { onConfirm(selected); return; }
-                // 内置实现：清除全部数据
+                // 内置实现：按方向执行
                 var steps = [];
+                if (selected === 'remote') {
+                    // 方向一：仅清除远程下载的诗歌资源（IDB sg-resources）
+                    if (window.SongResources && window.SongResources.deleteAllResources) {
+                        steps.push(window.SongResources.deleteAllResources().catch(function() {}));
+                    }
+                    Promise.all(steps).then(function() {
+                        try{window.history.replaceState(null,'',window.location.pathname);}catch(e){}
+                        window.location.reload();
+                    });
+                    return;
+                }
+                // 方向二：安装与记忆（含搜索缓存，回到出厂态）
                 if ('serviceWorker' in navigator) {
                     steps.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
                         return Promise.all(regs.map(function(r) { return r.unregister(); }));
@@ -843,9 +890,7 @@
                     }).catch(function() {}));
                 }
                 if (window.localforage) {
-                    steps.push(window.localforage.keys().then(function(keys) {
-                        return Promise.all(keys.filter(function(k) { return k && k.indexOf('cx_search_') === 0; }).map(function(k) { return window.localforage.removeItem(k); }));
-                    }).catch(function() {}));
+                    steps.push(window.localforage.clear().catch(function() {}));
                 }
                 try {
                     var theme = localStorage.getItem('readingTheme');

@@ -58,6 +58,20 @@ def copy_static():
     print('✓ src/static → output/')
 
 
+def copy_functions():
+    """复制 functions/（Pages Function 服务端伪装拦截）到 output/functions/，
+    wrangler pages deploy output 会自动识别部署目录内的 functions 目录。"""
+    fn_src = ROOT / 'functions'
+    fn_dst = OUTPUT / 'functions'
+    if not fn_src.exists():
+        return
+    # 先清空旧副本防残留（与 books 项目 generator.py 同款策略）
+    if fn_dst.exists():
+        shutil.rmtree(fn_dst)
+    shutil.copytree(fn_src, fn_dst)
+    print(f'✓ functions/ → output/functions/')
+
+
 def copy_pdfjs():
     """从 node_modules/pdfjs-dist 复制 PDF.js 到 output/vendor/pdfjs/"""
     pdfjs_src = ROOT / 'node_modules' / 'pdfjs-dist' / 'build'
@@ -247,6 +261,7 @@ if __name__ == '__main__':
     print('🔨 开始构建诗歌 App...')
     generate_app_config()
     copy_static()
+    copy_functions()
     copy_pdfjs()
     copy_templates()
     scan_songs(rescan=args.rescan)

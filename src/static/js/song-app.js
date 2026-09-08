@@ -24,7 +24,7 @@
   var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
   var _docCacheOrder = [];  // _pdfDocCache LRU 访问顺序（最旧→最新）
   var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
-  var _MAX_PREHEAT_PAGES = 3; // 相邻歌空闲预热最大页数（拖拽预览触摸开始即有内容，无白帧）
+  var _MAX_PREHEAT_PAGES = 6; // 相邻歌空闲预热最大页数（覆盖蓝版多页歌常见页数，拖拽预览触摸开始即有内容，无白帧）
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
   var _activePreloadLoadingTasks = []; // 正在飞行的预加载 getDocument 任务（主渲染开始前统一 destroy）
   var _whiteBtnAvailCache = {}; // whitePdf path → true/false，白版可用性缓存，避免重复 HEAD 请求
