@@ -805,7 +805,7 @@
     //           memory — 安装与记忆（本地设置/搜索缓存/高亮等，回到出厂态）
     // onConfirm(selected) selected = 'remote' | 'memory'
     function showClearDialog(onConfirm) {
-        var selected = 'remote';
+        var selected = '';
         var dlg = window.CX.openDialog({
             id: 'cxClearDialogMask',
             html: [
@@ -813,18 +813,18 @@
                 '  <div class="cx-dialog-title">清除数据</div>',
                 '  <div class="cx-dialog-desc">请选择要清除的方向：</div>',
                 '  <div class="cx-dialog-opts">',
-                '    <div class="cx-dialog-opt' + (selected === 'remote' ? ' selected' : '') + '" data-value="remote">',
-                '      <span class="cx-dialog-opt-icon">📦</span>',
-                '      <span class="cx-dialog-opt-body">',
-                '        <span class="cx-dialog-opt-title">远程下载的诗歌资源</span>',
-                '        <span class="cx-dialog-opt-sub">删除已下载的 PDF / MP3 等离线资源包，需重新下载。</span>',
-                '      </span>',
-                '    </div>',
                 '    <div class="cx-dialog-opt" data-value="memory">',
                 '      <span class="cx-dialog-opt-icon">⚙️</span>',
                 '      <span class="cx-dialog-opt-body">',
                 '        <span class="cx-dialog-opt-title">安装与记忆设定</span>',
                 '        <span class="cx-dialog-opt-sub">清除本地缓存、搜索记录与设置，回到首次安装状态。</span>',
+                '      </span>',
+                '    </div>',
+                '    <div class="cx-dialog-opt" data-value="remote">',
+                '      <span class="cx-dialog-opt-icon">📦</span>',
+                '      <span class="cx-dialog-opt-body">',
+                '        <span class="cx-dialog-opt-title">远程下载的诗歌资源</span>',
+                '        <span class="cx-dialog-opt-sub">删除已下载的 PDF / MP3 等离线资源包，需重新下载。</span>',
                 '      </span>',
                 '    </div>',
                 '  </div>',
@@ -861,6 +861,12 @@
                 return;
             }
             if (t.getAttribute('data-action') === 'confirm') {
+                // 未选择方向时禁止清除，避免误触删除
+                if (!selected) {
+                    var tip = dlg.mask.querySelector('.cx-dialog-desc');
+                    if (tip) { tip.textContent = '⚠️ 请先选择要清除的方向：'; tip.style.color = '#e67e22'; }
+                    return;
+                }
                 dlg.close();
                 var statusEl = document.getElementById('actionStatus');
                 if (statusEl) { statusEl.textContent = '🧹 正在清理中，请稍候...'; statusEl.className = 'cache-status'; }

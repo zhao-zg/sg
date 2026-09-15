@@ -103,6 +103,10 @@ function buildZip(zipPath, files) {
 
 // ── MP3 打包 ────────────────────────────────────────────────────────────────
 
+/**
+ * 打包某分类的人声版 MP3（resource/MP3/{letter}/）为独立包。
+ * 返回 pack 定义数组（无文件时返回空数组）。
+ */
 async function packMp3(letter) {
   var bookName = LETTER_MAP[letter] || letter;
   var mp3Dir   = path.join(RESOURCE, 'MP3', letter);
@@ -114,15 +118,48 @@ async function packMp3(letter) {
   files.forEach(function (f) {
     f.zipEntry = 'resource/MP3/' + letter + '/' + f.relPath;
   });
+  var zipName = 'mp3-' + letter + '.zip';
+  var zipPath = path.join(R2_PACKS_DIR, zipName);
+  var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
+  process.stdout.write('  打包 MP3/' + letter + ' 人声版 (' + files.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+  var info = await buildZip(zipPath, files);
+  console.log(' → ' + fmtMB(info.sizeBytes));
+  return [{
+    id: 'mp3-' + letter,
+    type: 'mp3',
+    book: bookName,
+    bookLetter: letter,
+    file: zipName,
+    fileCount: files.length,
+    sizeBytes: info.sizeBytes,
+    storage: 'r2',
+  }];
+}
+
+/**
+ * 打包某分类的伴奏版 MP3（resource/MP3/{letter}-gqbz/）为独立包。
+ * 仅当该分类存在伴奏目录时产出包；无伴奏的分类（如新歌颂咏 x、青年 q、儿童 e）返回空数组。
+ */
+async function packMp3Gqbz(letter) {
+  var bookName = LETTER_MAP[letter] || letter;
+  var gqbzDir  = path.join(RESOURCE, 'MP3', letter + '-gqbz');
+  var files    = collectFiles(gqbzDir);
+  if (files.length === 0) {
+    console.log('  [MP3/' + letter + '-gqbz] 无伴奏版，跳过');
+    return [];
+  }
+  files.forEach(function (f) {
+    f.zipEntry = 'resource/MP3/' + letter + '-gqbz/' + f.relPath;
+  });
   var zipName = 'mp3-' + letter + '-gqbz.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
   var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
-  process.stdout.write('  打包 MP3/' + letter + ' (' + files.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+  process.stdout.write('  打包 MP3/' + letter + '-gqbz 伴奏版 (' + files.length + ' 文件, ~' + fmtMB(estSize) + ')...');
   var info = await buildZip(zipPath, files);
   console.log(' → ' + fmtMB(info.sizeBytes));
   return [{
     id: 'mp3-' + letter + '-gqbz',
-    type: 'mp3',
+    type: 'mp3-gqbz',
     book: bookName,
     bookLetter: letter,
     file: zipName,
@@ -387,12 +424,14 @@ async function main() {
   var allPacks = [];
 
   if (!COMBINED_ONLY) {
-    // ── MP3 ──
+    // ── MP3（人声版 + 伴奏版）──
     console.log('[MP3]');
     var letters = Object.keys(LETTER_MAP);
     for (var i = 0; i < letters.length; i++) {
       var packs = await packMp3(letters[i]);
       allPacks = allPacks.concat(packs);
+      var gz = await packMp3Gqbz(letters[i]);
+      allPacks = allPacks.concat(gz);
     }
 
     // ── PDF（蓝版合并为一包，白版单独一包）──

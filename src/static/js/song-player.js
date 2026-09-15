@@ -126,6 +126,13 @@
     function _apply(allowed) {
       if (mySeq !== _pitchCheckSeq) return; // 已切歌，丢弃过期判定
       _pitchAllowed = !!allowed;
+      // 无伴奏分类（x/q/e）下用户若停留在伴奏模式：自动回滚为欣赏模式，
+      // 避免音频路径指向不存在的 -gqbz 目录。
+      var rollbackListen = !allowed && _playMode === 'accompany';
+      if (rollbackListen) {
+        _playMode = 'listen';
+        try { localStorage.setItem('sg_play_mode_toggle', 'listen'); } catch (e) {}
+      }
       // 仅伴奏分类显示模式切换按钮
       if (modeToggle) {
         modeToggle.style.display = _pitchAllowed ? '' : 'none';
@@ -137,19 +144,21 @@
         if (showPitch) row.classList.add('visible');
         else row.classList.remove('visible');
       }
-      // 已挂载变调控制器时：无伴奏版或欣赏模式强制旁路（0 半音直通）；
+      // 已挂载变调控制器时：无伴奏模式或欣赏模式强制旁路（0 半音直通）；
       // 有伴奏版+伴奏模式则恢复保存的半音数
       if (_pitchController) {
         if (!_pitchAllowed || _playMode === 'listen') _pitchController.setSemitones(0);
         else if (_semitones !== 0) _pitchController.setSemitones(_semitones);
       }
+      // 回滚伴奏模式时，若当前正在播放则重新按人声加载续播
+      if (rollbackListen && _currentSong) _reloadAudioForMode(true);
     }
     if (!letter || !(win.SongResources && win.SongResources.getManifest)) {
       _apply(false); return;
     }
     win.SongResources.getManifest().then(function (manifest) {
       var hasGqbz = (manifest.packs || []).some(function (p) {
-        return p.type === 'mp3' && p.bookLetter === letter && /-gqbz$/.test(p.id || '');
+        return p.type === 'mp3-gqbz' && p.bookLetter === letter;
       });
       _apply(hasGqbz);
     }).catch(function () { _apply(false); });
@@ -230,13 +239,67 @@
     if (_playMode === 'accompany' && _semitones !== 0 && !_pitchController) {
       _ensurePitchController();
     }
+    // 核心：重新按当前模式解析并加载音频源（人声 ↔ 伴奏）
+    _reloadAudioForMode(true);
+  }
+
+  /**
+   * 从 MP3 相对路径提取基础分类字母（剥离 -gqbz 后缀）。
+   * 例：resource/MP3/d-gqbz/0/001.mp3 → 'd'
+   */
+  function _mp3Letter(rel) {
+    if (!rel) return null;
+    var m = rel.match(/\/MP3\/([^/]+)\//);
+    if (!m) return null;
+    var l = m[1];
+    return l.slice(-5) === '-gqbz' ? l.slice(0, -5) : l;
+  }
+
+  /**
+   * 模式切换后按当前 _playMode 重新解析并加载音频源。
+   * keepPlaying: 切换前正在播放则续播（保留时间点）；
+   * 若目标音频不可用（如伴奏包未下载）：自动回滚到欣赏模式并 toast 提示。
+   */
+  function _reloadAudioForMode(keepPlaying) {
+    if (!_currentSong) return;
+    var wantGq = _playMode === 'accompany';
+    var mp3   = _pdfToMp3(_currentSong, wantGq);
+    if (!mp3) return;
+    var mySeq = ++_loadId; // 使旧加载回调过期
+    var resolveP = (win.SongResources && win.SongResources.resolveAudio)
+      ? win.SongResources.resolveAudio(mp3)
+      : Promise.resolve(null);
+    resolveP.then(function (localUrl) {
+      if (mySeq !== _loadId) return; // 期间又切了歌/模式，丢弃过期结果
+      if (!localUrl) {
+        if (wantGq) {
+          // 伴奏未下载：回滚到欣赏模式，保持人声播放
+          _playMode = 'listen';
+          try { localStorage.setItem('sg_play_mode_toggle', 'listen'); } catch (e) {}
+          _updateModeToggleBtn();
+          var row = document.getElementById('sgPlayerPitchRow');
+          if (row) row.classList.remove('visible');
+          if (_pitchController) _pitchController.setSemitones(0);
+          _toast('伴奏音频未下载，请先前往资源管理下载');
+        }
+        return;
+      }
+      var wasPlaying = keepPlaying && !_audio.paused;
+      var curTime = _audio.currentTime;
+      _setAudioSrc(mp3, localUrl);
+      if (keepPlaying && wasPlaying && isFinite(curTime)) {
+        _audio.currentTime = curTime;
+        _audio.play().catch(function () {});
+      }
+    });
   }
 
   // ── MP3 路径派生 ─────────────────────────────────────────────────────────
   // pdf path: "../resource/大本/0/001.pdf"
-  // mp3 path: "../resource/MP3/d/0/001.mp3"
+  // mp3 path: "../resource/MP3/d/0/001.mp3"（人声）
+  // mp3 path: "../resource/MP3/d-gqbz/0/001.mp3"（伴奏，useGqbz=true）
   // 选辑等分类：song.mp3Path 直接给出（MP3 与 PDF 同目录同名）
-  function _pdfToMp3(song) {
+  function _pdfToMp3(song, useGqbz) {
     if (!song) return null;
     if (typeof song === 'string') song = { path: song };
     if (song.mp3Path) return song.mp3Path;
@@ -246,7 +309,10 @@
     if (!match) return null;
     var catName = match[2];
     var letter = CAT_LETTER[catName];
-    if (letter) return match[1] + 'MP3/' + letter + '/' + match[3] + '.mp3';
+    if (letter) {
+      var dir = (useGqbz ? letter + '-gqbz' : letter);
+      return match[1] + 'MP3/' + dir + '/' + match[3] + '.mp3';
+    }
     // 无映射分类（如唱诗人选辑）：MP3 与 PDF 同目录同名，退化为同目录替换扩展名。
     // 兜底仅用于分类无映射且资源确实按此规则排布的情况；若该分类实际无 MP3，
     // 后续 resolveAudio 解析不到会走「本诗歌暂无音频」逻辑，不影响其他分类。
@@ -286,7 +352,43 @@
     });
   }
 
-  // ── 播放模式循环 ─────────────────────────────────────────────────────────
+  // 伴奏音频不可用时的回退：回滚到欣赏模式并尝试加载人声版。
+  // 场景：load()/updateSong() 时伴奏模式目标音频解析失败
+  //（伴奏包未下载 / 该分类本无伴奏包）。人声解析也失败则走既有 _handleNoAudio 提示。
+  function _fallbackToListen(song, myLoadId, navPlay, shouldPlay) {
+    _playMode = 'listen';
+    try { localStorage.setItem('sg_play_mode_toggle', 'listen'); } catch (e) {}
+    _updateModeToggleBtn();
+    var row = document.getElementById('sgPlayerPitchRow');
+    if (row) row.classList.remove('visible');
+    if (_pitchController) _pitchController.setSemitones(0);
+    if (!win.SongResources || !win.SongResources.resolveAudio) {
+      if (navPlay) navPlay.style.display = '';
+      if (shouldPlay) _toast('本诗歌暂无音频');
+      return;
+    }
+    var listenMp3 = _pdfToMp3(song, false);
+    if (!listenMp3) {
+      if (navPlay) navPlay.style.display = '';
+      return;
+    }
+    win.SongResources.resolveAudio(listenMp3).then(function (listenUrl) {
+      if (myLoadId !== _loadId) return;
+      if (!listenUrl) {
+        var letter = _mp3Letter(listenMp3) || '';
+        if (letter) _handleNoAudio(letter, shouldPlay);
+        return;
+      }
+      _setAudioSrc(listenMp3, listenUrl);
+      if (navPlay) navPlay.style.display = '';
+      if (shouldPlay) {
+        _showBar();
+        _audio.play().catch(function () {});
+      }
+    });
+  }
+
+  // ── 播放模式切换 ─────────────────────────────────────────────────────────
   var _MODES = ['once', 'seq', 'loop', 'random'];
   var _MODE_ICONS  = { once: '单次', seq: '顺序', loop: '单循', random: '随机' };
   var _MODE_LABELS = { once: '单次播放', seq: '顺序播放', loop: '单曲循环', random: '随机播放' };
@@ -515,10 +617,10 @@
     _onNavigate = onNavigate || null;
     _catSongListRef = catSongList || null;
     _autoPlayNext = false; // load 是全新打开（非导航切歌），清除可能残留的标记
-    var mp3 = _pdfToMp3(song);
+    var mp3 = _pdfToMp3(song, _playMode === 'accompany');
     if (!mp3) { _hideBar(); return; }
     // 变调控显隐：按当前歌曲分类是否有 gqbz 伴奏包判定（异步）
-    var _lm0 = mp3.match(/\/MP3\/([^/]+)\//); _updatePitchRowVisibility(_lm0 ? _lm0[1] : null);
+    _updatePitchRowVisibility(_mp3Letter(mp3));
     _currentSong = song;
     var myLoadId = ++_loadId;
     var t = _titleEl();
@@ -537,10 +639,16 @@
       var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
       if (!localUrl) {
-        // 无本地音频：清空上一首残留 src（避免误播），并按「整包是否已下载」决定提示
+        // 无本地音频：清空上一首残留 src（避免误播）
         try { _audio.pause(); _revokeCurrentAudioUrl(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
         if (navPlay) navPlay.style.display = '';
-        var _lm = mp3.match(/\/MP3\/([^/]+)\//); var _letter = _lm ? _lm[1] : '';
+        // 伴奏模式目标（-gqbz 路径）解析失败 → 回滚欣赏模式并加载人声
+        if (mp3.indexOf('-gqbz') !== -1) {
+          _fallbackToListen(song, myLoadId, navPlay, false);
+          return;
+        }
+        // 其余：按「整包是否已下载」决定提示
+        var _letter = _mp3Letter(mp3) || '';
         if (_letter) _handleNoAudio(_letter, false);
         return;
       }
@@ -560,10 +668,10 @@
    */
   function updateSong(song, catSongList, autoPlay) {
     if (catSongList) _catSongListRef = catSongList;
-    var mp3 = _pdfToMp3(song);
+    var mp3 = _pdfToMp3(song, _playMode === 'accompany');
     if (!mp3) { _hideBar(); return; }
     // 变调控显隐：按当前歌曲分类是否有 gqbz 伴奏包判定（异步）
-    var _lm0 = mp3.match(/\/MP3\/([^/]+)\//); _updatePitchRowVisibility(_lm0 ? _lm0[1] : null);
+    var _lm0 = _mp3Letter(mp3); _updatePitchRowVisibility(_lm0);
     var wasPlaying = !_audio.paused;
     var shouldPlay = wasPlaying || !!autoPlay || _autoPlayNext;
     _autoPlayNext = false;
@@ -590,7 +698,12 @@
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
       if (!localUrl) {
         if (navPlay) navPlay.style.display = '';
-        var lm = mp3.match(/\/MP3\/([^/]+)\//); var letter = lm ? lm[1] : '';
+        // 伴奏模式目标（-gqbz 路径）解析失败 → 回滚进欣赏模式并加载人声
+        if (mp3.indexOf('-gqbz') !== -1) {
+          _fallbackToListen(song, myLoadId, navPlay, shouldPlay);
+          return;
+        }
+        var letter = _mp3Letter(mp3);
         if (letter) _handleNoAudio(letter, shouldPlay);
         return;
       }
@@ -610,9 +723,8 @@
     if (_audio.paused) {
       if (!_audio.src) {
         if (_currentSong) {
-          var mp3 = _pdfToMp3(_currentSong);
-          var lm = mp3 ? mp3.match(/\/MP3\/([^/]+)\//) : null;
-          var letter = lm ? lm[1] : null;
+          var mp3 = _pdfToMp3(_currentSong, _playMode === 'accompany');
+          var letter = _mp3Letter(mp3);
           if (letter) _handleNoAudio(letter, true);
         }
         return;
