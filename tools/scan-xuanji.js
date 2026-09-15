@@ -16,6 +16,11 @@
  * 输出：
  *   output/songs/唱诗人选辑.json   （含 index.json 分类元信息由本脚本一并维护）
  *
+ * 旁路歌词（xuanji-lyrics-extra.json）：
+ *   部分分册为扫描图 PDF，pdf-parse 提取不到文本；
+ *   该文件由 tools/merge-xuanji-lyrics.js 生成，按「册-首」(如 "8-01")
+ *   在提取为空时注入歌词。
+ *
  * 用法：
  *   node tools/scan-xuanji.js [--dry-run]
  */
@@ -33,6 +38,13 @@ const CAT_NAME     = '唱诗人选辑';
 const SRC_DIR      = path.join(ROOT, 'resource', CAT_NAME);
 const OUTPUT_DIR   = path.join(ROOT, 'output', 'songs');
 const DRY_RUN      = process.argv.includes('--dry-run');
+
+// 旁路歌词源：扫描版 PDF（纯图片）无法提取文本时按「册-首」注入
+// 由 tools/merge-xuanji-lyrics.js 生成（mygoodland 抓取 + OCR 两路来源）
+const EXTRA_PATH = path.join(__dirname, 'xuanji-lyrics-extra.json');
+var LYRICS_EXTRA = {};
+try { LYRICS_EXTRA = JSON.parse(fs.readFileSync(EXTRA_PATH, 'utf8')); }
+catch (e) { /* 文件缺失时静默跳过旁路注入 */ }
 
 // 分册目录 → 册号（按目录名中第一个数字取）
 function parseBookNo(dirName) {
@@ -136,6 +148,14 @@ async function main() {
       var rawText = DRY_RUN ? '' : await extractText(path.join(bookDir, file));
       var lyrics  = cleanLyrics(rawText);
 
+      // 旁路注入：PDF 提取为空（扫描版）时按「册-首」查 extra 文件
+      var extraKey = bookNo + '-' + String(subNo).padStart(2, '0');
+      var extraSrc = '';
+      if (!lyrics && LYRICS_EXTRA[extraKey]) {
+        extraSrc = LYRICS_EXTRA[extraKey];
+        lyrics = extraSrc;
+      }
+
       var song = {
         no:       totalGlobal,   // 全局连续编号（排序/section）
         noStr:    String(totalGlobal),
@@ -166,6 +186,7 @@ async function main() {
 
       songs.push(song);
       console.log('  [' + bookNo + '-' + String(subNo).padStart(2, '0') + '] ' + title +
+        (extraSrc ? ' (旁路注入)' : '') +
         (song.hasText ? '' : ' (无文本)') + (hasMp3 ? '' : ' (无MP3)'));
     }
   }
