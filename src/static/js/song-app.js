@@ -252,12 +252,44 @@
     var toc = document.getElementById('tocOverlay');
     if (!toc || toc.classList.contains('open')) return;
     toc.classList.add('open');
+    // 重开目录时，把左侧分段高亮与右侧列表定位到当前正在阅读的歌曲
+    syncCatViewToCurrentSong();
     if (window.CX && window.CX.backStack) {
       window.CX.backStack.push(function () {
         var t = document.getElementById('tocOverlay');
         if (t) { t.classList.remove('open'); t.classList.remove('cat-open'); t.classList.remove('search-open'); }
         _clearSearchView();
       });
+    }
+  }
+
+  // ── 目录打开后：左侧索引高亮 + 右侧列表定位到当前歌曲所在分段 ──
+  function syncCatViewToCurrentSong() {
+    if (_catSongIdx < 0 || !_catSongList.length || !_curSections || !_curSongCards) return;
+    var cur = _catSongList[_catSongIdx];
+    if (!cur || !cur.path) return;
+    // 定位当前歌曲所属分段 key
+    var targetKey = null;
+    for (var i = 0; i < _curSections.length; i++) {
+      var sec = _curSections[i];
+      if (!sec.songs) continue;
+      for (var j = 0; j < sec.songs.length; j++) {
+        if (sec.songs[j].path === cur.path) { targetKey = sec.key; break; }
+      }
+      if (targetKey !== null) break;
+    }
+    if (targetKey === null) return;
+    // 左侧高亮
+    var sectionCol = document.getElementById('sgSectionCol');
+    if (sectionCol) {
+      sectionCol.querySelectorAll('.sg-section-btn').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-key') === targetKey);
+      });
+    }
+    // 右侧滚动到当前分段（与点击分段按钮一致，scrollTop 赋值不触发 scroll，但高亮已手动设置）
+    var target = document.getElementById('sg-sec-' + targetKey);
+    if (target) {
+      _curSongCards.scrollTop += target.getBoundingClientRect().top - _curSongCards.getBoundingClientRect().top;
     }
   }
 

@@ -3,11 +3,12 @@
  * App 版本: {{APP_VERSION}}
  */
 
-// 静态资源缓存：固定名 cx-main（不带版本号）
+// 静态资源缓存：版本化桶 cx-main-{version}（与数据桶 cx-data-{version} 同方案）
+// 升级时写新桶、activate 清理旧版 cx-main-* 桶，避免旧版 JS/CSS 因缓存优先残留
 // 数据缓存桶由页面 pwaCache 管理（cx-data-{version} 切换桶方案），SW 不参与其生命周期
-// SW activate 零清理：不删除任何缓存（含旧版数据桶），只做 clients.claim() 接管页面
 // SW 字节变化检测由注释中的 App 版本号驱动（升级时 sw.js 内容变化触发更新）
-const CACHE_NAME = 'cx-main';
+const APP_VERSION = '{{APP_VERSION}}';
+const CACHE_NAME = 'cx-main-' + APP_VERSION;
 const DATA_CACHE_PREFIX = 'cx-data-';
 
 const CONFIG = {
@@ -25,8 +26,18 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  // 零清理：不删除任何缓存（含旧版 cx-main-*），仅接管页面
-  event.waitUntil(self.clients.claim());
+  // 清理旧版静态缓存桶 cx-main-*（保留当前版本桶），避免缓存优先命中旧版资源
+  // 数据桶 cx-data-* 由页面 pwaCache 管理，此处不触碰
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(
+        keys
+          .filter(k => (k === 'cx-main' || k.indexOf('cx-main-') === 0) && k !== CACHE_NAME)
+          .map(k => caches.delete(k))
+      ))
+      .catch(() => {})
+      .then(() => self.clients.claim())
+  );
 });
 
 
