@@ -322,6 +322,51 @@ async function scanAndPackCombined() {
 }
 
 
+// ── 唱诗人选辑打包（PDF + MP3 同目录，独立包）─────────────────────────────
+
+async function packXuanji() {
+  var xuanjiDir = path.join(RESOURCE, '唱诗人选辑');
+  if (!fs.existsSync(xuanjiDir)) {
+    console.log('  [唱诗人选辑] 目录不存在，跳过');
+    return [];
+  }
+  // 收集所有文件（递归），跳过 .temp 备份目录与 Windows 缩略图缓存垃圾文件
+  var allFiles = collectFiles(xuanjiDir);
+  allFiles = allFiles.filter(function (f) {
+    var rel = f.relPath.replace(/\\/g, '/');
+    var topDir = rel.split('/')[0];
+    if (topDir === '.temp') return false;
+    if (/\/Thumbs\.db$/i.test(rel)) return false; // Windows 缩略图缓存
+    return true;
+  });
+  if (allFiles.length === 0) {
+    console.log('  [唱诗人选辑] 无文件，跳过');
+    return [];
+  }
+  // zip 内路径：resource/唱诗人选辑/{各册}/{文件名}
+  allFiles.forEach(function (f) {
+    f.zipEntry = 'resource/唱诗人选辑/' + f.relPath.replace(/\\/g, '/');
+  });
+  var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
+  var zipName = 'xuanji-xuanji.zip';
+  var zipPath = path.join(R2_PACKS_DIR, zipName);
+  process.stdout.write('  打包唱诗人选辑 (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+  var info = await buildZip(zipPath, allFiles);
+  console.log(' → ' + fmtMB(info.sizeBytes));
+  return [{
+    id: 'xuanji-xuanji',
+    type: 'xuanji',
+    book: '唱诗人选辑',
+    bookLetter: 'xuanji',
+    file: zipName,
+    fileCount: allFiles.length,
+    sizeBytes: info.sizeBytes,
+    storage: 'r2',
+  }];
+}
+
+// ── 主流程 ──────────────────────────────────────────────────────────────────
+
 async function main() {
   console.log('=== pack-resources.js' + (DRY_RUN ? ' [DRY RUN]' : '') + ' ===\n');
 
@@ -362,6 +407,11 @@ async function main() {
   console.log('\n[综合包]');
   var cp2 = await scanAndPackCombined();
   allPacks = allPacks.concat(cp2);
+
+  // ── 唱诗人选辑（PDF + MP3 同目录，独立包）──
+  console.log('\n[唱诗人选辑]');
+  var xp = await packXuanji();
+  allPacks = allPacks.concat(xp);
 
   // ── 生成清单 ──
   var manifest = {

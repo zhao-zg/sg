@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+/**
+ * scan-xuanji.js — 扫描《唱诗人选辑》资源并生成分类 JSON
+ *
+ * 资源结构（resource/唱诗人选辑/ 两级目录）：
+ *   唱诗人选辑 1 神就是爱/01 神就是爱.pdf
+ *   唱诗人选辑 1 神就是爱/01 神就是爱.mp3
+ *   ...
+ *   唱诗人选辑 12 经营基督美地/12 赞美父神是生命源头.pdf
+ *
+ * 编号规则（已与用户确认）：
+ *   「册-首」：如第一册第一首 = "1-01"
+ *   song.no 使用跨册全局编号（1..145）以便排序/搜索；
+ *   同时写入 bookNo（册号）与 inBookNo（册内号）供前端渲染 "1-01"。
+ *
+ * 输出：
+ *   output/songs/唱诗人选辑.json   （含 index.json 分类元信息由本脚本一并维护）
+ *
+ * 用法：
+ *   node tools/scan-xuanji.js [--dry-run]
+ */
+
+'use strict';
+
+const fs   = require('fs');
+const path = require('path');
+
+let pdfParse;
+try { pdfParse = require('pdf-parse'); } catch (e) { pdfParse = null; }
+
+const ROOT         = path.resolve(__dirname, '..');
+const CAT_NAME     = '唱诗人选辑';
+const SRC_DIR      = path.join(ROOT, 'resource', CAT_NAME);
+const OUTPUT_DIR   = path.join(ROOT, 'output', 'songs');
+const DRY_RUN      = process.argv.includes('--dry-run');
+
+// 分册目录 → 册号（按目录名中第一个数字取）
+function parseBookNo(dirName) {
+  var m = dirName.match(/(\d+)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+/** 提取 PDF 文本（复用 scan-songs.js 的字体警告屏蔽策略） */
+async function extractText(filePath) {
+  if (!pdfParse) return '';
+  try {
+    var buf = fs.readFileSync(filePath);
+    var _errWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = function (chunk) {
+      var s = typeof chunk === 'string' ? chunk : chunk.toString();
+      if (/glyf|font|recover|WARNING/i.test(s)) return true;
+      return _errWrite(chunk);
+    };
+    var data = await pdfParse(buf, { max: 0 });
+    process.stderr.write = _errWrite;
+    return (data.text || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+/** 清洗 PDF 提取文本：保留中文歌词行，丢弃简谱符号行/页码等噪声 */
+function cleanLyrics(rawText) {
+  if (!rawText) return '';
+  var out = [];
+  rawText.split(/\r?\n/).forEach(function (line) {
+    var t = line.trim();
+    if (!t) return;
+    // 丢弃：纯数字/符号、含大量音乐符号、字母音名、无中文的行
+    if (/^[0-9|%^&*()\-=\s，。、]*$/.test(t)) return;
+    if (/[0-9a-zA-Z]{3,}/.test(t) && !/[\u4e00-\u9fff]/.test(t)) return;
+    if (/^[A-Ga-g](?:[#b♯♭]?[0-9]?)+$/.test(t)) return;
+    // 丢弃调号行（如 D大调 / bB大调 / a小调）与附/副标记行（附3、副歌等）
+    if (/^[A-Ga-g](?:[#b♭♯]?)(?:大调|小调)\s*$/.test(t)) return;
+    if (/^(附|副|副歌)\s*\d*\s*$/.test(t)) return;
+    // 计算中文字符占比
+    var cn = (t.match(/[\u4e00-\u9fff]/g) || []).length;
+    var total = t.length;
+    if (cn === 0) return;                 // 无中文行丢弃
+    if (cn / total < 0.35) return;        // 中文字符占比过低（简谱噪声行）
+    out.push(t);
+  });
+  return out.join('\n');
+}
+
+async function main() {
+  if (!pdfParse) {
+    console.warn('[WARNING] pdf-parse 未安装，歌词提取将跳过。运行: npm install pdf-parse');
+  }
+
+  var bookDirs = [];
+  if (fs.existsSync(SRC_DIR)) {
+    bookDirs = fs.readdirSync(SRC_DIR)
+      .filter(function (d) {
+        if (!fs.statSync(path.join(SRC_DIR, d)).isDirectory()) return false;
+        if (d === '.temp') return false;              // 备份/脚本残留
+        return parseBookNo(d) !== null;               // 必须能解析出册号
+      })
+      .sort(function (a, b) { return parseBookNo(a) - parseBookNo(b); });
+  }
+  if (bookDirs.length === 0) {
+    console.error('未找到唱诗人选辑分册目录: ' + SRC_DIR);
+    process.exit(1);
+  }
+
+  var songs = [];
+  var totalGlobal = 0;
+
+  for (var bi = 0; bi < bookDirs.length; bi++) {
+    var bookName = bookDirs[bi];
+    var bookNo   = parseBookNo(bookName);
+    var bookDir  = path.join(SRC_DIR, bookName);
+
+    var pdfFiles = fs.readdirSync(bookDir)
+      .filter(function (f) { return /\.pdf$/i.test(f); })
+      .sort(function (a, b) { return a.localeCompare(b, 'zh-Hans-CN', { numeric: true }); });
+
+    for (var fi = 0; fi < pdfFiles.length; fi++) {
+      var file = pdfFiles[fi];
+      var m = file.match(/^(\d+)\s+(.+)\.pdf$/i);
+      if (!m) { console.warn('  [跳过] ' + bookName + '/' + file); continue; }
+
+      var subNo = parseInt(m[1], 10);
+      var title = m[2].trim();
+      totalGlobal += 1;
+
+      // 路径约定（与资源包 zip 内路径一致）：
+      //   ../resource/唱诗人选辑/{分册}/{NN} {歌名}.pdf
+      var relPdf = '../resource/' + CAT_NAME + '/' + bookName + '/' + file;
+      // MP3 与 PDF 同名同目录：../resource/唱诗人选辑/{册}/{NN} {歌名}.mp3
+      // 仅当文件真实存在时才写 mp3Path，避免前端/打包引用不存在文件
+      var mp3File = file.replace(/\.pdf$/i, '.mp3');
+      var hasMp3  = fs.existsSync(path.join(bookDir, mp3File));
+      if (!hasMp3) console.warn('  [缺MP3] ' + bookName + '/' + mp3File);
+
+      var rawText = DRY_RUN ? '' : await extractText(path.join(bookDir, file));
+      var lyrics  = cleanLyrics(rawText);
+
+      var song = {
+        no:       totalGlobal,   // 全局连续编号（排序/section）
+        noStr:    String(totalGlobal),
+        bookNo:   bookNo,        // 册号
+        subNo:    subNo,         // 册内号
+        title:    title,
+        path:     relPdf,
+        hasText:  !!lyrics,
+      };
+      if (hasMp3) song.mp3Path = relPdf.replace(/\.pdf$/i, '.mp3');
+      if (lyrics) song.lyrics = lyrics;
+
+      // firstVerse：跳过页眉歌名/调号行，从首个实质歌词行起取第一节前一句
+      var lyricLines = lyrics.split('\n').filter(function (l) {
+        if (l.trim() === title) return false;            // 页眉重复的歌名
+        if (/^[A-Ga-g](?:[#b♯♭]?)(?:大调|小调)\s*$/.test(l.trim())) return false;
+        return true;
+      });
+      var flat = lyricLines.join('，').replace(/^[一二三四五六七八九十]+[、．.，]\s*/, '');
+      var puncRe = /[，,。！？；]/g;
+      var pm, chosen = '';
+      puncRe.lastIndex = 0;
+      while ((pm = puncRe.exec(flat)) !== null) {
+        var cand = flat.slice(0, pm.index + 1);
+        if (cand.length >= 20) { chosen = cand; break; }
+      }
+      song.firstVerse = chosen.length >= 20 ? chosen.slice(0, 60) : flat.slice(0, 40).trim();
+
+      songs.push(song);
+      console.log('  [' + bookNo + '-' + String(subNo).padStart(2, '0') + '] ' + title +
+        (song.hasText ? '' : ' (无文本)') + (hasMp3 ? '' : ' (无MP3)'));
+    }
+  }
+
+  songs.sort(function (a, b) {
+    return a.bookNo !== b.bookNo ? a.bookNo - b.bookNo : a.subNo - b.subNo;
+  });
+  // 重新赋全局 no（排序后再赋，保证 no 连续）
+  songs.forEach(function (s, i) { s.no = i + 1; s.noStr = String(i + 1); });
+
+  var catData = {
+    id: CAT_NAME, name: CAT_NAME, total: songs.length, songs: songs,
+  };
+
+  if (!DRY_RUN) {
+    if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    fs.writeFileSync(path.join(OUTPUT_DIR, CAT_NAME + '.json'), JSON.stringify(catData), 'utf8');
+  }
+
+  console.log('');
+  console.log('共 ' + songs.length + ' 首，已写入 output/songs/' + CAT_NAME + '.json');
+  if (DRY_RUN) console.log('（--dry-run 未写盘）');
+
+  // ── 更新 index.json：合并「唱诗人选辑」分类 ─────────────────────────────
+  var indexPath = path.join(OUTPUT_DIR, 'index.json');
+  var index = { version: '0.0.8', generated: new Date().toISOString().slice(0, 10), total: 0, categories: [] };
+  if (fs.existsSync(indexPath)) {
+    try { index = JSON.parse(fs.readFileSync(indexPath, 'utf8')); } catch (e) {}
+  }
+  // 移除旧的同名分类条目（幂等），追加到末尾
+  index.categories = (index.categories || []).filter(function (c) { return c.name !== CAT_NAME; });
+  index.categories.push({ id: CAT_NAME, name: CAT_NAME, total: songs.length });
+  index.total = index.categories.reduce(function (s, c) { return s + (c.total || 0); }, 0);
+  index.generated = new Date().toISOString().slice(0, 10);
+  if (!DRY_RUN) fs.writeFileSync(indexPath, JSON.stringify(index), 'utf8');
+  console.log('index.json 更新：' + index.categories.length + ' 个集，共 ' + index.total + ' 首');
+}
+
+main().catch(function (e) { console.error(e); process.exit(1); });

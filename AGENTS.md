@@ -1,3 +1,14 @@
+---
+AIGC:
+  ContentProducer: '001191110102MAD55U9H0F10002'
+  ContentPropagator: '001191110102MAD55U9H0F10002'
+  Label: '1'
+  ProduceID: '3154bbe7-43e7-48c4-a4c5-7d4403fa5d3a'
+  PropagateID: '3154bbe7-43e7-48c4-a4c5-7d4403fa5d3a'
+  ReservedCode1: 'c3ccefe3-89a6-4f4e-926d-17d3710eea9f'
+  ReservedCode2: 'c3ccefe3-89a6-4f4e-926d-17d3710eea9f'
+---
+
 # PROJECT KNOWLEDGE BASE
 
 **Generated:** 2026-05-18
@@ -37,7 +48,7 @@ sg/
 
 | Task | Location | Notes |
 |------|----------|-------|
-| App UI / user-facing logic | `src/static/js/song-app.js` | 1777 lines, IIFE |
+| App UI / user-facing logic | `src/static/js/song-app.js` | IIFE; search ignores 简/繁 via `_TS_MAP` (247 繁→简映射, ~4KB, 无新依赖) |
 | Dialog / theme / settings | `src/static/js/theme-toggle.js` | 1289 lines; defines `window.CX` API |
 | Android update / APK download | `src/static/js/app-update.js` | 1249 lines; obfuscated in CI builds |
 | Offline MP3/PDF resource manager | `src/static/js/song-resources.js` | 2598 lines; `window.SongResources` |
@@ -125,6 +136,7 @@ CI: `main.py` runs obfuscation; android workflow verifies `_0x` patterns in outp
 - `resource/raw/*.txt` files are the editable source of hymn metadata (author, lyrics, background, verses, score). Always run `npm run merge:hymns` after editing them.
 - Song JSON files in `src/static/songs/` are committed — they are the "cached" build output used by CI without `--rescan`.
 - `cdn-dist/` holds resource packs uploaded to Cloudflare R2; not part of the web app bundle.
+- 搜索已做简繁归一化：`song-app.js` 内嵌 `_TS_MAP`（247 条繁→简映射），歌词/标题匹配前先转简体，避免因字库（如「耶稣/耶穌」）搜不到；映射表从 OpenCC 提取，如需扩充参照 `.temp` 生成流程。
 - Android icons sourced from `android_icons/`; managed separately from Capacitor's `android/` directory.
 
 # 代理行为规范
@@ -136,3 +148,5 @@ CI: `main.py` runs obfuscation; android workflow verifies `_0x` patterns in outp
   2. `git commit -m "<简明描述>"` — 提交，消息使用简体中文
   3. `git push` — 推送到 GitHub 远端
   不得在未提交状态下声明任务完成。
+
+> AI生成

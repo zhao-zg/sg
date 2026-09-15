@@ -166,6 +166,9 @@
                 .sg-player-btn:active{opacity:.6}
                 .sg-player-mode-btn{padding:2px 8px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:11px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;white-space:nowrap;line-height:1.5}
                 .sg-player-mode-btn:active{opacity:.7}
+                .sg-player-mode-toggle{padding:2px 8px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:11px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;white-space:nowrap;line-height:1.5;transition:background .15s,color .15s,border-color .15s}
+                .sg-player-mode-toggle:active{opacity:.7}
+                .sg-player-mode-toggle.active{background:var(--brand);color:#fff;border-color:var(--brand)}
                 .sg-player-pitch-row{display:none;align-items:center;gap:4px;flex-shrink:0;margin-left:4px}
                 .sg-player-pitch-row.visible{display:flex}
                 .sg-player-pitch-btn{width:26px;height:26px;border-radius:50%;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:14px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;line-height:1;padding:0}
@@ -399,6 +402,7 @@
     <div id="sgPlayerBar" class="sg-player-bar">
       <div class="sg-player-row-info">
         <span class="sg-player-title" id="sgPlayerTitle"></span>
+        <button id="sgPlayerModeToggle" class="sg-player-mode-toggle" title="欣赏模式：纯净播放" style="display:none">欣赏</button>
         <div class="sg-player-pitch-row" id="sgPlayerPitchRow">
           <button id="sgPlayerPitchDown" class="sg-player-pitch-btn" title="降调">−</button>
           <span class="sg-player-pitch-display" id="sgPlayerPitchDisplay">原调</span>

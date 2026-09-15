@@ -155,16 +155,23 @@
   // ── 工具：分类前缀 ──────────────────────────────────────────────────────
   var CAT_PREFIX = {
     '大本': 'D', '补充本': 'B', '新歌颂咏': 'X',
-    '青年诗歌': 'Q', '儿童诗歌': 'E', '唱诗人': 'C', '特会标语': 'T'
+    '青年诗歌': 'Q', '儿童诗歌': 'E', '唱诗人': 'C', '特会标语': 'T',
+    '唱诗人选辑': ''
   };
   // 分类字母（用于资源包下载提示）
   var _CAT_LETTERS = {
-    '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c','white':'white'
+    '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c','white':'white',
+    '唱诗人选辑':'xuanji'
   };
-  function getCatPrefix(name) { return CAT_PREFIX[name] || name.charAt(0); }
+  function getCatPrefix(name) {
+    // 显式空串（如唱诗人选辑）也是合法前缀，不能因 falsy 回退到首字符
+    return Object.prototype.hasOwnProperty.call(CAT_PREFIX, name) ? CAT_PREFIX[name] : name.charAt(0);
+  }
 
   function getSectionKey(song) {
     if (song.no < 0) return '附';
+    // 分册式分类（如唱诗人选辑）：用 册号-册内号 的册号分段
+    if (song.bookNo && song.subNo) return String(song.bookNo);
     return String(Math.floor(song.no / 100));
   }
 
@@ -189,6 +196,10 @@
   }
 
   function songNoLabel(song) {
+    // 分册式分类（如唱诗人选辑）：显示 册号-册内号（1-01），无字母前缀
+    if (song.bookNo && song.subNo) {
+      return song.bookNo + '-' + (song.subNo < 10 ? '0' + song.subNo : song.subNo);
+    }
     var n = song.no < 0 ? '附' + Math.abs(song.no) : song.noStr;
     return n + (song.variant ? '-' + song.variant : '');
   }
@@ -959,7 +970,10 @@
 
   // ── MP3 路径辅助 ─────────────────────────────────────────────────────────
   function _getSongMp3Path(song) {
-    if (!song || !song.path) return null;
+    if (!song) return null;
+    // 优先使用 song 自带的 mp3Path（如唱诗人选辑：MP3 与 PDF 同目录同名）
+    if (song.mp3Path) return song.mp3Path;
+    if (!song.path) return null;
     var m = song.path.match(/^(\.\.\/resource\/)([^/]+)\/(.+)\.pdf$/);
     if (!m) return null;
     var letter = _CAT_LETTERS[m[2]];
@@ -2769,6 +2783,298 @@
   var SEARCH_HISTORY_KEY = 'sg_search_history';
   var SEARCH_HISTORY_MAX = 20;
 
+  // ── 简繁归一化（搜索忽略简繁体）────────────────────────────────────────
+  // 繁→简单字映射表：取自 OpenCC TSCharacters.txt，仅含歌词/标题实际用到的字。
+  // 搜索时把用户输入与歌词标题都归一化为简体后再匹配，即可简繁互搜。
+  var _TS_MAP = {
+    '么':'幺',
+    '像':'象',
+    '於':'于',
+    '坏':'坯',
+    '俱':'具',
+    '彷':'仿',
+    '拚':'拼',
+    '詩':'诗',
+    '臺':'台',
+    '灣':'湾',
+    '書':'书',
+    '網':'网',
+    '記':'记',
+    '節':'节',
+    '調':'调',
+    '謹':'谨',
+    '華':'华',
+    '誡':'诫',
+    '為':'为',
+    '領':'领',
+    '進':'进',
+    '從':'从',
+    '來':'来',
+    '麥':'麦',
+    '樹':'树',
+    '無':'无',
+    '欖':'榄',
+    '頭':'头',
+    '鐵':'铁',
+    '內':'内',
+    '銅':'铜',
+    '喫':'吃',
+    '飽':'饱',
+    '頌':'颂',
+    '讚':'赞',
+    '將':'将',
+    '賜':'赐',
+    '給':'给',
+    '時':'时',
+    '間':'间',
+    '訓':'训',
+    '練':'练',
+    '畢':'毕',
+    '業':'业',
+    '會':'会',
+    '捨':'舍',
+    '榮':'荣',
+    '離':'离',
+    '開':'开',
+    '聖':'圣',
+    '獨':'独',
+    '壇':'坛',
+    '繩':'绳',
+    '愛':'爱',
+    '牽':'牵',
+    '緊':'紧',
+    '奪':'夺',
+    '虛':'虚',
+    '偽':'伪',
+    '隨':'随',
+    '盡':'尽',
+    '燒':'烧',
+    '棄':'弃',
+    '擴':'扩',
+    '體':'体',
+    '發':'发',
+    '見':'见',
+    '證':'证',
+    '達':'达',
+    '極':'极',
+    '轉':'转',
+    '裏':'里',
+    '滌':'涤',
+    '靈':'灵',
+    '話':'话',
+    '養':'养',
+    '淨':'净',
+    '復':'复',
+    '與':'与',
+    '聯':'联',
+    '結':'结',
+    '併':'并',
+    '啟':'启',
+    '識':'识',
+    '願':'愿',
+    '實':'实',
+    '滿':'满',
+    '氣':'气',
+    '團':'团',
+    '動':'动',
+    '歸':'归',
+    '兩':'两',
+    '雛':'雏',
+    '們':'们',
+    '萬':'万',
+    '經':'经',
+    '綸':'纶',
+    '奧':'奥',
+    '祕':'秘',
+    '誰':'谁',
+    '闊':'阔',
+    '長':'长',
+    '眾':'众',
+    '歡':'欢',
+    '稱':'称',
+    '創':'创',
+    '悅':'悦',
+    '揀':'拣',
+    '選':'选',
+    '邊':'边',
+    '銀':'银',
+    '難':'难',
+    '絕':'绝',
+    '顯':'显',
+    '戰':'战',
+    '塵':'尘',
+    '憐':'怜',
+    '顧':'顾',
+    '嘗':'尝',
+    '淪':'沦',
+    '齊':'齐',
+    '終':'终',
+    '興':'兴',
+    '響':'响',
+    '應':'应',
+    '揚':'扬',
+    '聲':'声',
+    '騰':'腾',
+    '寶':'宝',
+    '穌':'稣',
+    '脫':'脱',
+    '虜':'虏',
+    '藉':'借',
+    '聽':'听',
+    '傾':'倾',
+    '豐':'丰',
+    '銘':'铭',
+    '測':'测',
+    '羨':'羡',
+    '臉':'脸',
+    '戀':'恋',
+    '觀':'观',
+    '別':'别',
+    '騖':'骛',
+    '堅':'坚',
+    '強':'强',
+    '報':'报',
+    '轄':'辖',
+    '純':'纯',
+    '糧':'粮',
+    '雜':'杂',
+    '甦':'苏',
+    '憊':'惫',
+    '佔':'占',
+    '備':'备',
+    '湧':'涌',
+    '遠':'远',
+    '導':'导',
+    '認':'认',
+    '則':'则',
+    '規':'规',
+    '當':'当',
+    '談':'谈',
+    '這':'这',
+    '變':'变',
+    '個':'个',
+    '註':'注',
+    '辭':'辞',
+    '輯':'辑',
+    '頁':'页',
+    '討':'讨',
+    '複':'复',
+    '製':'制',
+    '獻':'献',
+    '勝':'胜',
+    '敵':'敌',
+    '雖':'虽',
+    '過':'过',
+    '淚':'泪',
+    '躊':'踌',
+    '細':'细',
+    '鷹':'鹰',
+    '憑':'凭',
+    '帶':'带',
+    '務':'务',
+    '對':'对',
+    '說':'说',
+    '擁':'拥',
+    '營':'营',
+    '賞':'赏',
+    '屬':'属',
+    '讓':'让',
+    '費':'费',
+    '樂':'乐',
+    '專':'专',
+    '築':'筑',
+    '鍛':'锻',
+    '鍊':'炼',
+    '歲':'岁',
+    '償':'偿',
+    '輕':'轻',
+    '問':'问',
+    '夢':'梦',
+    '許':'许',
+    '論':'论',
+    '夥':'伙',
+    '約':'约',
+    '寫':'写',
+    '國':'国',
+    '東':'东',
+    '園':'园',
+    '區':'区',
+    '贖':'赎',
+    '懷':'怀',
+    '負':'负',
+    '諸':'诸',
+    '豈':'岂',
+    '圍':'围',
+    '護':'护',
+    '憂':'忧',
+    '懼':'惧',
+    '撫':'抚',
+    '蔭':'荫',
+    '憫':'悯',
+    '寵':'宠',
+    '衛':'卫',
+    '誠':'诚',
+    '懇':'恳',
+    '攔':'拦',
+    '親':'亲',
+    '禱':'祷',
+    '順':'顺',
+    '潤':'润',
+    '處':'处',
+    '貧':'贫',
+    '環':'环',
+    '濤':'涛',
+    '卻':'却',
+    '驅':'驱',
+    '詛':'诅',
+    '舊':'旧',
+    '佈':'布',
+    '覆':'复',
+    '繸':'䍁',
+    '捱':'挨',
+    '掛':'挂',
+    '麽':'么'
+  };
+  // 归一化单字：繁体→简体（含「覆→复」等 OpenCC 习惯映射）
+  function _normChar(c) {
+    return _TS_MAP[c] || c;
+  }
+  // 归一化整段文本：繁→简。返回归一化后的字符串。
+  // 兼容 lyrics 为数组或字符串。
+  function _normText(s) {
+    if (!s) return '';
+    var out = '';
+    for (var i = 0; i < s.length; i++) out += _normChar(s[i]);
+    return out;
+  }
+  // 提取某首歌的搜索文本（歌词+标题，归一化），带缓存避免每次搜索重复转换
+  var _normCache = {};   // song.path → 归一化后的 歌词+标题
+  function _songNormText(song) {
+    var key = song.path;
+    if (_normCache[key]) return _normCache[key];
+    var lyrics = song.lyrics || song.firstVerse || '';
+    if (typeof lyrics === 'string') lyrics = lyrics.split('\n');
+    var raw = (lyrics.join('\n') || '') + '\n' + (song.title || '');
+    var norm = _normText(raw);
+    if (Object.keys(_normCache).length > 3000) _normCache = {};  // 防膨胀
+    _normCache[key] = norm;
+    return norm;
+  }
+  // 从原始文本中按归一化后的位置定位高亮片段（query 为归一化后的关键词）
+  function _getNormSnippet(rawText, normText, normQuery) {
+    var nIdx = normText.indexOf(normQuery);
+    if (nIdx === -1) return '';
+    // 找到归一化片段对应的原文区间：直接取原文中与归一化片段相同长度的区间
+    var raw = rawText || '';
+    // 将归一化索引近似映射回原文（繁简一一对应，长度一致；全角/多字符情况忽略）
+    var start = Math.max(0, nIdx - 20);
+    var end = Math.min(raw.length, nIdx + normQuery.length + 140);
+    var seg = raw.slice(start, end);
+    return (start > 0 ? '…' : '') + escHtml(seg.slice(0, nIdx - start)) +
+      '<mark>' + escHtml(seg.slice(nIdx - start, nIdx - start + normQuery.length)) + '</mark>' +
+      escHtml(seg.slice(nIdx - start + normQuery.length)) + (end < raw.length ? '…' : '');
+  }
+
   function _getSearchHistory() {
     try {
       var raw = localStorage.getItem(SEARCH_HISTORY_KEY);
@@ -2912,6 +3218,8 @@
     var noMatch = parseInt(q, 10);
     var isNum = !isNaN(noMatch) && String(noMatch) === q;
     var isJianpu = /^[1-7]{3,}$/.test(q);
+    // 归一化搜索词：繁体→简体，使简繁互搜
+    var nq = _normText(q);
     var numResults = [], jianpuResults = [], textResults = [];
     // 按目录中诗歌本的顺序遍历，与目录排序保持一致
     var catOrder = (songsData && songsData.categories)
@@ -2933,11 +3241,15 @@
           });
         } else if (!isNum && !isJianpu && q.length >= 1) {
           // 在完整歌词+歌名中搜索（lyrics 包含所有歌词，不仅是第一节）
+          // 归一化后匹配，实现简繁不敏感
           var lyrics = song.lyrics || song.firstVerse || '';
-          var searchIn = lyrics + ' ' + (song.title || '');
-          if (searchIn.indexOf(q) !== -1) {
+          if (typeof lyrics === 'string') lyrics = lyrics.split('\n');
+          var rawLyrics = lyrics.join('\n');
+          var normText = _songNormText(song);
+          if (normText.indexOf(nq) !== -1) {
             // 优先从匹配位置提取片段，若关键词只在标题中则显示首节前几句
-            var snippet = getSnippet(lyrics, q) || escHtml((song.firstVerse || '').slice(0, 40));
+            var snippet = _getNormSnippet(rawLyrics + '\n' + (song.title || ''), normText, nq) ||
+              escHtml((song.firstVerse || '').slice(0, 40));
             textResults.push({ cat: cat, song: song, snippet: snippet });
           }
         }

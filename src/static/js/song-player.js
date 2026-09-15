@@ -42,6 +42,16 @@
   var _pitchAllowed = false;  // 当前歌曲是否允许变调（按分类是否有 gqbz 伴奏包判定）
   var _pitchCheckSeq = 0;    // 变调判定竞态序号：切歌时丢弃过期的异步判定
 
+  // ── 播放模式：伴奏 / 欣赏 ─────────────────────────────────────────────────
+  // 伴奏模式：显示变调控制，可升降调找音准
+  // 欣赏模式：隐藏变调控制，纯净播放
+  // 仅在有 gqbz 伴奏包的分类（d/b/c）显示切换按钮；无伴奏分类始终欣赏模式
+  var _playMode = 'listen'; // 'accompany' | 'listen'，默认欣赏模式
+  try {
+    var savedMode = localStorage.getItem('sg_play_mode_toggle');
+    if (savedMode === 'accompany') _playMode = 'accompany';
+  } catch (e) {}
+
   // ── 变调（升/降调）────────────────────────────────────────────────────────
   var _semitones = 0;         // 当前半音偏移（-6 ~ +6）
   var _pitchController = null; // HymnalAudioTranspose controller
@@ -63,6 +73,7 @@
   function _pitchUpEl()   { return document.getElementById('sgPlayerPitchUp'); }
   function _pitchDownEl() { return document.getElementById('sgPlayerPitchDown'); }
   function _pitchDispEl()  { return document.getElementById('sgPlayerPitchDisplay'); }
+  function _modeToggleEl() { return document.getElementById('sgPlayerModeToggle'); }
 
   // 拖拽进度期间暂停 timeupdate 更新
   var _seeking = false;
@@ -108,19 +119,28 @@
   function _updatePitchRowVisibility(letter) {
     var mySeq = ++_pitchCheckSeq;
     var row = document.getElementById('sgPlayerPitchRow');
+    var modeToggle = _modeToggleEl();
     // 判定完成前先隐藏，避免上一首歌的显示残留
     if (row) row.classList.remove('visible');
+    if (modeToggle) modeToggle.style.display = 'none';
     function _apply(allowed) {
       if (mySeq !== _pitchCheckSeq) return; // 已切歌，丢弃过期判定
       _pitchAllowed = !!allowed;
+      // 仅伴奏分类显示模式切换按钮
+      if (modeToggle) {
+        modeToggle.style.display = _pitchAllowed ? '' : 'none';
+        _updateModeToggleBtn();
+      }
+      // 伴奏模式 + 有伴奏包 → 显示变调行；其余隐藏
+      var showPitch = _pitchAllowed && _playMode === 'accompany';
       if (row) {
-        if (_pitchAllowed) row.classList.add('visible');
+        if (showPitch) row.classList.add('visible');
         else row.classList.remove('visible');
       }
-      // 已挂载变调控制器时：无伴奏版强制旁路（0 半音直通），保护人声被误变调；
-      // 有伴奏版则恢复保存的半音数
+      // 已挂载变调控制器时：无伴奏版或欣赏模式强制旁路（0 半音直通）；
+      // 有伴奏版+伴奏模式则恢复保存的半音数
       if (_pitchController) {
-        if (!_pitchAllowed) _pitchController.setSemitones(0);
+        if (!_pitchAllowed || _playMode === 'listen') _pitchController.setSemitones(0);
         else if (_semitones !== 0) _pitchController.setSemitones(_semitones);
       }
     }
@@ -157,20 +177,70 @@
     if (ctrl) ctrl.setSemitones(n);
   }
 
+  // 伴奏模式下升降调后从头重播：方便用户重新听变调后的效果
+  function _restartPlayback() {
+    if (!_audio.src) return;
+    _audio.currentTime = 0;
+    if (_audio.paused) _audio.play().catch(function () {});
+  }
+
   function _pitchUp() {
-    if (!_pitchAllowed) return;
+    if (!_pitchAllowed || _playMode !== 'accompany') return;
     _setSemitones(_semitones + 1);
+    _restartPlayback();
   }
 
   function _pitchDown() {
-    if (!_pitchAllowed) return;
+    if (!_pitchAllowed || _playMode !== 'accompany') return;
     _setSemitones(_semitones - 1);
+    _restartPlayback();
+  }
+
+  // ── 播放模式切换（伴奏 / 欣赏）──────────────────────────────────────────
+  function _updateModeToggleBtn() {
+    var el = _modeToggleEl();
+    if (!el) return;
+    if (_playMode === 'accompany') {
+      el.textContent = '伴奏';
+      el.classList.add('active');
+      el.title = '伴奏模式：可升降调找音准（点击切欣赏模式）';
+    } else {
+      el.textContent = '欣赏';
+      el.classList.remove('active');
+      el.title = '欣赏模式：纯净播放（点击切伴奏模式）';
+    }
+  }
+
+  function _togglePlayMode() {
+    if (!_pitchAllowed) return; // 无伴奏分类不允许切换
+    _playMode = (_playMode === 'accompany') ? 'listen' : 'accompany';
+    try { localStorage.setItem('sg_play_mode_toggle', _playMode); } catch (e) {}
+    _updateModeToggleBtn();
+    var row = document.getElementById('sgPlayerPitchRow');
+    if (row) {
+      if (_playMode === 'accompany' && _pitchAllowed) row.classList.add('visible');
+      else row.classList.remove('visible');
+    }
+    // 切到欣赏模式：旁路变调；切回伴奏模式：恢复半音数
+    if (_pitchController) {
+      if (_playMode === 'listen') _pitchController.setSemitones(0);
+      else if (_semitones !== 0) _pitchController.setSemitones(_semitones);
+    }
+    // 懒挂载：切到伴奏模式且有非零半音数，确保控制器已挂载
+    if (_playMode === 'accompany' && _semitones !== 0 && !_pitchController) {
+      _ensurePitchController();
+    }
   }
 
   // ── MP3 路径派生 ─────────────────────────────────────────────────────────
   // pdf path: "../resource/大本/0/001.pdf"
   // mp3 path: "../resource/MP3/d/0/001.mp3"
-  function _pdfToMp3(pdfPath) {
+  // 选辑等分类：song.mp3Path 直接给出（MP3 与 PDF 同目录同名）
+  function _pdfToMp3(song) {
+    if (!song) return null;
+    if (typeof song === 'string') song = { path: song };
+    if (song.mp3Path) return song.mp3Path;
+    var pdfPath = song.path;
     if (!pdfPath) return null;
     var match = pdfPath.match(/^(\.\.\/resource\/)([^/]+)\/(.+)\.pdf$/);
     if (!match) return null;
@@ -356,7 +426,8 @@
     if (win.HymnalAudioTranspose && win.HymnalAudioTranspose.resume) {
       win.HymnalAudioTranspose.resume();
     }
-    if (_semitones !== 0 && !_pitchController) _ensurePitchController();
+    // 仅伴奏模式且有非零半音数时补挂载变调控制器
+    if (_pitchAllowed && _playMode === 'accompany' && _semitones !== 0 && !_pitchController) _ensurePitchController();
   });
 
   _audio.addEventListener('timeupdate', function () {
@@ -536,7 +607,7 @@
     if (_audio.paused) {
       if (!_audio.src) {
         if (_currentSong) {
-          var mp3 = _pdfToMp3(_currentSong.path);
+          var mp3 = _pdfToMp3(_currentSong);
           var lm = mp3 ? mp3.match(/\/MP3\/([^/]+)\//) : null;
           var letter = lm ? lm[1] : null;
           if (letter) _handleNoAudio(letter, true);
@@ -620,6 +691,11 @@
     var pitchDownBtn = _pitchDownEl();
     if (pitchDownBtn) pitchDownBtn.addEventListener('click', _pitchDown);
     _updatePitchDisplay();
+
+    // 伴奏/欣赏模式切换
+    var modeToggleBtn = _modeToggleEl();
+    if (modeToggleBtn) modeToggleBtn.addEventListener('click', _togglePlayMode);
+    _updateModeToggleBtn();
   }
 
   // ── 内部：随机导航到指定 song（song-app 注入）──────────────────────────
@@ -640,6 +716,8 @@
     registerCat: function (name, letter) { CAT_LETTER[name] = letter; },
     setSemitones: _setSemitones,
     getSemitones: function () { return _semitones; },
+    togglePlayMode: _togglePlayMode,
+    getPlayMode: function () { return _playMode; },
   };
 
 })(window);

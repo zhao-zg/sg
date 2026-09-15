@@ -2,8 +2,21 @@
 const fs = require('fs');
 const path = require('path');
 
-const appConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'app_config.json'), 'utf8'));
-const APP_VERSION = appConfig.version || '1.0.0';
+// app_config.json 根目录版本已被删除（936456e），main.py 只生成 output/app_config.json；
+// 根目录缺失时回退读取 output/app_config.json，保证 `python main.py --rescan` 可直接运行
+const ROOT_DIR = path.resolve(__dirname, '..');
+const CONFIG_CANDIDATES = [
+  path.join(ROOT_DIR, 'app_config.json'),
+  path.join(ROOT_DIR, 'output', 'app_config.json'),
+];
+let APP_VERSION = '1.0.0';
+for (let i = 0; i < CONFIG_CANDIDATES.length; i++) {
+  try {
+    const appConfig = JSON.parse(fs.readFileSync(CONFIG_CANDIDATES[i], 'utf8'));
+    APP_VERSION = appConfig.version || APP_VERSION;
+    break;
+  } catch (e) { /* 尝试下一个候选路径 */ }
+}
 
 let pdfParse;
 try { pdfParse = require('pdf-parse'); } catch(e) { pdfParse = null; }
@@ -12,6 +25,32 @@ const ROOT = path.resolve(__dirname, '..');
 const RESOURCE_DIR = path.join(ROOT, 'resource');
 const OUTPUT_DIR = path.join(ROOT, 'output', 'songs');
 const CATEGORY_ORDER = ['\u5927\u672c', '\u8865\u5145\u672c', '\u65b0\u6b4c\u9882\u548f', '\u9752\u5e74\u8bd7\u6b4c', '\u5150\u7ae5\u8bd7\u6b4c', '\u5531\u8bd7\u4eba', '\u7279\u4f1a\u6807\u8bed'];
+
+// 不参与扫描的目录：非诗歌分类的资源目录，以及由其他脚本生成的分类
+const SKIP_DIRS = ['MP3', 'white', 'raw', '\u7efc\u5408\u5305', '.temp', '\u5531\u8bd7\u4eba\u9009\u8f91'];
+
+// 不是 scan-songs 生成、但需要并入 index.json 元信息的分类（如唱诗人选辑由 scan-xuanji.js 生成）
+const EXTERNAL_CATS = ['\u5531\u8bd7\u4eba\u9009\u8f91'];
+
+// 不属于本次扫描分类、但 output/songs/ 已存在的其他分类 JSON（保留它们的元信息）
+function mergeExternalCats(categories) {
+  var existing = categories.map(function (c) { return c.name; });
+  if (!fs.existsSync(OUTPUT_DIR)) return categories;
+  fs.readdirSync(OUTPUT_DIR).forEach(function (f) {
+    if (!/\.json$/.test(f)) return;
+    var name = path.basename(f, '.json');
+    if (name === 'index' || name === 'authors' || name === 'verses') return;
+    if (existing.indexOf(name) !== -1) return;
+    try {
+      var data = JSON.parse(fs.readFileSync(path.join(OUTPUT_DIR, f), 'utf8'));
+      if (data && data.id && data.name && typeof data.total === 'number') {
+        categories.push({ id: data.id, name: data.name, total: data.total });
+        existing.push(data.name);
+      }
+    } catch (e) {}
+  });
+  return categories;
+}
 
 function parseSongNumber(filename) {
   var base = path.basename(filename, '.pdf');
@@ -69,6 +108,7 @@ async function scanCategory(catName) {
 async function main() {
   if (!pdfParse) console.warn('[WARNING] pdf-parse \u672a\u5b89\u88c5\uff0c\u5c06\u8df3\u8fc7\u6587\u5b57\u63d0\u53d6\u3002\u8fd0\u884c: npm install pdf-parse');
   var available = fs.readdirSync(RESOURCE_DIR).filter(function(d) {
+    if (SKIP_DIRS.indexOf(d) !== -1) return false;
     return fs.statSync(path.join(RESOURCE_DIR, d)).isDirectory();
   });
   var ordered = [
@@ -91,6 +131,9 @@ async function main() {
   }
   // 无任何分类时不覆盖已有 index.json（保留预提交数据）
   if (total > 0) {
+    // 合并外部生成的分类（如 唱诗人选辑，由 scan-xuanji.js 生成）
+    categories = mergeExternalCats(categories);
+    total = categories.reduce(function (s, c) { return s + (c.total || 0); }, 0);
     var index = { version: APP_VERSION, generated: new Date().toISOString().slice(0,10), total: total, categories: categories };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'index.json'), JSON.stringify(index), 'utf8');
   }
