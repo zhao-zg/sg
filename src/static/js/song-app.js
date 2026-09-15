@@ -1395,7 +1395,8 @@
         whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
         catName: song.catName || '', lyrics: song.lyrics || '',
         author: song.author || '', thought: song.thought || '',
-        background: song.background || '', scripture: song.scripture || ''
+        background: song.background || '', scripture: song.scripture || '',
+        mp3Path: song.mp3Path || null
       }));
     } catch (e) {}
   }

@@ -246,8 +246,11 @@
     if (!match) return null;
     var catName = match[2];
     var letter = CAT_LETTER[catName];
-    if (!letter) return null;
-    return match[1] + 'MP3/' + letter + '/' + match[3] + '.mp3';
+    if (letter) return match[1] + 'MP3/' + letter + '/' + match[3] + '.mp3';
+    // 无映射分类（如唱诗人选辑）：MP3 与 PDF 同目录同名，退化为同目录替换扩展名。
+    // 兜底仅用于分类无映射且资源确实按此规则排布的情况；若该分类实际无 MP3，
+    // 后续 resolveAudio 解析不到会走「本诗歌暂无音频」逻辑，不影响其他分类。
+    return match[1] + catName + '/' + match[3] + '.mp3';
   }
 
   // 轻量 toast（复用 song-app 的 .sg-fp-toast 样式）
