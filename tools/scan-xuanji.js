@@ -33,6 +33,32 @@ const path = require('path');
 let pdfParse;
 try { pdfParse = require('pdf-parse'); } catch (e) { pdfParse = null; }
 
+// 繁→简转换（与 merge-xuanji-lyrics.js 同源同配置）
+// 选辑 PDF 文本层为台湾福音书房繁体，需统一转简体
+let OpenCC;
+try { OpenCC = require('opencc-js'); } catch (e) { OpenCC = null; }
+const t2s = OpenCC ? OpenCC.Converter({ from: 'tw', to: 'cn' }) : function (s) { return s; };
+
+// 最终规范化表：opencc-js 词典未覆盖的异体字与台湾用法词
+//   甦→苏 / 餧→喂：异体字；藉→借、豫备/豫定→预备/预定：台湾用字习惯；甚么→什么：旧用法
+//   注意「豫」单字不可全转（河南简称），仅按词转换
+var T2S_FINAL = [
+  [/甦/g, '苏'],
+  [/餧/g, '喂'],
+  [/藉/g, '借'],
+  [/豫备/g, '预备'],
+  [/豫定/g, '预定'],
+  [/豫见/g, '预见'],
+  [/甚么/g, '什么'],
+];
+function normalizeSimplified(text) {
+  if (!text) return text;
+  for (var i = 0; i < T2S_FINAL.length; i++) {
+    text = text.replace(T2S_FINAL[i][0], T2S_FINAL[i][1]);
+  }
+  return text;
+}
+
 const ROOT         = path.resolve(__dirname, '..');
 const CAT_NAME     = '唱诗人选辑';
 const SRC_DIR      = path.join(ROOT, 'resource', CAT_NAME);
@@ -71,25 +97,31 @@ async function extractText(filePath) {
   }
 }
 
-/** 清洗 PDF 提取文本：保留中文歌词行，丢弃简谱符号行/页码等噪声 */
+/** 清洗 PDF 提取文本：保留中文歌词行，丢弃简谱符号行/页码/版权声明等噪声 */
 function cleanLyrics(rawText) {
   if (!rawText) return '';
+  // 繁→简统一（PDF 文本层为繁体，extra 旁路源已预转简体不受影响）
+  rawText = t2s(rawText);
   var out = [];
   rawText.split(/\r?\n/).forEach(function (line) {
     var t = line.trim();
     if (!t) return;
+    // 丢弃：版权声明行（台湾福音书房 PDF 水印，两种变体）
+    if (/^本诗歌由台湾福音书房影音美地(网站)?提供$/.test(t)) return;
     // 丢弃：纯数字/符号、含大量音乐符号、字母音名、无中文的行
-    if (/^[0-9|%^&*()\-=\s，。、]*$/.test(t)) return;
+    if (/^[0-9|%\^&*()\-=\s，。、]*$/.test(t)) return;
     if (/[0-9a-zA-Z]{3,}/.test(t) && !/[\u4e00-\u9fff]/.test(t)) return;
     if (/^[A-Ga-g](?:[#b♯♭]?[0-9]?)+$/.test(t)) return;
-    // 丢弃调号行（如 D大调 / bB大调 / a小调）与附/副标记行（附3、副歌等）
-    if (/^[A-Ga-g](?:[#b♭♯]?)(?:大调|小调)\s*$/.test(t)) return;
+    // 丢弃调号行（D大调 / bB大调 / a小调 / 降E大调 / 大调 / Ｄ大调，字母可全角）与附/副标记行（附3、副歌等）
+    if (/^降?\s*[A-Ga-gＡ-Ｇａ-ｇ]?[#b♭♯ｂ]?\s*(?:大调|小调)\s*$/.test(t)) return;
     if (/^(附|副|副歌)\s*\d*\s*$/.test(t)) return;
     // 计算中文字符占比
     var cn = (t.match(/[\u4e00-\u9fff]/g) || []).length;
     var total = t.length;
     if (cn === 0) return;                 // 无中文行丢弃
     if (cn / total < 0.35) return;        // 中文字符占比过低（简谱噪声行）
+    // 清理中文间伪空格（PDF 提取的字符间距被误读为空格，如 "你 好" → "你好"）
+    t = t.replace(/(?<=[\u4e00-\u9fff，。、；：？！“”‘’])\s+(?=[\u4e00-\u9fff，。、；：？！“”‘’])/g, '');
     out.push(t);
   });
   return out.join('\n');
@@ -155,6 +187,9 @@ async function main() {
         extraSrc = LYRICS_EXTRA[extraKey];
         lyrics = extraSrc;
       }
+      // 两路（PDF 文本层 / 旁路 extra）汇合后的统一规范化：
+      // opencc-js 词典未覆盖的异体字与台湾用法词，此处兜底（见 T2S_FINAL）
+      lyrics = normalizeSimplified(lyrics);
 
       var song = {
         no:       totalGlobal,   // 全局连续编号（排序/section）
@@ -171,7 +206,7 @@ async function main() {
       // firstVerse：跳过页眉歌名/调号行，从首个实质歌词行起取第一节前一句
       var lyricLines = lyrics.split('\n').filter(function (l) {
         if (l.trim() === title) return false;            // 页眉重复的歌名
-        if (/^[A-Ga-g](?:[#b♯♭]?)(?:大调|小调)\s*$/.test(l.trim())) return false;
+        if (/^降?\s*[A-Ga-gＡ-Ｇａ-ｇ]?[#b♭♯ｂ]?\s*(?:大调|小调)\s*$/.test(l.trim())) return false;
         return true;
       });
       var flat = lyricLines.join('，').replace(/^[一二三四五六七八九十]+[、．.，]\s*/, '');
