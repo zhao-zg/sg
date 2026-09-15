@@ -114,14 +114,14 @@ async function packMp3(letter) {
   files.forEach(function (f) {
     f.zipEntry = 'resource/MP3/' + letter + '/' + f.relPath;
   });
-  var zipName = 'mp3-' + letter + '.zip';
+  var zipName = 'mp3-' + letter + '-gqbz.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
   var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
   process.stdout.write('  打包 MP3/' + letter + ' (' + files.length + ' 文件, ~' + fmtMB(estSize) + ')...');
   var info = await buildZip(zipPath, files);
   console.log(' → ' + fmtMB(info.sizeBytes));
   return [{
-    id: 'mp3-' + letter,
+    id: 'mp3-' + letter + '-gqbz',
     type: 'mp3',
     book: bookName,
     bookLetter: letter,

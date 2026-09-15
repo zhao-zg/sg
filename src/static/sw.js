@@ -16,6 +16,7 @@ var CORE = [
     './js/resource-pack.js',
     './vendor/localforage.min.js',
     './vendor/jszip.min.js',
+    './vendor/audio-pitch-shifter.min.js',
     './icons/icon-192.png',
     './icons/icon-512.png'
 ];

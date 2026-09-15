@@ -20,6 +20,11 @@
   // ── 状态变量 ─────────────────────────────────────────────────────────────
   var _audio = new Audio();
   _audio.preload = 'auto';
+  // crossOrigin 必须在设置任何 src 之前声明：远程兜底播放跨域 MP3 时，
+  // 无该属性的 <audio> 被 createMediaElementSource 接管后会输出静音（CORS 污染保护）。
+  // 资源站三个域名均已配置 Access-Control-Allow-Origin: *；
+  // blob: URL（离线包）与同源 URL 不受影响。
+  _audio.crossOrigin = 'anonymous';
 
   var _mode = 'once'; // 'once' | 'seq' | 'loop' | 'random'
   try {
@@ -34,6 +39,16 @@
   var _playerShown = false;   // 用户已点击播放，播放条已激活
   var _autoPlayNext = false;  // 顺序/ended 后等下一首 canplay 自动播放
   var _loadId = 0;            // 加载序号，用于丢弃过期的异步回调
+  var _pitchAllowed = false;  // 当前歌曲是否允许变调（按分类是否有 gqbz 伴奏包判定）
+  var _pitchCheckSeq = 0;    // 变调判定竞态序号：切歌时丢弃过期的异步判定
+
+  // ── 变调（升/降调）────────────────────────────────────────────────────────
+  var _semitones = 0;         // 当前半音偏移（-6 ~ +6）
+  var _pitchController = null; // HymnalAudioTranspose controller
+  try {
+    var savedPitch = localStorage.getItem('sg_pitch_semitones');
+    if (savedPitch !== null) _semitones = parseInt(savedPitch, 10) || 0;
+  } catch (e) {}
 
   // ── DOM 引用（懒加载）────────────────────────────────────────────────────
   function _barEl()   { return document.getElementById('sgPlayerBar'); }
@@ -45,6 +60,9 @@
   function _seekEl()  { return document.getElementById('sgPlayerSeek'); }
   function _curEl()   { return document.getElementById('sgPlayerCurTime'); }
   function _durEl()   { return document.getElementById('sgPlayerDuration'); }
+  function _pitchUpEl()   { return document.getElementById('sgPlayerPitchUp'); }
+  function _pitchDownEl() { return document.getElementById('sgPlayerPitchDown'); }
+  function _pitchDispEl()  { return document.getElementById('sgPlayerPitchDisplay'); }
 
   // 拖拽进度期间暂停 timeupdate 更新
   var _seeking = false;
@@ -67,6 +85,86 @@
     if (!seek) return;
     var pct = seek.max > 0 ? (seek.value / seek.max * 100) : 0;
     seek.style.background = 'linear-gradient(to right,var(--brand) ' + pct + '%,var(--border) ' + pct + '%)';
+  }
+
+  // ── 变调控制 ─────────────────────────────────────────────────────────────
+  var PITCH_MIN = -6, PITCH_MAX = 6;
+
+  function _fmtPitch(n) {
+    if (n === 0) return '原调';
+    return (n > 0 ? '+' : '') + n;
+  }
+
+  function _updatePitchDisplay() {
+    var disp = _pitchDispEl();
+    if (disp) disp.textContent = _fmtPitch(_semitones);
+  }
+
+  // 变调控显隐：按当前分类是否有 gqbz 伴奏包（type=mp3 且 id 以 -gqbz 结尾）判定。
+  // 大本(d)/补充本(b)/唱诗人(c) 提供钢琴伴奏包故显示；其余分类（新歌颂咏 x、青年 q、儿童 e）
+  // 无伴奏包，属人声演唱版，变调无意义故隐藏。
+  // 隐藏时仍不重置半音数：变调是播放器级状态，切回有伴奏分类仍生效。
+  // 需读 manifest 判断，异步处理并带竞态序号：切歌后丢弃过期的判定结果。
+  function _updatePitchRowVisibility(letter) {
+    var mySeq = ++_pitchCheckSeq;
+    var row = document.getElementById('sgPlayerPitchRow');
+    // 判定完成前先隐藏，避免上一首歌的显示残留
+    if (row) row.classList.remove('visible');
+    function _apply(allowed) {
+      if (mySeq !== _pitchCheckSeq) return; // 已切歌，丢弃过期判定
+      _pitchAllowed = !!allowed;
+      if (row) {
+        if (_pitchAllowed) row.classList.add('visible');
+        else row.classList.remove('visible');
+      }
+      // 已挂载变调控制器时：无伴奏版强制旁路（0 半音直通），保护人声被误变调；
+      // 有伴奏版则恢复保存的半音数
+      if (_pitchController) {
+        if (!_pitchAllowed) _pitchController.setSemitones(0);
+        else if (_semitones !== 0) _pitchController.setSemitones(_semitones);
+      }
+    }
+    if (!letter || !(win.SongResources && win.SongResources.getManifest)) {
+      _apply(false); return;
+    }
+    win.SongResources.getManifest().then(function (manifest) {
+      var hasGqbz = (manifest.packs || []).some(function (p) {
+        return p.type === 'mp3' && p.bookLetter === letter && /-gqbz$/.test(p.id || '');
+      });
+      _apply(hasGqbz);
+    }).catch(function () { _apply(false); });
+  }
+
+  // 懒加载：首次调用时 attach 变调库到 _audio
+  function _ensurePitchController() {
+    if (_pitchController) return _pitchController;
+    if (win.HymnalAudioTranspose && win.HymnalAudioTranspose.attach) {
+      _pitchController = win.HymnalAudioTranspose.attach(_audio);
+      // 恢复保存的半音数
+      if (_semitones !== 0 && _pitchController) {
+        _pitchController.setSemitones(_semitones);
+      }
+    }
+    return _pitchController;
+  }
+
+  function _setSemitones(n) {
+    n = Math.max(PITCH_MIN, Math.min(PITCH_MAX, n));
+    _semitones = n;
+    try { localStorage.setItem('sg_pitch_semitones', String(n)); } catch (e) {}
+    _updatePitchDisplay();
+    var ctrl = _ensurePitchController();
+    if (ctrl) ctrl.setSemitones(n);
+  }
+
+  function _pitchUp() {
+    if (!_pitchAllowed) return;
+    _setSemitones(_semitones + 1);
+  }
+
+  function _pitchDown() {
+    if (!_pitchAllowed) return;
+    _setSemitones(_semitones - 1);
   }
 
   // ── MP3 路径派生 ─────────────────────────────────────────────────────────
@@ -250,6 +348,17 @@
   _audio.addEventListener('play', _updatePlayBtn);
   _audio.addEventListener('pause', _updatePlayBtn);
 
+  // play 事件时解锁 AudioContext（移动端需用户手势内恢复），
+  // 并补挂载变调控制器：刷新后从 localStorage 恢复的非零半音数
+  // 不会主动触发懒加载挂载，导致「显示 +3 实际播原调」的不一致。
+  // 借 play 时机（肯定有声音要播）补挂载，保证 UI 与 DSP 一致。
+  _audio.addEventListener('play', function () {
+    if (win.HymnalAudioTranspose && win.HymnalAudioTranspose.resume) {
+      win.HymnalAudioTranspose.resume();
+    }
+    if (_semitones !== 0 && !_pitchController) _ensurePitchController();
+  });
+
   _audio.addEventListener('timeupdate', function () {
     if (_seeking) return;
     var seek = _seekEl(), cur = _curEl();
@@ -334,6 +443,8 @@
     _autoPlayNext = false; // load 是全新打开（非导航切歌），清除可能残留的标记
     var mp3 = _pdfToMp3(song && song.path);
     if (!mp3) { _hideBar(); return; }
+    // 变调控显隐：按当前歌曲分类是否有 gqbz 伴奏包判定（异步）
+    var _lm0 = mp3.match(/\/MP3\/([^/]+)\//); _updatePitchRowVisibility(_lm0 ? _lm0[1] : null);
     _currentSong = song;
     var myLoadId = ++_loadId;
     var t = _titleEl();
@@ -377,6 +488,8 @@
     if (catSongList) _catSongListRef = catSongList;
     var mp3 = _pdfToMp3(song && song.path);
     if (!mp3) { _hideBar(); return; }
+    // 变调控显隐：按当前歌曲分类是否有 gqbz 伴奏包判定（异步）
+    var _lm0 = mp3.match(/\/MP3\/([^/]+)\//); _updatePitchRowVisibility(_lm0 ? _lm0[1] : null);
     var wasPlaying = !_audio.paused;
     var shouldPlay = wasPlaying || !!autoPlay || _autoPlayNext;
     _autoPlayNext = false;
@@ -500,6 +613,13 @@
         _updateSeekFill();
       });
     }
+
+    // 升降调按钮
+    var pitchUpBtn = _pitchUpEl();
+    if (pitchUpBtn) pitchUpBtn.addEventListener('click', _pitchUp);
+    var pitchDownBtn = _pitchDownEl();
+    if (pitchDownBtn) pitchDownBtn.addEventListener('click', _pitchDown);
+    _updatePitchDisplay();
   }
 
   // ── 内部：随机导航到指定 song（song-app 注入）──────────────────────────
@@ -518,6 +638,8 @@
     cancelAutoPlay: function () { _autoPlayNext = false; },
     _navigateTo: _navigateTo,   // 由 song-app 覆盖
     registerCat: function (name, letter) { CAT_LETTER[name] = letter; },
+    setSemitones: _setSemitones,
+    getSemitones: function () { return _semitones; },
   };
 
 })(window);

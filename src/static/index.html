@@ -166,6 +166,12 @@
                 .sg-player-btn:active{opacity:.6}
                 .sg-player-mode-btn{padding:2px 8px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:11px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;white-space:nowrap;line-height:1.5}
                 .sg-player-mode-btn:active{opacity:.7}
+                .sg-player-pitch-row{display:none;align-items:center;gap:4px;flex-shrink:0;margin-left:4px}
+                .sg-player-pitch-row.visible{display:flex}
+                .sg-player-pitch-btn{width:26px;height:26px;border-radius:50%;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:14px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;line-height:1;padding:0}
+                .sg-player-pitch-btn{width:26px;height:26px;border-radius:50%;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:14px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;line-height:1;padding:0}
+                .sg-player-pitch-btn:active{opacity:.7}
+                .sg-player-pitch-display{font-size:10px;color:var(--text-muted);min-width:32px;text-align:center;line-height:1;white-space:nowrap}
                 .sg-player-row-controls{display:flex;align-items:center;gap:5px;margin-top:4px}
                 .sg-player-time{font-size:10px;color:var(--text-muted);flex-shrink:0;width:28px;line-height:1}
                 .sg-player-time.end{text-align:right}
@@ -393,6 +399,11 @@
     <div id="sgPlayerBar" class="sg-player-bar">
       <div class="sg-player-row-info">
         <span class="sg-player-title" id="sgPlayerTitle"></span>
+        <div class="sg-player-pitch-row" id="sgPlayerPitchRow">
+          <button id="sgPlayerPitchDown" class="sg-player-pitch-btn" title="降调">−</button>
+          <span class="sg-player-pitch-display" id="sgPlayerPitchDisplay">原调</span>
+          <button id="sgPlayerPitchUp" class="sg-player-pitch-btn" title="升调">+</button>
+        </div>
         <button id="sgPlayerMode" class="sg-player-mode-btn" title="单次">单次</button>
       </div>
       <div class="sg-player-row-controls">
@@ -410,7 +421,7 @@
     <!-- 构建注入 APP_VERSION（main.py 替换），供 pwaCache 无网络建桶 -->
     <script>/* CX_APP_VERSION_INJECT */</script>
     <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
-    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/song-app.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/song-app.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
 
     <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){
@@ -437,7 +448,7 @@
         './css/style.css',
         './js/song-app.js','./js/dev-console.js','./js/theme-toggle.js','./js/speech.js',
         './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/app-update.js',
-        './vendor/localforage.min.js','./vendor/fflate.min.js',
+        './vendor/localforage.min.js','./vendor/fflate.min.js','./vendor/audio-pitch-shifter.min.js',
         './vendor/pdfjs/pdf.min.js','./vendor/pdfjs/pdf.worker.min.js',
         './icons/icon-192.png','./icons/icon-512.png'
     ];
