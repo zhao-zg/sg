@@ -600,7 +600,8 @@
         openPdf(
           { path: path, whitePdf: card.getAttribute('data-white-pdf') || null,
             lyrics: s.lyrics || '', author: s.author || '', thought: s.thought || '',
-            background: s.background || '', scripture: s.scripture || '', catName: _curCatName },
+            background: s.background || '', scripture: s.scripture || '', catName: _curCatName,
+            mp3Path: s.mp3Path || null },
           card.getAttribute('data-label')
         );
       });
