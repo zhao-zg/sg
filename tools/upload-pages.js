@@ -186,6 +186,9 @@ function scanResourceDir(resourceDir) {
     const full = path.join(resourceDir, name);
     const stat = fs.statSync(full);
 
+    // 跳过 .temp 备份目录（与 pack-resources.js 保持一致），避免上传中间产物/繁体备份
+    if (name === '.temp') continue;
+
     if (stat.isDirectory()) {
       if (full === whiteDir) {
         // white/ 目录：只扫描 split/ 子目录，跳过根目录下的整本白版 PDF
