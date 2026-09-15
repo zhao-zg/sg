@@ -256,6 +256,17 @@
   }
 
   /**
+   * 伴奏路径（-gqbz）仅接受 blob: URL（来自 IDB 缓存）。
+   * CDN 兜底 URL 会 404（伴奏文件只在 R2 zip 包内，不在 CDN 文件目录）。
+   * 返回 true 表示该 URL 对伴奏路径无效，应走回退逻辑。
+   */
+  function _gqbzUrlInvalid(mp3, url) {
+    if (!mp3 || mp3.indexOf('-gqbz') === -1) return false;
+    if (!url) return true;
+    return String(url).indexOf('blob:') !== 0;
+  }
+
+  /**
    * 模式切换后按当前 _playMode 重新解析并加载音频源。
    * keepPlaying: 切换前正在播放则续播（保留时间点）；
    * 若目标音频不可用（如伴奏包未下载）：自动回滚到欣赏模式并 toast 提示。
@@ -271,7 +282,7 @@
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
       if (mySeq !== _loadId) return; // 期间又切了歌/模式，丢弃过期结果
-      if (!localUrl) {
+      if (!localUrl || _gqbzUrlInvalid(mp3, localUrl)) {
         if (wantGq) {
           // 伴奏未下载：回滚到欣赏模式，保持人声播放
           _playMode = 'listen';
@@ -294,7 +305,7 @@
     });
   }
 
-  // ── MP3 路径派生 ─────────────────────────────────────────────────────────
+  // ── MP3 路径派生 ───────────────────────────────────────────────────────── ─────────────────────────────────────────────────────────
   // pdf path: "../resource/大本/0/001.pdf"
   // mp3 path: "../resource/MP3/d/0/001.mp3"（人声）
   // mp3 path: "../resource/MP3/d-gqbz/0/001.mp3"（伴奏，useGqbz=true）
@@ -638,7 +649,7 @@
       if (myLoadId !== _loadId) return;
       var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
-      if (!localUrl) {
+      if (!localUrl || _gqbzUrlInvalid(mp3, localUrl)) {
         // 无本地音频：清空上一首残留 src（避免误播）
         try { _audio.pause(); _revokeCurrentAudioUrl(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
         if (navPlay) navPlay.style.display = '';
@@ -696,7 +707,7 @@
       if (myLoadId !== _loadId) return;
       var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
-      if (!localUrl) {
+      if (!localUrl || _gqbzUrlInvalid(mp3, localUrl)) {
         if (navPlay) navPlay.style.display = '';
         // 伴奏模式目标（-gqbz 路径）解析失败 → 回滚进欣赏模式并加载人声
         if (mp3.indexOf('-gqbz') !== -1) {
