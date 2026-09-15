@@ -512,7 +512,7 @@
     _onNavigate = onNavigate || null;
     _catSongListRef = catSongList || null;
     _autoPlayNext = false; // load 是全新打开（非导航切歌），清除可能残留的标记
-    var mp3 = _pdfToMp3(song && song.path);
+    var mp3 = _pdfToMp3(song);
     if (!mp3) { _hideBar(); return; }
     // 变调控显隐：按当前歌曲分类是否有 gqbz 伴奏包判定（异步）
     var _lm0 = mp3.match(/\/MP3\/([^/]+)\//); _updatePitchRowVisibility(_lm0 ? _lm0[1] : null);
@@ -557,7 +557,7 @@
    */
   function updateSong(song, catSongList, autoPlay) {
     if (catSongList) _catSongListRef = catSongList;
-    var mp3 = _pdfToMp3(song && song.path);
+    var mp3 = _pdfToMp3(song);
     if (!mp3) { _hideBar(); return; }
     // 变调控显隐：按当前歌曲分类是否有 gqbz 伴奏包判定（异步）
     var _lm0 = mp3.match(/\/MP3\/([^/]+)\//); _updatePitchRowVisibility(_lm0 ? _lm0[1] : null);

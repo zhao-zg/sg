@@ -72,6 +72,29 @@ var LYRICS_EXTRA = {};
 try { LYRICS_EXTRA = JSON.parse(fs.readFileSync(EXTRA_PATH, 'utf8')); }
 catch (e) { /* 文件缺失时静默跳过旁路注入 */ }
 
+// 歌词替换表：部分选辑歌在大本/补充本/新歌颂咏/青年诗歌/唱诗人中有同名且更完整规整的版本
+// （用户已确认「以名字为准」原则：同标题即同首，选辑 PDF 可能装错内容或提取质量差）
+// 运行时从对应分类 JSON 实时取歌词（不复制文本，避免双份维护）
+// 格式：{ "册-首": { "cat": "分类名", "no": 编号 } }
+const REPLACE_PATH = path.join(__dirname, 'xuanji-lyrics-replace.json');
+var LYRICS_REPLACE = {};
+try { LYRICS_REPLACE = JSON.parse(fs.readFileSync(REPLACE_PATH, 'utf8')); }
+catch (e) { /* 文件缺失时静默跳过替换 */ }
+var REPLACE_CAT_SONGS = {};   // 懒加载缓存：cat -> { no -> song }
+function getReplaceSong(cat, no) {
+  if (!REPLACE_CAT_SONGS[cat]) {
+    var p = path.join(OUTPUT_DIR, cat + '.json');
+    if (!fs.existsSync(p)) return null;
+    try {
+      var data = JSON.parse(fs.readFileSync(p, 'utf8'));
+      var idx = {};
+      (data.songs || []).forEach(function (s) { idx[s.no] = s; });
+      REPLACE_CAT_SONGS[cat] = idx;
+    } catch (e) { REPLACE_CAT_SONGS[cat] = {}; }
+  }
+  return REPLACE_CAT_SONGS[cat][no] || null;
+}
+
 // 分册目录 → 册号（按目录名中第一个数字取）
 function parseBookNo(dirName) {
   var m = dirName.match(/(\d+)/);
@@ -179,9 +202,27 @@ async function main() {
 
       var rawText = DRY_RUN ? '' : await extractText(path.join(bookDir, file));
       var lyrics  = cleanLyrics(rawText);
+      // 乱码噪声过滤：PDF 文本层为自定义字体乱码时会残留 1~几个汉字（如「炽」）
+      // 极短且无标点的「歌词」必非真歌词，清空后回落旁路注入或无文本
+      if (lyrics && lyrics.replace(/[\s\u4e00-\u9fff]/g, '').length === 0 && lyrics.replace(/\s/g, '').length < 10) {
+        lyrics = '';
+      }
+
+      // 歌词替换（最高优先级）：同名的其它分类版本更完整规整时，直接用它的歌词
+      // 注意：因 1-01 的 PDF 已换成正确版本，此时替换同样受益于名字为准原则
+      var extraKey = bookNo + '-' + String(subNo).padStart(2, '0');
+      var replaceTag = '';
+      var rep = LYRICS_REPLACE[extraKey];
+      if (rep) {
+        var srcSong = getReplaceSong(rep.cat, rep.no);
+        var repLyric = srcSong && srcSong.lyrics;
+        if (repLyric) {
+          lyrics = repLyric;
+          replaceTag = ' (替换:' + rep.cat + ' ' + rep.no + ')';
+        }
+      }
 
       // 旁路注入：PDF 提取为空（扫描版）时按「册-首」查 extra 文件
-      var extraKey = bookNo + '-' + String(subNo).padStart(2, '0');
       var extraSrc = '';
       if (!lyrics && LYRICS_EXTRA[extraKey]) {
         extraSrc = LYRICS_EXTRA[extraKey];
@@ -221,7 +262,8 @@ async function main() {
 
       songs.push(song);
       console.log('  [' + bookNo + '-' + String(subNo).padStart(2, '0') + '] ' + title +
-        (extraSrc ? ' (旁路注入)' : '') +
+        replaceTag +
+        (extraSrc && !replaceTag ? ' (旁路注入)' : '') +
         (song.hasText ? '' : ' (无文本)') + (hasMp3 ? '' : ' (无MP3)'));
     }
   }
