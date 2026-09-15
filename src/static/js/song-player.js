@@ -255,16 +255,9 @@
     return l.slice(-5) === '-gqbz' ? l.slice(0, -5) : l;
   }
 
-  /**
-   * 伴奏路径（-gqbz）仅接受 blob: URL（来自 IDB 缓存）。
-   * CDN 兜底 URL 会 404（伴奏文件只在 R2 zip 包内，不在 CDN 文件目录）。
-   * 返回 true 表示该 URL 对伴奏路径无效，应走回退逻辑。
-   */
-  function _gqbzUrlInvalid(mp3, url) {
-    if (!mp3 || mp3.indexOf('-gqbz') === -1) return false;
-    if (!url) return true;
-    return String(url).indexOf('blob:') !== 0;
-  }
+  // 伴奏（-gqbz）音频已同步上传 CDN 文件目录，resolveAudio 返回的
+  // blob:（IDB 离线缓存）与 CDN URL（在线播放）均为有效源。
+  // 个别诗歌无伴奏录音（CDN 404）由 _audio error 事件兜底回滚欣赏模式。
 
   /**
    * 模式切换后按当前 _playMode 重新解析并加载音频源。
@@ -282,16 +275,16 @@
       : Promise.resolve(null);
     resolveP.then(function (localUrl) {
       if (mySeq !== _loadId) return; // 期间又切了歌/模式，丢弃过期结果
-      if (!localUrl || _gqbzUrlInvalid(mp3, localUrl)) {
+      if (!localUrl) {
         if (wantGq) {
-          // 伴奏未下载：回滚到欣赏模式，保持人声播放
+          // 本地无缓存且 CDN 不可达：回滚到欣赏模式，保持人声播放
           _playMode = 'listen';
           try { localStorage.setItem('sg_play_mode_toggle', 'listen'); } catch (e) {}
           _updateModeToggleBtn();
           var row = document.getElementById('sgPlayerPitchRow');
           if (row) row.classList.remove('visible');
           if (_pitchController) _pitchController.setSemitones(0);
-          _toast('伴奏音频未下载，请先前往资源管理下载');
+          _toast('伴奏音频不可用，已切回欣赏模式');
         }
         return;
       }
@@ -365,7 +358,8 @@
 
   // 伴奏音频不可用时的回退：回滚到欣赏模式并尝试加载人声版。
   // 场景：load()/updateSong() 时伴奏模式目标音频解析失败
-  //（伴奏包未下载 / 该分类本无伴奏包）。人声解析也失败则走既有 _handleNoAudio 提示。
+  //（本地无缓存且 CDN 不可达 / 该分类本无伴奏包）。
+  // 人声解析也失败则走既有 _handleNoAudio 提示。
   function _fallbackToListen(song, myLoadId, navPlay, shouldPlay) {
     _playMode = 'listen';
     try { localStorage.setItem('sg_play_mode_toggle', 'listen'); } catch (e) {}
@@ -486,9 +480,37 @@
   });
 
   _audio.addEventListener('error', function () {
-    // 仅当 error 属于当前加载时才隐藏；过期 error（旧 src 中断等）不影响新歌曲
-    // 通过 _loadId 在 load/updateSong 中递增，此处无法判断归属，
-    // 改为：仅清空 src 和暂停，不隐藏导航播放按钮
+    // 伴奏在线地址 404 兑底：个别诗歌本无伴奏录音（resolve 阶段 CDN URL
+    // 看似可用、实际不存在），加载报 error 后回滚欣赏模式并恢复人声。
+    // 切歌后 _currentMp3Rel 已换为新歌人声路径，不会误触发。
+    if (_playMode === 'accompany' && _currentMp3Rel &&
+        _currentMp3Rel.indexOf('-gqbz') !== -1 && _currentSong) {
+      _playMode = 'listen';
+      try { localStorage.setItem('sg_play_mode_toggle', 'listen'); } catch (e) {}
+      _updateModeToggleBtn();
+      var row = document.getElementById('sgPlayerPitchRow');
+      if (row) row.classList.remove('visible');
+      if (_pitchController) _pitchController.setSemitones(0);
+      _toast('本诗歌暂无伴奏，已切回欣赏模式');
+      ++_loadId; // 使进行中的 load/updateSong 回调过期，避免旧解析结果覆盖本次回退
+      var myErrSeq = _loadId;
+      var gqSong = _currentSong;
+      var resume = _playerShown; // 用户处于播放会话中 → 自动续播人声
+      var listenMp3 = _pdfToMp3(gqSong, false);
+      if (!listenMp3 || !(win.SongResources && win.SongResources.resolveAudio)) return;
+      win.SongResources.resolveAudio(listenMp3).then(function (listenUrl) {
+        if (myErrSeq !== _loadId) return; // 期间又切了歌，丢弃过期回退
+        if (!listenUrl) return;
+        _setAudioSrc(listenMp3, listenUrl);
+        if (resume) {
+          _showBar();
+          _audio.play().catch(function () {});
+        }
+      });
+      return;
+    }
+    // 其余 error：仅暂停，不隐藏导航播放按钮
+    // （过期 error 无法判断归属，不能贸然隐藏/切歌）
     _audio.pause();
   });
 
@@ -649,8 +671,8 @@
       if (myLoadId !== _loadId) return;
       var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
-      if (!localUrl || _gqbzUrlInvalid(mp3, localUrl)) {
-        // 无本地音频：清空上一首残留 src（避免误播）
+      if (!localUrl) {
+        // 无本地音频且 CDN 不可达：清空上一首残留 src（避免误播）
         try { _audio.pause(); _revokeCurrentAudioUrl(); _audio.removeAttribute('src'); _audio.load(); } catch (e) {}
         if (navPlay) navPlay.style.display = '';
         // 伴奏模式目标（-gqbz 路径）解析失败 → 回滚欣赏模式并加载人声
@@ -707,7 +729,7 @@
       if (myLoadId !== _loadId) return;
       var navPlay = document.getElementById('sgBtnPlay');
       if (navPlay) { navPlay.disabled = false; navPlay.style.opacity = ''; }
-      if (!localUrl || _gqbzUrlInvalid(mp3, localUrl)) {
+      if (!localUrl) {
         if (navPlay) navPlay.style.display = '';
         // 伴奏模式目标（-gqbz 路径）解析失败 → 回滚进欣赏模式并加载人声
         if (mp3.indexOf('-gqbz') !== -1) {
