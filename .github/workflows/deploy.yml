@@ -12,6 +12,7 @@ on:
       - 'tools/scan-songs.js'
       - 'tools/merge-hymn-info.js'
       - 'package.json'
+      - 'changelog.json'
       - '.github/workflows/deploy.yml'
       # - 'resource/**'  # sg-resource 已禁用自动部署，需本地手动发布
   workflow_dispatch:

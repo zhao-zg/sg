@@ -58,8 +58,19 @@ def copy_static():
     print('✓ src/static → output/')
 
 
+def copy_changelog():
+    """将根目录 changelog.json 复制到 output/（供 App/PWA 检查更新时拉取更新内容）。
+    与 src/static 不同，changelog.json 位于仓库根目录，需单独复制。"""
+    src = ROOT / 'changelog.json'
+    if not src.exists():
+        print('⚠ 根目录 changelog.json 不存在，跳过复制')
+        return
+    shutil.copy2(src, OUTPUT / 'changelog.json')
+    print('✓ changelog.json 已复制到 output/')
+
+
 def copy_functions():
-    """复制 functions/（Pages Function 服务端伪装拦截）到 output/functions/，
+    """输出 functions/（Pages Function 服务端伪装拦截）到 output/functions/，
     wrangler pages deploy output 会自动识别部署目录内的 functions 目录。"""
     fn_src = ROOT / 'functions'
     fn_dst = OUTPUT / 'functions'
@@ -261,6 +272,7 @@ if __name__ == '__main__':
     print('🔨 开始构建诗歌 App...')
     generate_app_config()
     copy_static()
+    copy_changelog()
     copy_functions()
     copy_pdfjs()
     copy_templates()

@@ -1,8 +1,8 @@
 // ── Pages Function: 服务端伪装拦截 ──
 // 未验证访客：返回自包含伪装页（零外部资源引用），不触发任何 JS/CSS 请求
 // 验证方式：URL 含 ?zzg 参数、或 Cookie cx_access=ok
-// 放行例外（APK/App 内检查更新与跨域拉取需要）：version.json、image/zanzhu-*
-// （sg 无 changelog.json 分发；诗歌正文/资源走 sw.js 缓存与 sg-resource CDN，不在主站例外内）
+// 放行例外（APK/App 内检查更新与跨域拉取需要）：version.json、changelog.json、image/zanzhu-*
+// （changelog.json 由构建时复制到 output/，App/PWA 检查更新时拉取更新内容；诗歌正文/资源走 sw.js 缓存与 sg-resource CDN，不在主站例外内）
 
 const COOKIE_NAME = 'cx_access';
 const COOKIE_VALUE = 'ok';
@@ -21,6 +21,7 @@ function isVerified(request, url) {
 // 判断是否为放行例外（APK 更新检查与 App 跨域拉取需要的资源）
 function isExempt(path) {
   if (path === '/version.json') return true;
+  if (path === '/changelog.json') return true;
   // 赞助二维码：App 运行时基于 appPages CDN 远程拉取
   if (path.startsWith('/image/zanzhu-')) return true;
   return false;
