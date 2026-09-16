@@ -85,6 +85,13 @@ def http_get(url, referer=None, timeout=40, retries=3):
                 req.add_header("Referer", referer)
             with urllib.request.urlopen(req, timeout=timeout, context=SSL) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            # 404/403/410 等确定性失败不重试，直接抛出
+            if e.code in (404, 403, 410):
+                raise
+            if attempt == retries - 1:
+                raise
+            time.sleep(1.2 * (attempt + 1))
         except Exception:
             if attempt == retries - 1:
                 raise
@@ -594,6 +601,14 @@ def main():
         return [f"{BASE}/data/hymns/pdf/{primary}/{w['orig_id']}.pdf",
                 f"{BASE}/data/hymns/pdf/{secondary}/{w['orig_id']}.pdf"]
 
+    def try_direct(url, referer, min_size, timeout=60):
+        """单 URL 下载；失败/过小返回 None，404 快速失败不重试"""
+        try:
+            raw = http_get(url, referer=referer, timeout=timeout, retries=1)
+            return raw if len(raw) >= min_size else None
+        except Exception:
+            return None
+
     all_songs = list(mapping.items()) + list(new_assign.items())
     total = len(all_songs)
     for idx, (no, w) in enumerate(all_songs, 1):
@@ -607,16 +622,13 @@ def main():
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 saved = False
                 for url in pdf_urls(w):
-                    try:
-                        raw = http_get(url, referer=BASE + "/hymns/", timeout=30)
-                        if len(raw) > 5000:
-                            with open(dest, "wb") as f:
-                                f.write(raw)
-                            ok += 1
-                            saved = True
-                            break
-                    except Exception:
-                        continue
+                    raw = try_direct(url, BASE + "/hymns/", 5000, timeout=15)
+                    if raw:
+                        with open(dest, "wb") as f:
+                            f.write(raw)
+                        ok += 1
+                        saved = True
+                        break
                 if not saved:
                     print(f"  [PDF] {no} 无法下载（两个路径均失败）", flush=True)
                     fail += 1
@@ -628,13 +640,14 @@ def main():
             else:
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 try:
-                    raw = http_get(w["audio_url"], referer=REFERER, timeout=60)
-                    if len(raw) > 100000:
+                    raw = try_direct(w["audio_url"], REFERER, 100000, timeout=45)
+                    if raw:
                         with open(dest, "wb") as f:
                             f.write(raw)
                         ok += 1
                     else:
-                        print(f"  [MP3] {no} 过小 ({len(raw)}B), skip", flush=True)
+                        print(f"  [MP3] {no} 下载结果过小或失败", flush=True)
+                        fail += 1
                 except Exception as e:
                     print(f"  [MP3] {no} 失败: {e}", flush=True)
                     fail += 1
@@ -642,8 +655,9 @@ def main():
 
     print("\n下载完成: 成功 {}, 失败 {}, 跳过 {}".format(ok, fail, skipped), flush=True)
 
-    # 6. 歌词 + 写 a106
-    write_a106(local, mapping, new_assign, meta)
+    # 6. 歌词 + 写 a106（仅在非 mp3-only 时重写，避免二次匹配）
+    if not mp3_only:
+        write_a106(local, mapping, new_assign, meta)
 
 
 def write_a106(local, mapping, new_assign, meta):

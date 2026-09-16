@@ -45,6 +45,7 @@
     q: '青年诗歌', e: '儿童诗歌', c: '唱诗人',
     white: '白版合集', all: '蓝版PDF合集',
     xuanji: '唱诗人选辑',
+    tehui: '特会标语诗歌',
   };
 
   // ── 全局网络可达性（延迟探测：启动时不再无条件发起，改为首次使用时才检测）────────
@@ -1115,6 +1116,10 @@
         prefixList.push('resource/' + _pinyin + '/');
       } else if (pack.type === 'xuanji') {
         prefixList.push('resource/唱诗人选辑/');
+      } else if (pack.type === 'tehui') {
+        prefixList.push('resource/特会标语诗歌/tehuibiaoyushige/');
+        prefixList.push('resource/特会标语诗歌/t/');
+        prefixList.push('resource/特会标语诗歌/res/');
       } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
         ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
           prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
@@ -1543,7 +1548,7 @@
           }
         });
         // 排序：PDF 类（pdf-all / pdf / pdf-white）在前，MP3 在后
-        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3, 'mp3-gqbz': 3, 'xuanji': 4, 'combined': 5 };
+        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3, 'mp3-gqbz': 3, 'xuanji': 4, 'tehui': 4, 'combined': 5 };
         installedPacks.sort(function (a, b) {
           var oa = (_typeOrder[a.type] !== undefined ? _typeOrder[a.type] : 5);
           var ob = (_typeOrder[b.type] !== undefined ? _typeOrder[b.type] : 5);
@@ -1556,6 +1561,7 @@
           if (p.type === 'pdf-white') return '📄 ' + BOOK_NAMES['white'] + ' PDF';
           if (p.type === 'pdf-all' || p.type === 'pdf') return '📘 ' + (BOOK_NAMES[p.bookLetter] || BOOK_NAMES['all'] || p.id) + ' PDF';
           if (p.type === 'xuanji') return '🎶 ' + (p.book || BOOK_NAMES[p.bookLetter] || p.id);
+          if (p.type === 'tehui') return '🎶 ' + (p.book || BOOK_NAMES[p.bookLetter] || p.id);
           if (p.type === 'combined') return '📦 ' + (p.book || p.id);
           return p.name || p.id;
         }
@@ -1606,6 +1612,12 @@
             if (p.type === 'mp3-gqbz') { filePrefixes.push('resource/MP3/' + p.bookLetter + '-gqbz/'); return; }
             if (p.type === 'pdf-white') { filePrefixes.push('resource/white/'); return; }
             if (p.type === 'xuanji') { filePrefixes.push('resource/唱诗人选辑/'); return; }
+            if (p.type === 'tehui') {
+              filePrefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
+              filePrefixes.push('resource/特会标语诗歌/t/');
+              filePrefixes.push('resource/特会标语诗歌/res/');
+              return;
+            }
             if (p.type === 'combined') {
               var _pinyin = p.pinyin || p.id;
               filePrefixes.push('resource/MP3/' + p.bookLetter + '/');
@@ -1893,7 +1905,7 @@
     getManifest().then(function (manifest) {
       var packs = manifest.packs || [];
       var bookLetters = ['d', 'b', 'x', 'q', 'e', 'c'];
-      var mp3Groups = {}, pdfGroups = {}, combinedGroups = {}, xuanjiGroups = {};
+      var mp3Groups = {}, pdfGroups = {}, combinedGroups = {}, xuanjiGroups = {}, tehuiGroups = {};
       packs.forEach(function (p) {
         if (p.type === 'mp3' || p.type === 'mp3-gqbz') {
           if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
@@ -1907,6 +1919,9 @@
         } else if (p.type === 'xuanji') {
           if (!xuanjiGroups[p.bookLetter]) xuanjiGroups[p.bookLetter] = [];
           xuanjiGroups[p.bookLetter].push(p);
+        } else if (p.type === 'tehui') {
+          if (!tehuiGroups[p.bookLetter]) tehuiGroups[p.bookLetter] = [];
+          tehuiGroups[p.bookLetter].push(p);
         } else if (p.type === 'combined') {
           var _key = p.pinyin || p.id;
           if (!combinedGroups[_key]) combinedGroups[_key] = [];
@@ -1920,6 +1935,9 @@
       });
       Object.keys(xuanjiGroups).forEach(function (key) {
         _renderPackRow(dlg, 'xuanji-' + key, xuanjiGroups[key]);
+      });
+      Object.keys(tehuiGroups).forEach(function (key) {
+        _renderPackRow(dlg, 'tehui-' + key, tehuiGroups[key]);
       });
       Object.keys(combinedGroups).forEach(function (key) {
         _renderPackRow(dlg, 'combined-' + key, combinedGroups[key]);
@@ -1976,7 +1994,7 @@
           if (titleEl) titleEl.title = '已选线路：' + _r2SelectedLabel;
         }
         var bookLetters = ['d','b','x','q','e','c'];
-        var mp3Groups = {}, pdfGroups = {}, combinedGroups = {}, xuanjiGroups = {};
+        var mp3Groups = {}, pdfGroups = {}, combinedGroups = {}, xuanjiGroups = {}, tehuiGroups = {};
         packs.forEach(function (p) {
           if (p.type === 'mp3' || p.type === 'mp3-gqbz') {
             if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
@@ -1990,6 +2008,9 @@
           } else if (p.type === 'xuanji') {
             if (!xuanjiGroups[p.bookLetter]) xuanjiGroups[p.bookLetter] = [];
             xuanjiGroups[p.bookLetter].push(p);
+          } else if (p.type === 'tehui') {
+            if (!tehuiGroups[p.bookLetter]) tehuiGroups[p.bookLetter] = [];
+            tehuiGroups[p.bookLetter].push(p);
           } else if (p.type === 'combined') {
             var _ckey = p.pinyin || p.id;
             if (!combinedGroups[_ckey]) combinedGroups[_ckey] = [];
@@ -2015,11 +2036,23 @@
           '</div>';
         }
 
-        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）→ 唱诗人选辑 → 综合包 ──
+        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）→ 唱诗人选辑 → 特会标语 → 综合包 ──
         if (pdfGroups['all'])   html += _row('pdf-all',   '📘 ' + BOOK_NAMES['all'],  'PDF');
         if (pdfGroups['white']) html += _row('pdf-white', '📄 ' + BOOK_NAMES['white'], 'PDF');
         bookLetters.forEach(function (letter) {
           if (mp3Groups[letter]) html += _row('mp3-' + letter, '🎵 ' + (BOOK_NAMES[letter] || letter), 'MP3');
+        });
+        Object.keys(xuanjiGroups).forEach(function (key) {
+          var x0 = xuanjiGroups[key][0];
+          html += _row('xuanji-' + key, '🎶 ' + (x0.book || BOOK_NAMES[key] || key), '选辑');
+        });
+        Object.keys(tehuiGroups).forEach(function (key) {
+          var t0 = tehuiGroups[key][0];
+          html += _row('tehui-' + key, '🎶 ' + (t0.book || BOOK_NAMES[key] || key), '标语');
+        });
+        Object.keys(combinedGroups).forEach(function (key) {
+          var p0 = combinedGroups[key][0];
+          html += _row('combined-' + key, '📦 ' + (p0.book || key), '综合包');
         });
         Object.keys(xuanjiGroups).forEach(function (key) {
           var x0 = xuanjiGroups[key][0];
@@ -2044,6 +2077,9 @@
         });
         Object.keys(xuanjiGroups).forEach(function (key) {
           _renderPackRow(dlg, 'xuanji-' + key, xuanjiGroups[key]);
+        });
+        Object.keys(tehuiGroups).forEach(function (key) {
+          _renderPackRow(dlg, 'tehui-' + key, tehuiGroups[key]);
         });
         Object.keys(combinedGroups).forEach(function (key) {
           _renderPackRow(dlg, 'combined-' + key, combinedGroups[key]);
@@ -2121,14 +2157,15 @@
     });
   }
 
-  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white" | "combined-{pinyin}" | "xuanji-{letter}"
+  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white" | "combined-{pinyin}" | "xuanji-{letter}" | "tehui-{letter}"
   function _resolvePacksForRow(rowKey, allPacks) {
-    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white'] | ['combined','xxx'] | ['xuanji','xuanji']
-    var type   = parts[0];                  // 'mp3' | 'pdf' | 'combined' | 'xuanji'
-    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white' | 'tehuibiaoyushige' | 'xuanji'
+    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white'] | ['combined','xxx'] | ['xuanji','xuanji'] | ['tehui','tehui']
+    var type   = parts[0];                  // 'mp3' | 'pdf' | 'combined' | 'xuanji' | 'tehui'
+    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white' | 'tehuibiaoyushige' | 'xuanji' | 'tehui'
     return allPacks.filter(function (p) {
       if (type === 'combined')  return p.type === 'combined'  && (p.pinyin || p.id) === letter;
       if (type === 'xuanji')    return p.type === 'xuanji'    && p.bookLetter === letter;
+      if (type === 'tehui')     return p.type === 'tehui'     && p.bookLetter === letter;
       if (type === 'mp3')       return (p.type === 'mp3' || p.type === 'mp3-gqbz') && p.bookLetter === letter;
       if (letter === 'white')   return p.type === 'pdf-white';
       if (letter === 'all')     return p.type === 'pdf'       && p.bookLetter === 'all';
@@ -2156,6 +2193,10 @@
               prefixes.push('resource/white/');
             } else if (p.type === 'xuanji') {
               prefixes.push('resource/唱诗人选辑/');
+            } else if (p.type === 'tehui') {
+              prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
+              prefixes.push('resource/特会标语诗歌/t/');
+              prefixes.push('resource/特会标语诗歌/res/');
             } else if (p.type === 'combined') {
               // combined 包同时包含 MP3 和 PDF（pinyin 路径）两类文件
               prefixes.push('resource/MP3/' + p.bookLetter + '/');
@@ -2731,6 +2772,7 @@
               else if (p.type === 'mp3-gqbz') prefix = 'resource/MP3/' + p.bookLetter + '-gqbz/';
               else if (p.type === 'pdf-white') prefix = 'resource/white/';
               else if (p.type === 'xuanji')   prefix = 'resource/唱诗人选辑/';
+              else if (p.type === 'tehui')    prefix = 'resource/特会标语诗歌/';
               else prefix = 'resource/' + (p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter) + '/';
               if (importedKeys.some(function (k) { return k.indexOf(prefix) === 0; })) {
                 inferred[p.id] = { packId: p.id, installedAt: now };
@@ -2893,6 +2935,10 @@
       prefixes.push('resource/' + (pack.pinyin || pack.id) + '/');
     } else if (pack.type === 'xuanji') {
       prefixes.push('resource/唱诗人选辑/');
+    } else if (pack.type === 'tehui') {
+      prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
+      prefixes.push('resource/特会标语诗歌/t/');
+      prefixes.push('resource/特会标语诗歌/res/');
     } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
       ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
         prefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');

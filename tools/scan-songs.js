@@ -27,10 +27,10 @@ const OUTPUT_DIR = path.join(ROOT, 'output', 'songs');
 const CATEGORY_ORDER = ['\u5927\u672c', '\u8865\u5145\u672c', '\u65b0\u6b4c\u9882\u548f', '\u9752\u5e74\u8bd7\u6b4c', '\u5150\u7ae5\u8bd7\u6b4c', '\u5531\u8bd7\u4eba', '\u7279\u4f1a\u6807\u8bed'];
 
 // 不参与扫描的目录：非诗歌分类的资源目录，以及由其他脚本生成的分类
-const SKIP_DIRS = ['MP3', 'white', 'raw', '\u7efc\u5408\u5305', '.temp', '\u5531\u8bd7\u4eba\u9009\u8f91'];
+const SKIP_DIRS = ['MP3', 'white', 'raw', '\u7efc\u5408\u5305', '.temp', '\u5531\u8bd7\u4eba\u9009\u8f91', '\u7279\u4f1a\u6807\u8bed\u8bd7\u6b4c'];
 
 // 不是 scan-songs 生成、但需要并入 index.json 元信息的分类（如唱诗人选辑由 scan-xuanji.js 生成）
-const EXTERNAL_CATS = ['\u5531\u8bd7\u4eba\u9009\u8f91'];
+const EXTERNAL_CATS = ['\u5531\u8bd7\u4eba\u9009\u8f91', '\u7279\u4f1a\u6807\u8bed\u8bd7\u6b4c'];
 
 // 不属于本次扫描分类、但 output/songs/ 已存在的其他分类 JSON（保留它们的元信息）
 function mergeExternalCats(categories) {

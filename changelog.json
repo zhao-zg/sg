@@ -88,5 +88,14 @@
       "修复 slotStale 守卫引用未定义变量 pdfPath 导致 ReferenceError：简化为仅代数守卫",
       "修复骨架 div 未清除导致 PDF canvas 被推到骨架下方显示空白：_ensurePdfDoc 回调开头清空 innerHTML"
     ]
+  },
+  "0.4.4": {
+    "date": "2026-09-16",
+    "new": [
+      "特会标语诗歌独立分类：从综合包迁移至主目录，App 内可直接搜索浏览使用（无需下载综合包）",
+      "新增 tools/scan-tehui.js 扫描脚本，解析 a106.txt 生成分类 JSON（158 首）",
+      "pack-resources.js 新增 packTehui() 打包函数，支持特会标语诗歌独立资源包",
+      "资源来源更新为 bibletool.online，a106.txt 更新至 158 首"
+    ]
   }
 }
