@@ -81,5 +81,12 @@
       "删除孤儿函数 renderPdf（约 290 行死代码）及僵尸参数 dragInner",
       "删除重复的 touchend 监听器、未使用变量 _SLOTS，修正 touchstart 缩进"
     ]
+  },
+  "0.4.3": {
+    "date": "2026-09-16",
+    "fix": [
+      "修复 slotStale 守卫引用未定义变量 pdfPath 导致 ReferenceError：简化为仅代数守卫",
+      "修复骨架 div 未清除导致 PDF canvas 被推到骨架下方显示空白：_ensurePdfDoc 回调开头清空 innerHTML"
+    ]
   }
 }

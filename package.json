@@ -1,6 +1,6 @@
 {
   "name": "zzg-sg-app",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "诗歌 App",
   "scripts": {
     "scan:songs": "node tools/scan-songs.js",

@@ -170,13 +170,13 @@
   // ── 工具：分类前缀 ──────────────────────────────────────────────────────
   var CAT_PREFIX = {
     '大本': 'D', '补充本': 'B', '新歌颂咏': 'X',
-    '青年诗歌': 'Q', '儿童诗歌': 'E', '唱诗人': 'C', '特会标语': 'T',
+    '青年诗歌': 'Q', '儿童诗歌': 'E', '唱诗人': 'C', '特会标语诗歌': 'T',
     '唱诗人选辑': ''
   };
   // 分类字母（用于资源包下载提示）
   var _CAT_LETTERS = {
     '大本':'d','补充本':'b','新歌颂咏':'x','青年诗歌':'q','儿童诗歌':'e','唱诗人':'c','white':'white',
-    '唱诗人选辑':'xuanji'
+    '唱诗人选辑':'xuanji','特会标语诗歌':'tehui'
   };
   function getCatPrefix(name) {
     // 显式空串（如唱诗人选辑）也是合法前缀，不能因 falsy 回退到首字符
@@ -2360,7 +2360,7 @@
     // 槽位局部守卫：渲染启动时记下代数，逐页追加前校验（slot 未传则退化为仅 token 守卫）
     var gen = slot ? _slotRenderGen[slot] : 0;
     function slotStale() {
-      return slot ? (gen !== _slotRenderGen[slot] || _slotSongPath[slot] !== pdfPath) : false;
+      return slot ? gen !== _slotRenderGen[slot] : false;
     }
     if (firstN > 1 && wrap) {
       // drag 复用：已有预填页高度计入累积（供 waitForFill 判定）
@@ -2465,6 +2465,7 @@
     // 复用 _ensurePdfDoc 获取 doc（不重复 getDocument，与预加载/拖拽共享在飞去重）
     _ensurePdfDoc(pdfPath, function (pdf) {
       if (!pdf || stale()) return; // 放弃且不动 DOM：新渲染已接管该槽
+      inner.innerHTML = ''; // 清除骨架，准备渲染真实内容
       var cached = _pdfPageCache[pdfPath] || null;
       var estH = cached ? (cached.canvas.height / (cached.dpr || 1)) * pdf.numPages : 0;
       var needFill = cached && estH >= window.innerHeight; // 等积累高度填屏再触发
