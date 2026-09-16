@@ -51,6 +51,7 @@
   var _songScrollTop = {};       // pdfPath → scrollTop，每首歌滚动位置独立（轮换槽位时恢复）
   var _settleTimer = null;       // _settleShift 的动画结算定时器句柄（_centerCarousel 需清除，防旧结算覆盖新导航）
   var _slotRenderGen = { left: 0, center: 0, right: 0 }; // 每槽渲染代数：槽位歌曲重新分配时自增，守卫旧渲染回调
+  var _slotRenderDone = { left: 0, center: 0, right: 0 }; // 每槽渲染完成代数：渲染链全部完成且未失效时记录，用于判定槽内容是否完整
 
   function _revealApp() {
     if (_appShown) return;
@@ -2490,8 +2491,11 @@
         // 关键：此前 _centerCarousel 在渲染启动时同步设置 scrollTop，会被 renderAllPages
         // 异步 append canvas 覆盖（canvas 渐进填充导致 scrollTop 回落），故必须等渲染链结束后恢复。
         // 渲染被取代（stale）时不触碰 DOM：新渲染已接管该槽，滚动恢复由新渲染的 onDone 负责。
-        if (!stale() && _songScrollTop[pdfPath] != null) {
-          inner.scrollTop = _songScrollTop[pdfPath];
+        if (!stale()) {
+          _slotRenderDone[slot] = gen; // 记录本槽渲染完成代数（内容完整，可安全搬运）
+          if (_songScrollTop[pdfPath] != null) {
+            inner.scrollTop = _songScrollTop[pdfPath];
+          }
         }
       }, slot);
     });
@@ -2568,10 +2572,16 @@
   }
 
   /** 同步搬运槽内容：把 from 槽的 canvas 全部移动到 to 槽（DOM 移动，无闪烁）。
-   *  同时迁移槽位状态（_slotSongIdx/_slotSongPath），并把歌曲滚动位置记入 path 级记忆。 */
+   *  同时迁移槽位状态（_slotSongIdx/_slotSongPath），并把歌曲滚动位置记入 path 级记忆。
+   *  返回 from 槽内容是否完整（渲染链已全部完成）：false 表示内容未就绪（骨架/部分页），
+   *  调用方（_settleShift）需对进入视口的槽发起重渲染自愈，防快速连滑搬空中心。
+   *  另：作废 from 槽进行中渲染（gen++），防其继续向原槽 append 污染已轮换的槽。 */
   function _moveSlotContent(from, to) {
     var fEl = _slotEl(from), tEl = _slotEl(to);
-    if (!fEl || !tEl) return;
+    if (!fEl || !tEl) return true; // 槽缺失视为完整（无操作）
+    var complete = _slotRenderDone[from] === _slotRenderGen[from]; // 渲染链完成且未被取代
+    _slotRenderGen[from]++; // 作废 from 槽进行中渲染：内容已搬走，其继续 append 会污染原槽
+    _slotRenderDone[from] = 0;
     // 先记录 from 槽当前滚动位置（轮换前最后状态），写入 path 级记忆（无条件覆盖：每次切走保存最新位置）
     var fromPath = _slotSongPath[from];
     if (fromPath) _songScrollTop[fromPath] = fEl.scrollTop;
@@ -2584,6 +2594,7 @@
     _slotSongPath[to] = _slotSongPath[from];
     _slotSongIdx[from] = -1;
     _slotSongPath[from] = null;
+    return complete;
   }
 
   /** 松手/程序化结算：按提交方向切换歌曲。
@@ -2615,11 +2626,19 @@
       if (commitDir > 0) {
         // 下一首：C(旧) → L，R(旧) → C
         _moveSlotContent('center', 'left');
-        _moveSlotContent('right', 'center');
+        var cComplete = _moveSlotContent('right', 'center');
+        if (!cComplete) {
+          // 快速连滑竞态：right 渲染未完成即被搬入中心（内容为空/部分），立即重渲染中心自愈
+          _renderCarouselAsync('center', _slotSongPath.center);
+        }
       } else {
         // 上一首：C(旧) → R，L(旧) → C
         _moveSlotContent('center', 'right');
-        _moveSlotContent('left', 'center');
+        var cComplete2 = _moveSlotContent('left', 'center');
+        if (!cComplete2) {
+          // 快速连滑竞态：left 渲染未完成即被搬入中心，立即重渲染中心自愈
+          _renderCarouselAsync('center', _slotSongPath.center);
+        }
       }
       // 3) 视口归中，立即显示新歌（无闪烁）
       _setTrackX(0, false);
