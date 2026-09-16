@@ -39,6 +39,18 @@
   // 空闲自愈调度锁：防止同一 token 下重复安排相邻歌预渲染的重试回调
   var _prefetchRetryScheduled = false;
 
+  // ── 三页常驻轮播槽位状态 ────────────────────────────────────────────────
+  // 轨道三个槽：left/center/right，各对应一首歌（或空）。
+  // _slotSongPath[slot]：该槽当前渲染的 PDF 路径（未渲染为 null）
+  // _slotSongIdx[slot]：该槽对应的 _catSongList 索引（-1 表示空/越界）
+  var _SLOTS = ['left', 'center', 'right'];
+  var _slotSongIdx = { left: -1, center: -1, right: -1 };
+  var _slotSongPath = { left: null, center: null, right: null };
+  var _trackOffset = 0;          // 轨道当前 translateX（单位 px，0=显示 center 槽）
+  var _activeSlot = 'center';    // 当前处于视口的槽位
+  var _trackEl = null;           // .sg-carousel-track 元素
+  var _songScrollTop = {};       // pdfPath → scrollTop，每首歌滚动位置独立（轮换槽位时恢复）
+
   function _revealApp() {
     if (_appShown) return;
     _appShown = true;
@@ -712,8 +724,10 @@
         '<button class="sg-viewer-gear" id="sgBtnGear" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6M1 12h6m6 0h6"/><path d="M4.2 4.2l4.3 4.3m5.5 5.5l4.3 4.3M4.2 19.8l4.3-4.3m5.5-5.5l4.3-4.3"/></svg></button>' +
       '</div>' +
       '<div class="sg-canvas-wrap" id="sgCanvasWrap">' +
-        '<div class="sg-pdf-inner">' +
-          _SKEL_HTML +
+        '<div class="sg-carousel-track" id="sgCarouselTrack">' +
+          '<div class="sg-pdf-inner" data-slot="left">' + _SKEL_HTML + '</div>' +
+          '<div class="sg-pdf-inner" data-slot="center">' + _SKEL_HTML + '</div>' +
+          '<div class="sg-pdf-inner" data-slot="right">' + _SKEL_HTML + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
@@ -752,6 +766,7 @@
     document.getElementById('sgViewerBar').addEventListener('click', revealBars);
     document.getElementById('sgBottomNav').addEventListener('click', revealBars);
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
+    _trackEl = document.getElementById('sgCarouselTrack');
     setupSwipe(document.getElementById('sgCanvasWrap'));
     // 注入随机导航回调
     if (window.SongPlayer) {
@@ -770,7 +785,7 @@
           resetPdfZoom();
           pushHistory(currentSong, song.label || '');
           if (window.SongPlayer) window.SongPlayer.updateSong(song, _catSongList, autoPlay);
-          renderPdf(song.path, 'left');
+          _centerCarousel();
         } else {
           openPdf(song, song.label || song.title || '');
         }
@@ -849,7 +864,7 @@
     updateNavButtons();
     _updateWhiteBtn(song);
     revealBars();
-    renderPdf(song.path);
+    _centerCarousel(); // 三槽重建：以当前歌为中心渲染三槽
     if (window.SongPlayer) {
       window.SongPlayer.load(currentSong, false, navigateSong, _catSongList);
     }
@@ -861,12 +876,12 @@
     if (isWhiteMode) {
       isWhiteMode = false;
       if (wBtn) { wBtn.textContent = '白版'; wBtn.classList.remove('active'); }
-      renderPdf(currentSong.path);
+      _centerCarousel();
     } else {
       if (!currentSong.whitePdf) return;
       isWhiteMode = true;
       if (wBtn) { wBtn.textContent = '蓝版'; wBtn.classList.add('active'); }
-      renderPdf(currentSong.whitePdf);
+      _centerCarousel();
     }
   }
 
@@ -1516,7 +1531,7 @@
     _saveLastSong(currentSong, entry.label || ''); // 同步更新冷启动恢复点
     _saveHistoryToStorage();
     if (window.SongPlayer) window.SongPlayer.updateSong(currentSong, _catSongList);
-    renderPdf(currentSong.path, delta > 0 ? 'left' : 'right');
+    _centerCarousel();
   }
 
   // ── 左右导航切换诗歌 ─────────────────────────────────────────────────────
@@ -1549,8 +1564,7 @@
     _saveLastSong(s, s.label || '');
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
-    var pdfPath = isWhiteMode && s.whitePdf ? s.whitePdf : s.path;
-    renderPdf(pdfPath, dragInner ? 'drag' : (delta > 0 ? 'left' : 'right'), dragInner);
+    _centerCarousel(); // 程序化切歌：直接重建三槽（同步无动画）
   }
 
   /**
@@ -1709,82 +1723,24 @@
     if (wrap) applyPdfZoom(wrap, 1.0);
   }
 
-  // ── 跟手翻页（drag-to-follow）────────────────────────────────────────────
-  // touchmove 阶段即把新旧页并排摆放并跟随手指位移；touchend 时按位移+速度
-  // 决定提交（commit）或回弹（rollback）。相邻歌前 _MAX_PREHEAT_PAGES 页已
-  // 空闲预热，方向确定时同步秒填（无白帧）；超出部分继续链式渲染补齐。
+  // ── 三页常驻跟手翻页（carousel drag）────────────────────────────────────
+  // 轨道平移模型：三槽已常驻，横向拖动只平移 .sg-carousel-track，
+  // 松手按位移/速度决定 commit（切歌）或 rollback（回弹）。
+  // 相比旧"新建 inner"模型，无任何新建/清理动画，绝对无白闪。
   var _drag = null;
-
-  /** 预填渲染单页（拖拽预览用）：gen 变化（doRender 接管/方向反转）或 inner 脱离文档时放弃。 */
-  function _prefillRenderPage(innerEl, doc, n, myGen, cb) {
-    if (innerEl._prefillGen !== myGen || !innerEl.parentNode) { cb(false); return; }
-    doc.getPage(n).then(function (page) {
-      if (innerEl._prefillGen !== myGen || !innerEl.parentNode) { cb(false); return; }
-      var vw = window.innerWidth, dpr = window.devicePixelRatio || 1;
-      var vp = page.getViewport({ scale: vw / page.getViewport({ scale: 1 }).width * dpr });
-      var cv = document.createElement('canvas');
-      cv.className = 'sg-pdf-page';
-      cv.width = vp.width; cv.height = vp.height;
-      page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () {
-        if (innerEl._prefillGen !== myGen || !innerEl.parentNode) { cb(false); return; }
-        var skel = innerEl.querySelector('.sg-pdf-skeleton');
-        if (skel && skel.parentNode) skel.parentNode.removeChild(skel); // 首页预填前清掉骨架
-        innerEl.appendChild(cv);
-        cb(true);
-      }).catch(function () { cb(false); });
-    }).catch(function () { cb(false); });
-  }
-
-  /** 预填链：从第 n 页顺序渲染到最后一页，任一步失败即停。 */
-  function _prefillChain(innerEl, doc, n, total, myGen) {
-    if (n > total) return;
-    _prefillRenderPage(innerEl, doc, n, myGen, function (ok) {
-      if (!ok) return;
-      _prefillChain(innerEl, doc, n + 1, total, myGen);
-    });
-  }
 
   function _beginDrag(el, startX, startY, numTouches) {
     var wrap = el;
-    // 取文档序最后一个 inner 作为旧页：正常状态唯一；
-    // 点击导航交叉淡入期间可能有多个，最后一个是最新创建、视觉在上层的
-    var _bgInners = wrap.querySelectorAll('.sg-pdf-inner');
-    var oldInner = _bgInners.length ? _bgInners[_bgInners.length - 1] : null;
-    if (!oldInner) return false;
+    // 三槽常驻模型：直接用 track 平移；无拖拽层 inner 需要新建
+    if (!_trackEl) _trackEl = document.getElementById('sgCarouselTrack');
+    if (!_trackEl) return false;
     // 已有拖拽未收尾（理论不可达，防御性清理）
     if (_drag) { _drag.cancel(true); _drag = null; }
 
-    var savedScrollTop = wrap.scrollTop;
-    var oldInnerH = oldInner.offsetHeight;
-    var wh = wrap.clientHeight || window.innerHeight;
-
-    // 冻结当前页为绝对定位快照，视觉与正常滚动状态一致
-    oldInner.style.cssText =
-      'position:absolute;top:' + (-savedScrollTop) + 'px;left:0;right:0;height:' + oldInnerH + 'px;transform:translateX(0)';
-    wrap.style.overflow = 'hidden';
-    wrap.scrollTop = 0;
-
-    var inner = document.createElement('div');
-    inner.className = 'sg-pdf-inner';
-    inner.innerHTML = _SKEL_HTML;
-    inner.style.cssText =
-      'position:absolute;top:0;left:0;right:0;min-height:' + wh + 'px;transform:translateX(100%)';
-    wrap.appendChild(inner);
-
-    // 视差阻尼系数：>1 则位移衰减（边界效果由 commit/rollback 逻辑本身承担）
-    var DAMPING = 1.0;
-    // 方向状态在 _drag.dir 上维护（-1 下一页 / +1 上一页）
-
-    function setX(dx, dir) {
-      var x = dx / DAMPING;
-      inner.style.transform = 'translateX(' + (x + (dir < 0 ? wrap.clientWidth : -wrap.clientWidth)) + 'px)';
-      oldInner.style.transform = 'translateX(' + x + 'px)';
-    }
+    var startOffset = _trackOffset; // 0=center
 
     _drag = {
       el: el,
-      inner: inner,
-      oldInner: oldInner,
       dir: 0,
       startX: startX,
       startY: startY,
@@ -1794,82 +1750,16 @@
       dx: 0,
       committed: false,
       done: false,
-      canCommit: function () { return true; }, // 上层注入：越界判定
-      _prefilled: false, // 是否已预填内容
-      // 拖拽方向确定时，从预加载缓存预填内容到新页面 inner，消除空白；
-      // 多页歌继续链式预填后续页，使预览与提交后的最终排布一致（自顶部连续多页）
-      _prefill: function () {
-        if (this._prefilled || this.done) return;
-        if (this.dir === 0) return; // 方向未定
-        var goNext = this.dir < 0;
-        var idx = _catSongIdx + (goNext ? 1 : -1);
-        if (idx < 0 || idx >= _catSongList.length) return;
-        var s = _catSongList[idx];
-        var p2 = (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
-        var doc = _pdfDocCache[p2];
-        var self = this;
-        var myGen = this.inner._prefillGen = this.inner._prefillGen || 0; // 首次调用固化初始代数（undefined→0），否则守卫误判中止链
-        // 空闲预热页（前缀连续 1..k，key=path 与 path:N）：同步 drawImage 秒填，
-        // 触摸开始瞬间预览层即有连续多页内容，彻底消除白帧；缺页即停（预热链保证前缀连续）
-        var ready = [];
-        for (var pn = 1; pn <= _MAX_PREHEAT_PAGES; pn++) {
-          var ce = _pdfPageCache[pn === 1 ? p2 : (p2 + ':' + pn)];
-          if (!ce || !ce.canvas) break;
-          ready.push(ce);
-        }
-        if (ready.length) {
-          // 缓存 canvas 移动引用会被 renderPdf('drag') 的清理销毁致 stale，
-          // 且第1页 canvas 可能同时挂在主 inner 上，故新建 canvas 并 drawImage 拷贝像素
-          this.inner.innerHTML = '';
-          for (var ri = 0; ri < ready.length; ri++) {
-            var src = ready[ri].canvas;
-            var cv = document.createElement('canvas');
-            cv.className = 'sg-pdf-page';
-            cv.width = src.width;
-            cv.height = src.height;
-            cv.getContext('2d').drawImage(src, 0, 0);
-            this.inner.appendChild(cv);
-          }
-          this._prefilled = true;
-          // 提交路径：renderPdf('drag') 会复用此 inner（完整预填直接沿用/部分预填断点续渲）；
-          // 后续页继续链式渲染，保证提交后完整排布与预览一致
-          if (doc && doc.numPages > ready.length) _prefillChain(this.inner, doc, ready.length + 1, doc.numPages, myGen);
-          return;
-        }
-        if (doc) {
-          // doc 已缓存但首页未预热：异步快速渲染第一页填入，成功后继续后续页
-          _prefillRenderPage(this.inner, doc, 1, myGen, function (ok) {
-            if (!ok || self.done || self._prefilled || self.dir === 0) return;
-            self._prefilled = true;
-            if (doc.numPages > 1) _prefillChain(self.inner, doc, 2, doc.numPages, myGen);
-          });
-        } else {
-          // doc 与首页页缓存双缺失（快速连续翻页把预加载反复取消后追不上时）：
-          // 定向加载目标歌并渲染第 1 页，预览层骨架 → 真内容，绝不白屏
-          _dragFallbackRender(this.inner, p2, myGen, self);
-        }
-      },
-      // move 阶段更新方向与位移
+      canCommit: function () { return true; },
+      // move 阶段：平移轨道（阻尼边界由 _shiftCarousel 处理）
       update: function (dx) {
-        if (this.done) return; // 动画收尾窗口期忽略新触摸，避免与 transition 冲突
-        var adx = dx;
-        var newDir = adx < 0 ? -1 : 1;
-        // 连续模型：dx 过零点仅换方向，两页相对关系不变，无需重摆
-        var oldDir = this.dir;
-        this.dir = newDir;
-        if (oldDir === 0) {
-          this._prefill(); // 方向首次确定时预填内容
-        } else if (newDir !== oldDir) {
-          // 方向反转：已预填内容属于旧方向的目标歌，换回骨架并按新方向重新预填
-          this._prefilled = false;
-          this.inner._prefillGen = (this.inner._prefillGen || 0) + 1; // 终止飞行中的旧预填链
-          this.inner.innerHTML = _SKEL_HTML;
-          this._prefill();
-        }
-        this.dx = adx;
-        setX(adx, this.dir);
+        if (this.done) return;
+        this.dx = dx;
+        var dir = dx < 0 ? -1 : 1;
+        this.dir = dir;
+        _shiftCarousel(dx, false); // 直接设置 transform（无动画，跟手）
       },
-      // touchend：提交或回弹，完成后执行清理并回调
+      // touchend：提交或回弹
       finish: function () {
         var self = this;
         if (this.done) return;
@@ -1877,76 +1767,66 @@
         var wrapW = wrap.clientWidth;
         var w = this.dx;
         var vel = this.vx;
-        var goNext = this.dir < 0;
-        // 提交条件：过半 或 沿拖拽方向快速轻扫
+        var goNext = this.dir < 0; // 左移=下一首
         var commit = (goNext ? -w : w) > wrapW * 0.5 || (goNext ? -vel : vel) > 0.5;
-        // 越界方向强制回弹：列表已到头时该方向无歌可切
         if (commit && !this.canCommit(goNext)) commit = false;
-        var innerTo = commit ? 0 : (goNext ? wrapW : -wrapW);
-        var oldTo = commit ? (goNext ? -wrapW : wrapW) : 0;
-        // 时长按剩余距离线性映射，钳制 80-320ms
-        var remain = Math.abs(innerTo - (this.dx - (goNext ? -wrapW : wrapW))); // inner 当前位 = dx - dir*wrapW
-        var dur = Math.max(80, Math.min(320, Math.round(remain / wrapW * 320)));
-        var trans = 'transform ' + dur + 'ms cubic-bezier(.25,.46,.45,.94)';
-        this.inner.style.transition = trans;
-        this.oldInner.style.transition = trans;
-        this.inner.style.transform = 'translateX(' + innerTo + 'px)';
-        this.oldInner.style.transform = 'translateX(' + oldTo + 'px)';
-        setTimeout(function () {
-          self.finalize(commit);
-        }, dur + 30);
-      },
-      // 提交/回弹动画结束后的收尾
-      finalize: function (commit) {
-        var self = this;
-        this.committed = !!commit;
-        var innerEl = this.inner, oldEl = this.oldInner;
+        var delta = goNext ? 1 : -1;
         if (commit) {
-          // 旧页退场、新页就位
-          if (oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
-          innerEl.style.cssText = '';
-          wrap.style.overflow = '';
-          wrap.scrollTop = 0;
-          _drag = null;
-          // 通知上层执行真正的导航（状态更新 + renderPdf('drag') 复用此 inner）
-          if (this.onCommit) this.onCommit(this.dir < 0 ? 1 : -1, innerEl); // 用最终方向（支持中途反向）
+          // 提交：动画平移到目标位，动画结束后轮换槽位
+          _settleShift(delta, function () {
+            self.committed = true;
+            _drag = null;
+            if (self.onCommit) self.onCommit(delta);
+          });
         } else {
-          // 回弹：两页恢复原位，拖拽层整体拆除
-          innerEl.style.cssText = '';
-          if (innerEl.parentNode) innerEl.parentNode.removeChild(innerEl);
-          oldEl.style.cssText = '';
-          wrap.style.overflow = '';
-          _drag = null;
-          wrap.scrollTop = savedScrollTop; // 回弹后恢复拖拽前的滚动位置
-          if (this.onRollback) this.onRollback();
+          // 回弹
+          _settleShift(0, function () {
+            _drag = null;
+            if (self.onRollback) self.onRollback();
+          });
         }
       },
-      // 直接放弃拖拽（如 touchcancel）
+      // 直接放弃（touchcancel）
       cancel: function (skipAnim) {
         var self = this;
         if (this.done) return;
         this.done = true;
         if (skipAnim) {
-          this.finalize(false);
+          _setTrackX(0, false);
+          _drag = null;
+          if (this.onRollback) this.onRollback();
         } else {
-          // 带动画回弹
-          var trans = 'transform 200ms ease-out';
-          this.inner.style.transition = trans;
-          this.oldInner.style.transition = trans;
-          var goNext = this.dir < 0;
-          this.inner.style.transform = 'translateX(' + (goNext ? wrap.clientWidth : -wrap.clientWidth) + 'px)';
-          this.oldInner.style.transform = 'translateX(0px)';
-          setTimeout(function () { self.finalize(false); }, 230);
+          _setTrackX(0, true);
+          setTimeout(function () { _drag = null; if (self.onRollback) self.onRollback(); }, 260);
         }
       }
     };
 
-    // 方案1：拖拽开始即默认预填"下一页"（dir=-1），触摸第一帧预览层即有内容，
-    // 消除拖拽启动瞬间的骨架白闪；若实际方向是"上一页"，update 的反转分支自动清空重填
-    _drag.dir = -1;
-    _drag._prefill();
-
     return true;
+  }
+
+  /** 提交切歌后的 UI 状态更新（幂等）：读取 center 槽已确定的目标索引。
+   *  槽位轮换与 _catSongIdx 更新已在 _settleShift 完成，这里只同步 UI 与外部状态。 */
+  function _commitCarousel() {
+    var newIdx = _slotSongIdx.center;
+    if (newIdx < 0 || newIdx >= _catSongList.length) return;
+    if (_catSongIdx !== newIdx) _catSongIdx = newIdx;
+    var s = _catSongList[newIdx];
+    currentSong = s;
+    if (isWhiteMode && !s.whitePdf) isWhiteMode = false;
+    var titleEl = document.getElementById('sgViewerTitle');
+    if (titleEl) titleEl.textContent = s.label || '';
+    var wBtn = document.getElementById('sgBtnWhite');
+    if (wBtn) {
+      wBtn.textContent = isWhiteMode ? '蓝版' : '白版';
+      wBtn.classList.toggle('active', isWhiteMode);
+    }
+    _updateWhiteBtn(s);
+    updateNavButtons();
+    resetPdfZoom();
+    _saveLastSong(s, s.label || '');
+    pushHistory(currentSong, s.label || '');
+    if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
   }
 
   function setupSwipe(el) {
@@ -1960,7 +1840,7 @@
       return Math.sqrt(ax * ax + ay * ay);
     }
 
-    el.addEventListener('touchstart', function (e) {
+el.addEventListener('touchstart', function (e) {
       if (_drag) { stale = true; return; } // 动画/拖拽进行中：忽略新触摸，整段手势作废
       numTouches = e.touches.length;
       pinching = false;
@@ -2031,8 +1911,9 @@
               var idx = _catSongIdx + (goNext ? 1 : -1);
               return idx >= 0 && idx < _catSongList.length;
             };
-            _drag.onCommit = function (delta, innerEl) {
-              navigateSong(delta, innerEl);
+            _drag.onCommit = function () {
+              // 三槽：直接轮换（no dragInner）
+              _commitCarousel();
             };
             _drag.onRollback = function () {
               // 回弹无需导航：UI 状态未变
@@ -2051,6 +1932,27 @@
         _drag.cancel(true); // 立即回弹，防来电/手势中断悬挂拖拽层
         return;
       }
+    });
+
+    el.addEventListener('touchend', function (e) {
+      if (stale) { stale = false; return; }
+      if (_drag) {
+        if (e.touches.length > 0) return; // 多指场景等全部离屏
+        var d = _drag;
+        d.finish();
+        return;
+      }
+      if (pinching) { pinching = false; return; }
+      // 还有手指未抬起时不触发，等待全部手指离屏后统一判断
+      if (e.touches.length > 0) return;
+      if (trackH && Math.abs(dx) >= 60) {
+        if (numTouches >= 2) {
+          dx < 0 ? navigateHistory(1) : navigateHistory(-1);
+        } else {
+          dx < 0 ? navigateSong(1) : navigateSong(-1);
+        }
+      }
+      trackH = false; decided = false;
     });
 
     el.addEventListener('touchend', function (e) {
@@ -2621,24 +2523,6 @@
   }
 
   /**
-   * 拖拽方向确定但目标歌 doc/首页页缓存双缺失时的兜底渲染：
-   * 定向加载目标歌 PDF（不依赖相邻歌预加载是否来得及），
-   * doc 就绪后异步渲染第 1 页填入预览层（骨架 → 真内容，消除白屏）。
-   * gen/done 守卫齐全：拖拽结束或方向反转后迟到的结果一律丢弃。
-   */
-  function _dragFallbackRender(innerEl, p, myGen, drag) {
-    _ensurePdfDoc(p, function (pdf) {
-      if (!pdf || innerEl._prefillGen !== myGen || !innerEl.parentNode) return;
-      if (drag.done || drag._prefilled || drag.dir === 0) return;
-      _prefillRenderPage(innerEl, pdf, 1, myGen, function (ok) {
-        if (!ok || drag.done || drag._prefilled || drag.dir === 0) return;
-        drag._prefilled = true;
-        if (pdf.numPages > 1) _prefillChain(innerEl, pdf, 2, pdf.numPages, myGen);
-      });
-    });
-  }
-
-  /**
    * 执行 pdf.js page.render()。
    * 始终 resolve：true = 渲染成功，false = 渲染失败（调用方不应追加空白 canvas）。
    * 不再重试：飞行 loadingTask 已在 _cancelActivePreloadTasks 中 destroy，竞争已消除。
@@ -2778,7 +2662,7 @@
   // waitForFill: true 时等累积高度 >= 屏幕再触发 _onFirstCanvas（防底部白边）
   // onPage1Done: 第1页渲染完成后的回调（用于触发预加载，比固定 setTimeout 更精确）
   // startPage: 起始页码（默认1）。drag 复用层已带 K 页预填时传 K+1，从断点续渲
-  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill, onPage1Done, startPage) {
+  function renderAllPages(pdf, wrap, token, cachedPage1, waitForFill, onPage1Done, startPage, onDone) {
     var firstN = startPage || 1;
     var vw = wrap ? wrap.clientWidth : window.innerWidth;
     var dpr = window.devicePixelRatio || 1;
@@ -2854,7 +2738,222 @@
       })(i);
     }
     // chain 不再需要全局 catch 来打 log（_renderPageTask 内部已处理）
-    chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render chain]', e); });
+    chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render chain]', e); })
+      .then(function () { if (onDone) onDone(); }); // 全部页渲染完成（或中止）后的回调
+  }
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  三页常驻轮播（carousel）：左/中/右 三个 .sg-pdf-inner 常驻 DOM，
+  //  横向拖动只平移 .sg-carousel-track，每页各自独立纵向滚动。
+  //  目标：消除拖动启动瞬间的"旁边页面才正式渲染"白闪 —— 三槽全部常驻
+  //  预渲染，手势只做 translateX，松开后瞬时把远离视口的槽位轮换为新歌。
+  // ══════════════════════════════════════════════════════════════════════
+
+  /** 读取指定槽位对应的 inner 元素（无则 null） */
+  function _slotEl(slot) {
+    if (!_trackEl) _trackEl = document.getElementById('sgCarouselTrack');
+    return _trackEl ? _trackEl.querySelector('.sg-pdf-inner[data-slot="' + slot + '"]') : null;
+  }
+
+/** 槽位渲染到指定 inner。复用 renderAllPages 引擎，目标固定为槽 inner。
+   *  守卫基于 token（整组轮播共享）——槽位歌曲由 _slotSongPath[slot] 在启动时确定，
+   *  渲染期间若该槽被重新分配（_slotSongPath 变化）则放弃。 */
+  function _renderToSlot(inner, pdfPath, slot, token) {
+    inner.innerHTML = _SKEL_HTML; // 先放骨架，渲染完成后再替换
+    // 异步守卫：token 变化（新轮播开始）或该槽已被轮换（_slotSongPath[slot] 不再等于本次路径）则放弃
+    function stale() {
+      return token !== _renderToken || _slotSongPath[slot] !== pdfPath;
+    }
+    // 复用 _ensurePdfDoc 获取 doc（不重复 getDocument，与预加载/拖拽共享在飞去重）
+    _ensurePdfDoc(pdfPath, function (pdf) {
+      if (!pdf || stale()) { if (stale()) inner.innerHTML = _SKEL_HTML; return; }
+      var cached = _pdfPageCache[pdfPath] || null;
+      var estH = cached ? (cached.canvas.height / (cached.dpr || 1)) * pdf.numPages : 0;
+      var needFill = cached && estH >= window.innerHeight; // 等积累高度填屏再触发
+      // 复用 renderAllPages：非动画路径（waitForFill=false 立即触发；true 时等填充）
+      // 第 1 页从缓存贴入后立即渲染后续页
+      if (cached) {
+        inner.appendChild(cached.canvas);
+        _revealApp();
+      }
+      renderAllPages(pdf, inner, token, cached, needFill, function () {
+        // 第1页就绪：触发相邻预加载 + 空闲自愈（复用现有调度）
+        if (token === _renderToken && _slotSongPath[slot] === pdfPath) {
+          _preloadAdjacentPdfs(token);
+          _schedulePrefetchRetry(token);
+        }
+      }, 1);
+    });
+  }
+
+  /** 以 currentSong 为中心重建三槽（目录点选 / 历史 / 冷启动恢复 / 白版切换）。
+   *  同一 token 渲染三槽，避免连续 renderPdf 自增 token 互相取消。 */
+  function _centerCarousel() {
+    var wrap = document.getElementById('sgCanvasWrap');
+    if (!wrap || !_trackEl) return;
+    // 重置轨道位置与各槽状态（slot 歌曲以 _catSongIdx 为锚：left=idx-1 center=idx right=idx+1）
+    _trackEl.style.transition = 'none';
+    _trackEl.style.transform = 'translateX(0px)';
+    _trackOffset = 0; _activeSlot = 'center';
+    var curIdx = _catSongIdx;
+    _slotSongIdx = { left: curIdx - 1, center: curIdx, right: curIdx + 1 };
+    _slotSongPath = { left: null, center: null, right: null };
+    // 渲染三槽（单一 token，一次推进）
+    var token = ++_renderToken;
+    _cancelActivePreloadTasks();
+    _flushPendingDestroys();
+    _schedulePrefetchRetry(token);
+    var curPath = _songPdfOf(currentSong);
+    _activePdfPath = curPath;
+    _slotSongPath.center = curPath;
+    _renderToSlot(_slotEl('center'), curPath, 'center', token);
+    if (curIdx - 1 >= 0) {
+      var lp = _songPdfOf(_catSongList[curIdx - 1]);
+      _slotSongPath.left = lp;
+      _renderToSlot(_slotEl('left'), lp, 'left', token);
+    } else {
+      var lEl = _slotEl('left'); if (lEl) lEl.innerHTML = _SKEL_HTML;
+    }
+    if (curIdx + 1 < _catSongList.length) {
+      var rp = _songPdfOf(_catSongList[curIdx + 1]);
+      _slotSongPath.right = rp;
+      _renderToSlot(_slotEl('right'), rp, 'right', token);
+    } else {
+      var rEl = _slotEl('right'); if (rEl) rEl.innerHTML = _SKEL_HTML;
+    }
+    // 恢复当前歌滚动位置（center 槽）
+    if (_songScrollTop[curPath] != null) {
+      var cEl = _slotEl('center');
+      if (cEl) cEl.scrollTop = _songScrollTop[curPath];
+    }
+  }
+
+  /** 轨道归位：translateX 对齐到 0（center 槽）或 ±W（左右槽） */
+  function _setTrackX(x, animate) {
+    if (!_trackEl) return;
+    _trackEl.style.transition = animate ? 'transform 240ms cubic-bezier(.25,.46,.45,.94)' : 'none';
+    _trackEl.style.transform = 'translateX(' + x + 'px)';
+    _trackOffset = x;
+  }
+
+  /** 取歌曲当前生效 PDF 路径（白版模式取 whitePdf，否则 path） */
+  function _songPdfOf(s) {
+    return (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
+  }
+
+  /** 左右平移（手势跟手 / 程序化）：x 为相对中心（center 槽）的绝对位移，负=左移显示右槽 */
+  function _shiftCarousel(x, animate) {
+    if (!_trackEl) return;
+    // 边界阻尼：到达列表首尾后位移衰减（越界回弹交给手势层）
+    var canGoLeft = _catSongIdx > 0, canGoRight = _catSongIdx < _catSongList.length - 1;
+    var off = x;
+    if (!canGoLeft && off < 0) off = off * 0.35;
+    if (!canGoRight && off > 0) off = off * 0.35;
+    _setTrackX(off, animate);
+  }
+
+  /** 同步搬运槽内容：把 from 槽的 canvas 全部移动到 to 槽（DOM 移动，无闪烁）。
+   *  同时迁移槽位状态（_slotSongIdx/_slotSongPath），并把歌曲滚动位置记入 path 级记忆。 */
+  function _moveSlotContent(from, to) {
+    var fEl = _slotEl(from), tEl = _slotEl(to);
+    if (!fEl || !tEl) return;
+    // 先记录 from 槽当前滚动位置（轮换前最后状态），写入 path 级记忆（无条件覆盖：每次切走保存最新位置）
+    var fromPath = _slotSongPath[from];
+    if (fromPath) _songScrollTop[fromPath] = fEl.scrollTop;
+    tEl.innerHTML = '';
+    var pages = fEl.querySelectorAll('.sg-pdf-page');
+    for (var i = 0; i < pages.length; i++) tEl.appendChild(pages[i]);
+    fEl.innerHTML = '';
+    // 同步状态（滚动位置随槽迁移）
+    _slotSongIdx[to] = _slotSongIdx[from];
+    _slotSongPath[to] = _slotSongPath[from];
+    _slotSongIdx[from] = -1;
+    _slotSongPath[from] = null;
+  }
+
+  /** 松手/程序化结算：按提交方向切换歌曲。
+   *  commitDir: 1=下一首（track 左移，旧 R 槽进入视口） -1=上一首（track 右移，旧 L 槽进入视口）
+   *  0=回弹（不切歌）。
+   *  提交后同步搬运 canvas 到 center（瞬时无闪），远端槽重渲染新相邻歌。
+   *  注意：_catSongIdx 在搬运完成后立即更新（重渲染前），保证远端重渲染的预加载锚定新歌；
+   *  _commitCarousel 在 onDone 回调中执行 UI 状态更新（从 _slotSongIdx.center 读取目标，幂等）。 */
+  function _settleShift(commitDir, onDone) {
+    if (!_trackEl) { if (onDone) onDone(); return; }
+    var w = _trackEl.parentElement ? _trackEl.parentElement.clientWidth : window.innerWidth;
+    if (!w) { if (onDone) onDone(); return; }
+    if (commitDir === 0) {
+      // 回弹：轨道归位，槽位与内容均不变
+      _setTrackX(0, true);
+      setTimeout(function () { _setTrackX(0, false); if (onDone) onDone(); }, 260);
+      return;
+    }
+    // 1) 动画平移到目标位置（视口此刻显示 旧R（下一首）/旧L（上一首））
+    _setTrackX(commitDir > 0 ? -w : w, true);
+    setTimeout(function () {
+      // 2) 同步内容搬运（纯 DOM 移动，全程无白闪）：
+      //    顺序必须从视口外→内：先搬旧 center 到远端，再把进入视口的槽搬到 center
+      if (commitDir > 0) {
+        // 下一首：C(旧) → L，R(旧) → C
+        _moveSlotContent('center', 'left');
+        _moveSlotContent('right', 'center');
+      } else {
+        // 上一首：C(旧) → R，L(旧) → C
+        _moveSlotContent('center', 'right');
+        _moveSlotContent('left', 'center');
+      }
+      // 3) 视口归中，立即显示新歌（无闪烁）
+      _setTrackX(0, false);
+      // 4) 更新 _catSongIdx 与活动槽（重渲染前完成，预加载/守卫锚定新歌）
+      _activeSlot = 'center';
+      var newC = _catSongIdx + commitDir;
+      _catSongIdx = newC;
+      _slotSongIdx.center = newC;
+      // 5) 远端槽（远离视口方向）重渲染新相邻歌；中心/近端槽已由 _moveSlotContent 正确映射
+      if (commitDir > 0) {
+        // 下一首：L=旧C（已搬运），C=新C（已搬运），R 需重渲染 newC+1
+        var ri = newC + 1;
+        if (ri < _catSongList.length) {
+          var rp = _songPdfOf(_catSongList[ri]);
+          _slotSongIdx.right = ri; _slotSongPath.right = rp;
+          _renderCarouselAsync('right', rp);
+        } else {
+          _slotSongIdx.right = -1; _slotSongPath.right = null;
+          var _rEl = _slotEl('right'); if (_rEl) _rEl.innerHTML = _SKEL_HTML;
+        }
+      } else {
+        // 上一首：R=旧C(newC+1)（已搬运），C=newC（已搬运），L 需重渲染 newC-1
+        var li2 = newC - 1;
+        if (li2 >= 0) {
+          var lp2 = _songPdfOf(_catSongList[li2]);
+          _slotSongIdx.left = li2; _slotSongPath.left = lp2;
+          _renderCarouselAsync('left', lp2);
+        } else {
+          _slotSongIdx.left = -1; _slotSongPath.left = null;
+          var _lEl = _slotEl('left'); if (_lEl) _lEl.innerHTML = _SKEL_HTML;
+        }
+      }
+      // 6) 恢复各槽纵向滚动位置（center 恢复用户上次滚动位置，近端槽也恢复）
+      _restoreSlotScroll('center');
+      if (commitDir > 0) _restoreSlotScroll('left');
+      else _restoreSlotScroll('right');
+      if (onDone) onDone();
+    }, 260);
+  }
+
+  /** 远端槽重渲染：复用当前 _renderToken（与 center 渲染同代），避免自增 token 取消 center 尚未完成的渲染。 */
+  function _renderCarouselAsync(slot, pdfPath) {
+    var el = _slotEl(slot);
+    if (!el) return;
+    _slotSongPath[slot] = pdfPath;
+    _renderToSlot(el, pdfPath, slot, _renderToken);
+  }
+
+  /** 恢复指定槽位的纵向滚动位置（该槽被切换到新歌后调用）。 */
+  function _restoreSlotScroll(slot) {
+    var path = _slotSongPath[slot];
+    var el = _slotEl(slot);
+    if (path && el && _songScrollTop[path] != null) el.scrollTop = _songScrollTop[path];
+    else if (el) el.scrollTop = 0;
   }
 
   // ── 搜索视图（内嵌于 tocOverlay）─────────────────────────────────────
@@ -3389,7 +3488,7 @@
       var path = isWhiteMode && currentSong.whitePdf ? currentSong.whitePdf : currentSong.path;
       // 强制重新解码（canvas 内容丢失 = 需要完整重绘）
       _destroyDocCache(path); // 同时清理关联页缓存
-      renderPdf(path); // 无 slideDir = 交叉淡入
+      _centerCarousel(); // 统一走三槽轮播（含 resize 后重渲染）
     }
 
     // 暴露给 Capacitor appStateChange 总调度（index.html），切回前台时恢复 PDF 渲染
