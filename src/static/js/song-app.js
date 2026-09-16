@@ -1698,30 +1698,33 @@
   }
 
   // ── PDF 捏合缩放 ──────────────────────────────────────────────────────
+  // 三槽模型：缩放必须作用到当前活动槽（center），而非 DOM 中第一个 inner（left）。
+  // wrap 参数兼容旧调用（btnWrap 等），实际目标槽位始终取 center。
   function applyPdfZoom(wrap, zoom) {
     _pdfZoom = zoom;
-    var inner = wrap ? wrap.querySelector('.sg-pdf-inner') : null;
+    var inner = _slotEl('center');
     if (!inner) return;
     if (zoom <= 1.01) {
       inner.style.transform = '';
       inner.style.width = '';
       inner.style.marginBottom = '';
-      wrap.style.overflowX = '';
+      inner.style.overflowX = '';
     } else {
       var naturalH = inner.scrollHeight;
       inner.style.transformOrigin = 'top left';
       inner.style.transform = 'scale(' + zoom + ')';
       // 缩小逻辑宽度使视觉宽度 ≈ wrap 宽（避免横向溢出）
-      inner.style.width = Math.round(wrap.clientWidth / zoom) + 'px';
+      var w = wrap && wrap.clientWidth ? wrap.clientWidth : inner.clientWidth;
+      inner.style.width = Math.round(w / zoom) + 'px';
       // 用 marginBottom 撑开纵向滚动区
       inner.style.marginBottom = Math.round(naturalH * (zoom - 1)) + 'px';
-      wrap.style.overflowX = 'auto';
+      inner.style.overflowX = 'auto';
     }
   }
 
   function resetPdfZoom() {
     var wrap = document.getElementById('sgCanvasWrap');
-    if (wrap) applyPdfZoom(wrap, 1.0);
+    applyPdfZoom(wrap || null, 1.0);
   }
 
   // ── 三页常驻跟手翻页（carousel drag）────────────────────────────────────
@@ -1888,11 +1891,11 @@
           applyPdfZoom(el, z);
           return;
         }
-        // 双指平移（非 pinch）→ 历史滑动：保持原 touchend 判定
+        // 双指平移（非 pinch）→ 历史滑动：保持原 touchend 判定；放大状态下不判定 trackH（交还原生滚动）
         var cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         var cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         dx = cx - sx;
-        if (!decided) {
+        if (!decided && _pdfZoom <= 1.01) {
           var adx = Math.abs(dx), ady = Math.abs(cy - sy);
           // 提高双指平移判定阈值（8→16px），降低误判概率
           if (adx > 16 || ady > 16) { decided = true; trackH = adx > ady * 1.2; }
@@ -1900,7 +1903,8 @@
       } else {
         var cx = e.touches[0].clientX, cy = e.touches[0].clientY;
         dx = cx - sx;
-        if (!decided) {
+        // 放大状态下不判定 trackH：不 preventDefault，交还原生滚动（center 槽 overflow-x:auto）
+        if (!decided && _pdfZoom <= 1.01) {
           var adx = Math.abs(dx), ady = Math.abs(cy - sy);
           if (adx > 8 || ady > 8) { decided = true; trackH = adx > ady * 1.2; }
         }
@@ -1946,7 +1950,7 @@
       if (pinching) { pinching = false; return; }
       // 还有手指未抬起时不触发，等待全部手指离屏后统一判断
       if (e.touches.length > 0) return;
-      if (trackH && Math.abs(dx) >= 60) {
+      if (trackH && Math.abs(dx) >= 60 && _pdfZoom <= 1.01) {
         if (numTouches >= 2) {
           dx < 0 ? navigateHistory(1) : navigateHistory(-1);
         } else {

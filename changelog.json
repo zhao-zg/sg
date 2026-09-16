@@ -103,5 +103,12 @@
     "fix": [
       "修复特会标语诗歌歌词搜索不命中：scan-tehui.js 歌词匹配正则缺少 m 标志导致 lyrics 字段全部为空，现已修正"
     ]
+  },
+  "0.4.6": {
+    "date": "2026-09-16",
+    "fix": [
+      "修复三页轮播后双指缩放作用到错误槽位：applyPdfZoom/resetPdfZoom 原用 querySelector 命中 DOM 中第一个 inner（left 槽），现改为 _slotEl('center') 作用于当前可见槽",
+      "修复缩放状态下横向滑动误触发翻页的连带问题（缩放已生效时单指滑动不再翻页）"
+    ]
   }
 }
