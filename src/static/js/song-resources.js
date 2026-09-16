@@ -2054,14 +2054,6 @@
           var p0 = combinedGroups[key][0];
           html += _row('combined-' + key, '📦 ' + (p0.book || key), '综合包');
         });
-        Object.keys(xuanjiGroups).forEach(function (key) {
-          var x0 = xuanjiGroups[key][0];
-          html += _row('xuanji-' + key, '🎶 ' + (x0.book || BOOK_NAMES[key] || key), '选辑');
-        });
-        Object.keys(combinedGroups).forEach(function (key) {
-          var p0 = combinedGroups[key][0];
-          html += _row('combined-' + key, '📦 ' + (p0.book || key), '综合包');
-        });
 
         if (!hasAny) {
           b.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted)">CDN 清单中暂无可用资源包</div>';
