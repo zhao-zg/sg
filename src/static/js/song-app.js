@@ -24,7 +24,7 @@
   var _activePdfPath = null; // 主渲染器当前正在渲染的 PDF 路径（防止预加载器竞争取消）
   var _docCacheOrder = [];  // _pdfDocCache LRU 访问顺序（最旧→最新）
   var _MAX_DOC_CACHE = 3;   // 最多缓存 3 个 PDF 文档（超出时 destroy 最旧的，防字体缓存污染）
-  var _MAX_PREHEAT_PAGES = 6; // 相邻歌空闲预热最大页数（覆盖蓝版多页歌常见页数，拖拽预览触摸开始即有内容，无白帧）
+  var _MAX_PREHEAT_PAGES = 30; // 相邻歌空闲预热最大页数（覆盖任意长歌：蓝版多页/长诗全量预热，拖拽预览触摸开始即有内容，无白帧；30 为防御上限，防止极端超长 PDF 无限预热）
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
   var _activePreloadLoadingTasks = []; // 正在飞行的预加载 getDocument 任务（主渲染开始前统一 destroy）
   var _whiteBtnAvailCache = {}; // whitePdf path → true/false，白版可用性缓存，避免重复 HEAD 请求
@@ -2552,9 +2552,9 @@
   }
 
   /**
-   * 空闲自愈：当前页渲染完后，若相邻歌（上/下一首）的首页仍未预渲染完成，
-   * 则在主线程空闲时反复补跑 _preloadAdjacentPdfs（幂等）直到就绪或切换歌。
-   * 用 _prefetchRetryScheduled 锁保证同一 token 下不会堆积多个空闲回调。
+   * 空闲自愈：当前页渲染完后，若相邻歌（上/下一首）仍未被完整预渲染
+   * （含多页歌的后续页），则在主线程空闲时反复补跑 _preloadAdjacentPdfs（幂等）
+   * 直到全量就绪或切换歌。用 _prefetchRetryScheduled 锁保证同一 token 下不堆积空闲回调。
    */
   function _schedulePrefetchRetry(token) {
     if (_prefetchRetryScheduled) return; // 已有安排，避免重复回调堆积
@@ -2563,14 +2563,19 @@
     ric(function () {
       _prefetchRetryScheduled = false; // 复位：允许下次调度
       if (token !== _renderToken) return; // 已切歌/重渲染，放弃
-      // 仅当仍有相邻歌首页未预渲染完成时才继续补跑，否则收工
+      // 仅当相邻歌尚未全量预热完成时才继续补跑，否则收工
       var needsRetry = false;
       [-1, 1].forEach(function (d) {
         var idx = _catSongIdx + d;
         if (idx < 0 || idx >= _catSongList.length) return;
         var s = _catSongList[idx];
         var p = (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
-        if (!_pdfPageCache[p]) needsRetry = true;
+        if (!_pdfPageCache[p]) { needsRetry = true; return; } // 首页未就绪
+        var doc = _pdfDocCache[p];
+        if (doc && doc.numPages > 1) {
+          var last = Math.min(_MAX_PREHEAT_PAGES, doc.numPages);
+          if (!_pdfPageCache[p + ':' + last]) needsRetry = true; // 尾页未就绪，继续补
+        }
       });
       if (needsRetry) _preloadAdjacentPdfs(token);
     });
