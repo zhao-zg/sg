@@ -222,9 +222,11 @@ async function main() {
         }
       }
 
-      // 旁路注入：PDF 提取为空（扫描版）时按「册-首」查 extra 文件
+      // 旁路注入：extra 源存在且无同名替换源时，优先使用 extra 完整版
+      // （部分分册为扫描版/文本层乱序的 PDF，pdf-parse 提取出的歌词
+      //   是乱序碎片；extra 来自 mygoodland 网站抓取，质量更可靠）
       var extraSrc = '';
-      if (!lyrics && LYRICS_EXTRA[extraKey]) {
+      if (!replaceTag && LYRICS_EXTRA[extraKey]) {
         extraSrc = LYRICS_EXTRA[extraKey];
         lyrics = extraSrc;
       }
