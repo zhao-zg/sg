@@ -122,56 +122,129 @@
             });
             stopSimulate();
             return { blob: blob2, size: blob2.size };
-        } catch (e) {
+} catch (e) {
             stopSimulate();
             throw e;
         }
     }
-    
-    // 分块写入文件到 Capacitor Filesystem
-    // 每次只传 ~512 KB 的 base64（编码后 ~680 KB），避免巨大 JSON 经 Capacitor 桥时 OOM
-    async function saveToFilesystemChunked(filepath, blob, directory, onProgress) {
-        var Filesystem = window.Capacitor.Plugins.Filesystem;
-        if (!Filesystem) throw new Error('Filesystem 插件未加载');
 
-        var dirPath = filepath.substring(0, filepath.lastIndexOf('/'));
-        if (dirPath) {
+    // APK 候选源列表缓存（测速后按响应时间升序），供运行中体检切源使用。
+    // 每次 downloadApk 开始时重置；单源或无切换能力时保持 null。
+    var _apkSourceList = null;
+
+    // 运行中体检 + 自动切源的多源流式下载（仅 Capacitor fetch 主路径）。
+    // candidates: [{name, url}]，已按响应时间升序（第一个为最优）。
+    // 每个候选启动流式下载，累计到同一 Blob；若某源持续过慢则 Abort 并
+    // 用 Range 从已下载字节续传到下一候选，避免重下。
+    // 返回 { blob, size }；全部候选失败才抛错。
+    // opts: { minBytes, slowKBs, slowWindows, windowMs } 可覆盖体检阈值（便于测试/调优）。
+    async function downloadApkSmartBlob(candidates, onProgress, opts) {
+        var allChunks  = [];
+        var received   = 0;            // 跨源累计已下载字节
+        var contentLength = 0;         // 文件总长度（首次响应时确定）
+        var lastErr    = null;
+
+        opts = opts || {};
+        // 体检 / 切源参数（保守阈值，仅针对「几乎卡死/被限速」的场景）
+        var SWITCH_MIN_BYTES = opts.minBytes   || 2 * 1024 * 1024; // 已下载 >2MB 才允许切换，避免小文件误判
+        var SLOW_SPEED_KB    = opts.windowKBs  || 60;              // 单窗口均速 <60KB/s 记为慢
+        var SWITCH_WINDOWS   = opts.slowWindows|| 3;               // 连续 N 个窗口慢才切换
+        var WINDOW_MS        = opts.windowMs   || 2000;            // 体检窗口
+
+        // 报告进度（沿用 downloadApkBlob 的 10~78 映射，最终由保存阶段补到 100）
+        function reportProgress(msg, speedKBs) {
+            if (!onProgress) return;
+            var pct = contentLength ? Math.min(Math.round(received / contentLength * 68) + 10, 78) : 30;
+            onProgress(msg || '下载中...', pct, speedKBs || 0, received);
+        }
+
+        for (var i = 0; i < candidates.length; i++) {
+            var src     = candidates[i];
+            var isLast  = (i === candidates.length - 1);
+            var aborted = false;       // 主动切源标志
+            var ac      = null;
+            if (typeof AbortController !== 'undefined') ac = new AbortController();
+
+            // 该源体检状态
+            var winBytes = 0, winPrev = 0, winT0 = Date.now(), slowStreak = 0, healthTimer = null;
+
+            reportProgress('正在使用 ' + src.name + ' 下载...', 0);
+
             try {
-                await Filesystem.mkdir({ path: dirPath, directory: directory, recursive: true });
-            } catch (e) { }
-        }
+                var headers = {};
+                if (received > 0) headers['Range'] = 'bytes=' + received + '-';
+                var opts = { cache: 'no-cache', headers: headers };
+                if (ac) opts.signal = ac.signal;
 
-        // 先删除已有文件，防止 append 追加到旧数据后面
-        try { await Filesystem.deleteFile({ path: filepath, directory: directory }); } catch (e) { }
+                var response = await fetch(src.url, opts);
+                if (response.status !== 200 && response.status !== 206) throw new Error('HTTP ' + response.status);
+                if (!contentLength) {
+                    var rawCl = parseInt(response.headers.get('content-length') || '0', 10);
+                    contentLength = rawCl + (response.status === 206 ? received : 0);
+                }
+                var reader = response.body ? response.body.getReader() : null;
+                if (!reader) throw new Error('响应体不可读');
 
-        var WRITE_CHUNK = 512 * 1024; // 512 KB 原始数据 → base64 约 680 KB
-        var offset = 0;
-        var size = blob.size;
-        var first = true;
+                // 仅非最后候选时启用运行中体检（最后候选应尽力下载到底）
+                if (!isLast && ac) {
+                    healthTimer = setInterval(function () {
+                        var now = Date.now();
+                        var dt  = (now - winT0) / 1000;
+                        if (dt <= 0) return;
+                        var speedKB = (winBytes - winPrev) / dt / 1024;
+                        winPrev = winBytes; winT0 = now;
+                        if (received >= SWITCH_MIN_BYTES && speedKB < SLOW_SPEED_KB) {
+                            slowStreak++;
+                            if (slowStreak >= SWITCH_WINDOWS) {
+                                console.warn('[APK下载] ' + src.name + ' 速度过慢(' + speedKB.toFixed(0) + 'KB/s)，切换线路');
+                                aborted = true;
+                                if (ac) ac.abort();
+                            }
+                        } else {
+                            slowStreak = 0;
+                        }
+                    }, WINDOW_MS);
+                }
 
-        while (offset < size) {
-            var end = Math.min(offset + WRITE_CHUNK, size);
-            var chunkBuf = await blob.slice(offset, end).arrayBuffer();
-            var bytes = new Uint8Array(chunkBuf);
-            var binary = '';
-            var inner = 8192;
-            for (var i = 0; i < bytes.length; i += inner) {
-                binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + inner, bytes.length)));
+                var spT0 = Date.now(), spBytes = 0;
+                for (;;) {
+                    var r = await reader.read();
+                    if (r.done) break;
+                    allChunks.push(r.value);
+                    received += r.value.length;
+                    winBytes += r.value.length;
+                    spBytes  += r.value.length;
+                    var now = Date.now(), dt = now - spT0;
+                    if (dt >= 700) {
+                        reportProgress('下载中...', Math.round(spBytes / dt * 1000 / 1024));
+                        spBytes = 0; spT0 = now;
+                    }
+                    if (aborted) break;
+                }
+                if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
+
+                if (aborted) {
+                    console.log('[APK下载] 已切到下一个线路，当前进度 ' + (contentLength ? (received / contentLength * 100).toFixed(1) : received) + '%');
+                    continue; // 切到下一候选，从 received 续传
+                }
+
+                // 下载完成
+                reportProgress('下载中...', 0);
+                var blob = new Blob(allChunks, { type: 'application/vnd.android.package-archive' });
+                return { blob: blob, size: blob.size };
+            } catch (e) {
+                if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
+                if (aborted) {
+                    // 主动切源：正常进入下一候选
+                    continue;
+                }
+                lastErr = e;
+                console.warn('[APK下载] 线路 ' + src.name + ' 失败:', e.message);
             }
-            await Filesystem.writeFile({
-                path: filepath,
-                data: btoa(binary),
-                directory: directory,
-                recursive: true,
-                append: !first,
-            });
-            first = false;
-            offset = end;
-            if (onProgress) onProgress(Math.round((offset / size) * 100));
         }
 
-        var getUriResult = await Filesystem.getUri({ path: filepath, directory: directory });
-        return getUriResult.uri;
+        if (lastErr) throw lastErr;
+        throw new Error('所有下载线路均不可用');
     }
 
     // ==================== 版本检查竞速缓存 ====================
@@ -296,9 +369,11 @@
             ];
             
             try {
-                var blob, downloadUrl;
-                var startDownloadTime = Date.now();
-                var isGitHubUrl = url.indexOf('github.com') !== -1 || url.indexOf('githubusercontent.com') !== -1;
+var blob, downloadUrl;
+            var startDownloadTime = Date.now();
+            var isGitHubUrl = url.indexOf('github.com') !== -1 || url.indexOf('githubusercontent.com') !== -1;
+            // 重置候选源缓存，每次下载独立
+            _apkSourceList = null;
                 
                 if (CapacitorHttp) {
                     if (isGitHubUrl) {
@@ -368,6 +443,13 @@
                         
                         console.log('[APK下载] 选择:', fastestSource.name, '(', fastestTime, 'ms)');
                         downloadUrl = fastestSource.url;
+
+                        // 聚合全部可达候选（按响应时间升序），供运行中体检切源
+                        var ghResults = await Promise.all(testPromises);
+                        _apkSourceList = ghResults
+                            .filter(function(r) { return r.success; })
+                            .sort(function(a, b) { return a.responseTime - b.responseTime; })
+                            .map(function(r) { return r.source; });
                     } else {
                         // 非 GitHub URL（如 Cloudflare），多地址时测速选最快
                         var CF_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
@@ -443,9 +525,16 @@
                             if (cfBest) {
                                 console.log('[APK下载] Cloudflare 选择:', cfBest.name, '(', cfBestTime, 'ms)');
                                 downloadUrl = cfBest.url;
+                                // 聚合全部可达候选（按响应时间升序），供运行中体检切源
+                                var cfAll = await Promise.all(cfTestPromises);
+                                _apkSourceList = cfAll
+                                    .filter(function(r) { return r.success; })
+                                    .sort(function(a, b) { return a.responseTime - b.responseTime; })
+                                    .map(function(r) { return r.source; });
                             } else {
                                 console.log('[APK下载] Cloudflare 测速全失败，使用原始 URL');
                                 downloadUrl = url;
+                                _apkSourceList = null;
                             }
                         } else {
                             // 单地址或无 CapacitorHttp，直接下载
@@ -454,7 +543,13 @@
                         }
                     }
                     
-                    var result = await downloadApkBlob(downloadUrl, onProgress);
+                    var result;
+                    if (_apkSourceList && _apkSourceList.length > 1) {
+                        // 多候选：运行中体检 + 自动切源
+                        result = await downloadApkSmartBlob(_apkSourceList, onProgress);
+                    } else {
+                        result = await downloadApkBlob(downloadUrl, onProgress);
+                    }
                     blob = result.blob;
                     
                     var downloadTime = ((Date.now() - startDownloadTime) / 1000).toFixed(1);
@@ -527,9 +622,21 @@
                         }
                         if (fbBest) {
                             console.log('[APK下载] fetch 测速最快:', fbBest, '(', fbBestTime, 'ms)');
-                            var response = await fetch(fbBest, { method: 'GET', cache: 'no-cache' });
-                            if (!response.ok) throw new Error('HTTP ' + response.status);
-                            blob = await response.blob();
+                            // 聚合全部可达候选（按响应时间升序），供运行中体检切源
+                            var fbAllRes = await Promise.all(fbTests);
+                            _apkSourceList = fbAllRes
+                                .filter(function(r) { return r.ok; })
+                                .sort(function(a, b) { return a.time - b.time; })
+                                .map(function(r, idx) { return { name: '线路 ' + (idx + 1), url: r.url }; });
+                            var resultFb;
+                            if (_apkSourceList.length > 1) {
+                                resultFb = await downloadApkSmartBlob(_apkSourceList, onProgress);
+                                blob = resultFb.blob;
+                            } else {
+                                var response = await fetch(fbBest, { method: 'GET', cache: 'no-cache' });
+                                if (!response.ok) throw new Error('HTTP ' + response.status);
+                                blob = await response.blob();
+                            }
                         } else {
                             throw new Error('所有下载线路都失败');
                         }
