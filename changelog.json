@@ -63,5 +63,23 @@
     "fix": [
       "消除左右拖动翻页时旁边页面闪一下：PDF 展示改为三页常驻轮播（左/中/右三槽 DOM 常驻预渲染，手势仅平移轨道 translateX，各槽独立纵向滚动），拖动启动瞬间即显示完整内容，无骨架白帧"
     ]
+  },
+  "0.4.1": {
+    "date": "2026-09-16",
+    "perf": [
+      "优化启动速度：补全全部首屏脚本的 preload 预加载（speech/image-utils/dev-console/nav-stack/resource-pack/song-player 等），浏览器解析 HTML 时即并行下载，脚本执行零网络等待"
+    ]
+  },
+  "0.4.2": {
+    "date": "2026-09-16",
+    "fix": [
+      "修复三页轮播轨道几何基准偏移：_setTrackX 正确减去一个槽宽，translateX(0) 显示 center 槽而非 left 槽",
+      "修复边界阻尼方向：左移到列表末尾时衰减、右移到列表开头时衰减（原逻辑方向反了）",
+      "修复 settle 结算竞态：_centerCarousel 清理遗留定时器与拖拽层，cancel 回弹复用 _settleShift 统一定时器管理",
+      "槽位渲染代数守卫：每槽自增 _slotRenderGen，旧歌飞链不再污染已轮换的槽（per-slot stale 守卫）",
+      "stale 回调不再清空 DOM，避免抹掉新渲染内容",
+      "删除孤儿函数 renderPdf（约 290 行死代码）及僵尸参数 dragInner",
+      "删除重复的 touchend 监听器、未使用变量 _SLOTS，修正 touchstart 缩进"
+    ]
   }
 }
