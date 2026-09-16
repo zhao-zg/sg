@@ -615,6 +615,28 @@
     return hi * 0x100000000 + lo;
   }
 
+  // ── CRC32（ZIP 校验）─────────────────────────────────────────────────────
+  // 标准 IEEE 802.3 CRC-32，与 ZIP 中央目录中存储的 crc32 一致。
+  var _crcTable = null;
+  function _crc32Table() {
+    if (_crcTable) return _crcTable;
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    _crcTable = t;
+    return t;
+  }
+  /** 计算 Uint8Array 数据的 CRC32（IEEE 802.3），返回无符号 32 位整数 */
+  function _crc32(buf) {
+    var table = _crc32Table();
+    var crc = 0xffffffff;
+    for (var i = 0; i < buf.length; i++) crc = table[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
   /** 取 Central Directory 字节段并解析所有条目 */
   function _fetchCdSection(url, cdOffset, cdSize, tailBuf, tailOffset, fileSize) {
     var cdEnd    = cdOffset + cdSize - 1;
@@ -635,7 +657,9 @@
       while (pos + 46 <= cdab.byteLength) {
         if (dv.getUint32(pos, true) !== 0x02014b50) break; // not a CD entry
         var method           = dv.getUint16(pos + 10, true);
+        var crc32            = dv.getUint32(pos + 16, true);
         var compressedSize   = dv.getUint32(pos + 20, true);
+        var uncompressedSize = dv.getUint32(pos + 24, true);
         var localHeaderOffset= dv.getUint32(pos + 42, true);
         var fileNameLen      = dv.getUint16(pos + 28, true);
         var extraLen         = dv.getUint16(pos + 30, true);
@@ -646,9 +670,10 @@
           ? dec.decode(nameBytes)
           : String.fromCharCode.apply(null, nameBytes);
 
-        // Zip64 扩展字段：compressedSize / localHeaderOffset 可能在 extra 中
+        // Zip64 扩展字段：uncompressedSize / compressedSize / localHeaderOffset 可能在 extra 中
+        // Zip64 字段顺序固定为：uncompressedSize(8) → compressedSize(8) → localHeaderOffset(8)，仅记录为 0xFFFFFFFF 的字段
         var gpFlag = dv.getUint16(pos + 8, true);
-        if (compressedSize === 0xFFFFFFFF || localHeaderOffset === 0xFFFFFFFF) {
+        if (uncompressedSize === 0xFFFFFFFF || compressedSize === 0xFFFFFFFF || localHeaderOffset === 0xFFFFFFFF) {
           var extraStart = pos + 46 + fileNameLen;
           var extraEnd   = extraStart + extraLen;
           var ep = extraStart;
@@ -657,9 +682,9 @@
             var sz  = dv.getUint16(ep + 2, true);
             if (tag === 0x0001) { // Zip64 extended info
               var ei = ep + 4, eiEnd = ei + sz;
-              if (compressedSize    === 0xFFFFFFFF && ei + 8 <= eiEnd) { compressedSize    = _readUint64LE(dv, ei); ei += 8; }  // uncompressed (skip)
-              if (compressedSize    === 0xFFFFFFFF && ei + 8 <= eiEnd) { compressedSize    = _readUint64LE(dv, ei); ei += 8; }
-              if (localHeaderOffset === 0xFFFFFFFF && ei + 8 <= eiEnd) { localHeaderOffset = _readUint64LE(dv, ei); }
+              if (uncompressedSize === 0xFFFFFFFF && ei + 8 <= eiEnd) { uncompressedSize = _readUint64LE(dv, ei); ei += 8; }
+              if (compressedSize   === 0xFFFFFFFF && ei + 8 <= eiEnd) { compressedSize   = _readUint64LE(dv, ei); ei += 8; }
+              if (localHeaderOffset=== 0xFFFFFFFF && ei + 8 <= eiEnd) { localHeaderOffset= _readUint64LE(dv, ei); }
               break;
             }
             ep += 4 + sz;
@@ -679,6 +704,8 @@
           name:              name.replace(/^\/+/, ''),
           localHeaderOffset: localHeaderOffset,
           compressedSize:    compressedSize,
+          uncompressedSize:  uncompressedSize,
+          crc32:             crc32,
           method:            method,
         });
         pos += 46 + fileNameLen + extraLen + commentLen;
@@ -909,7 +936,10 @@
                   // 4. 收集文件数据（compressedSize 字节）
                   var size = entry.compressedSize;
                   if (size === 0) {
-                    // 空文件
+                    // 空文件：CRC 必须为 0（ZIP 约定）
+                    if (entry.crc32 !== undefined && entry.crc32 !== 0) {
+                      throw new Error('ZIP 校验失败（空文件 CRC 非 0）: ' + entry.name);
+                    }
                     newlyExtracted.push(entry.name);
                     if (newlyExtracted.length - _checkpointedCount >= CHECKPOINT_EVERY) _checkpoint();
                     return processNext();
@@ -923,6 +953,15 @@
                       catch (e) { throw new Error('DEFLATE 解压失败: ' + entry.name + ' ' + e.message); }
                     } else {
                       finalBuf = dataBuf.buffer.slice(dataBuf.byteOffset, dataBuf.byteOffset + dataBuf.byteLength);
+                    }
+                    // ── 完整性校验：未压缩大小 + CRC32（与 ZIP 中央目录权威值对比）──
+                    var finalBytes = new Uint8Array(finalBuf);
+                    if (finalBytes.length !== entry.uncompressedSize) {
+                      throw new Error('ZIP 校验失败（大小不符）: ' + entry.name +
+                        ' 期望 ' + entry.uncompressedSize + ' 实际 ' + finalBytes.length);
+                    }
+                    if (entry.crc32 !== undefined && _crc32(finalBytes) !== entry.crc32) {
+                      throw new Error('ZIP 校验失败（CRC 不符）: ' + entry.name);
                     }
                     return idbPut(STORE_FILES, entry.name, finalBuf).then(function () {
                       newlyExtracted.push(entry.name);
@@ -967,6 +1006,39 @@
     var e = new Error('AbortError'); e.name = 'AbortError'; e.aborted = true; return e;
   }
 
+  /** 是否为「数据完整性」损坏类失败。这类失败意味着已下载的字节可能有坏数据，
+   *  不能继续依赖断点 checkpoint 续传，必须废弃该包缓存后整包重新下载。 */
+  function _isIntegrityError(err) {
+    var m = err && err.message ? String(err.message) : '';
+    return m.indexOf('ZIP 校验失败') === 0       // CRC / 大小不符
+      || m.indexOf('ZIP Range：local header') === 0  // 签名错误 / 数据不足
+      || m.indexOf('ZIP Range 解析：') === 0        // 流提前结束 / seekTo 异常
+      || m.indexOf('解压') === 0                    // DEFLATE 解压失败
+      || m.indexOf('签名错误') >= 0;
+  }
+
+  /**
+   * 废弃某包的所有已下载文件与断点 checkpoint，强制下次整包重新下载。
+   * 返回 Promise。仅在校验失败时调用，避免污染正常断点续传的续传能力。
+   */
+  function _discardPackData(pack) {
+    var prefixes = _packFilePrefixes(pack);
+    return prefixes.reduce(function (p, prefix) {
+      return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
+    }, Promise.resolve()).then(function () {
+      // 若 combined 包已生成 songs JSON，一并删除
+      if (pack.type === 'combined' && pack.book) {
+        return idbDeleteByPrefix(STORE_FILES, 'songs/' + pack.book + '.json');
+      }
+    }).then(function () {
+      return idbDelPartial(pack.id);
+    }).then(function () {
+      console.warn('[SongResources] 已废弃包 ' + pack.id + ' 的缓存数据，将整包重新下载');
+    }).catch(function (e) {
+      console.warn('[SongResources] 废弃包缓存失败（忽略）:', e.message);
+    });
+  }
+
   /**
    * 下载资源包（支持断点续传，不重试同一地址）。
    * 支持文件级断点续传（v2 格式）及旧字节级 checkpoint（v1，一次性迁移）。
@@ -998,15 +1070,30 @@
           fallbackOpts.extractedFiles = rangedOpts.extractedFiles;
         }
         return downloadPack(pack, onProgress, fallbackOpts);
+      }).catch(function (err) {
+        // 用户暂停：不重试、不废弃缓存
+        var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
+        if (isAbort || (signal && signal.aborted)) return Promise.reject(err);
+
+        // ── 数据完整性校验失败：废弃该包全部缓存，整包重新下载一次 ──
+        if (_isIntegrityError(err)) {
+          console.warn('[SongResources] 完整性校验失败，废弃并重新下载: ' + pack.id + ' — ' + err.message);
+          _invalidateRaceCache();
+          return _discardPackData(pack).then(function () {
+            return _downloadPackRanged(pack, onProgress, { signal: signal }).then(function (result) {
+              if (result !== null) return result;
+              // 重试仍不支持 Range → 降级为流式
+              console.warn('[SongResources] 重试时 Range 不可用，降级为流式下载: ' + pack.id);
+              return downloadPack(pack, onProgress, { signal: signal });
+            });
+          });
+        }
+
+        // 非用户取消的一般性失败：清理竞速缓存，保留 checkpoint 供下次续传
+        console.warn('[SongResources] 下载失败，清理竞速缓存: ' + (err.message || err));
+        _invalidateRaceCache();
+        return Promise.reject(err);
       });
-    }).catch(function (err) {
-      var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
-      if (isAbort || (signal && signal.aborted)) return Promise.reject(err);
-      // 非用户取消的失败：清理竞速缓存，下次请求将重新竞速
-      console.warn('[SongResources] 下载失败，清理竞速缓存: ' + (err.message || err));
-      _invalidateRaceCache();
-      // 保留 checkpoint（不删除），让下次仍可续传
-      return Promise.reject(err);
     });
   }
 
