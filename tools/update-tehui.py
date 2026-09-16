@@ -2,8 +2,8 @@
 """
 update-tehui.py — 特会标语诗歌包 自动更新脚本（bibletool.online）
 
-将 https://bibletool.online/hymns/sort.php?book=csr 下的特会标语诗歌同步到本地综合包：
-  resource/综合包/特会标语诗歌/
+将 https://bibletool.online/hymns/sort.php?book=csr 下的特会标语诗歌同步到本地独立分类目录：
+  resource/特会标语诗歌/
     tehuibiaoyushige/{0-9}/*.pdf   歌谱 PDF（文件名 = T 序号）
     t/{0-9}/*.mp3                   MP3 音频（XX/DX/HC/QX 有音频；HY 无音频）
     res/a106.txt                   歌词数据（序号：/标题：/歌词：）
@@ -52,7 +52,7 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 REFERER = BASE + "/hymnal/playnew.php"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PKG_DIR = os.path.join(ROOT, "resource", "综合包", "特会标语诗歌")
+PKG_DIR = os.path.join(ROOT, "resource", "特会标语诗歌")
 
 # 分类定义：key → (json 路径, list sub, 是否有音频)
 CATS = {
