@@ -97,5 +97,11 @@
       "pack-resources.js 新增 packTehui() 打包函数，支持特会标语诗歌独立资源包",
       "资源来源更新为 bibletool.online，a106.txt 更新至 158 首"
     ]
+  },
+  "0.4.5": {
+    "date": "2026-09-16",
+    "fix": [
+      "修复特会标语诗歌歌词搜索不命中：scan-tehui.js 歌词匹配正则缺少 m 标志导致 lyrics 字段全部为空，现已修正"
+    ]
   }
 }

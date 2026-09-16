@@ -60,7 +60,7 @@ function parseA106(text) {
     if (!block) return;
     var noMatch    = block.match(/^序号[：:]\s*([A-Za-z]?\d+)/);
     var titleMatch = block.match(/^标题[：:]\s*(.+)/m);
-    var lyricMatch = block.match(/^歌词[：:]([\s\S]*)/);
+    var lyricMatch = block.match(/^歌词[：:]([\s\S]*)/m);
     if (!noMatch) return;
     var rawNo  = noMatch[1];                   // e.g. T011
     var digits = rawNo.replace(/[^0-9]/g, ''); // "011"
