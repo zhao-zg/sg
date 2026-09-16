@@ -34,8 +34,10 @@
   // 保证同一时刻同一路径绝不并发 getDocument（防字体竞争与重复解码）
   var _prefetchInFlight = {};
   // 等待某路径 doc 就绪的回调队列（path → [cb]）：预取完成后统一通知，
-  // 拖拽 _prefill 兜底由此与后台预加载协同，谁先发起谁负责加载、后到者挂等待
+  // 拖拽 _prefill 兜底与后台预加载协同，谁先发起谁负责加载、后到者挂等待
   var _prefetchWaiters = {};
+  // 空闲自愈调度锁：防止同一 token 下重复安排相邻歌预渲染的重试回调
+  var _prefetchRetryScheduled = false;
 
   function _revealApp() {
     if (_appShown) return;
@@ -2096,6 +2098,8 @@
     _cancelActivePreloadTasks(); // 取消预加载 render 任务 + 飞行 loading tasks
     _flushPendingDestroys();     // 执行积累的延迟 destroy：保证 Worker 先处理 Terminate 再处理新文档 Open
     _activePdfPath = pdfPath; // 标记主渲染器当前目标，防止预加载器并发取消
+    // 预渲染被取消后统一安排一次空闲自愈重试：主渲染稳定后自动补齐相邻歌预渲染
+    _schedulePrefetchRetry(token);
     var wrap = document.getElementById('sgCanvasWrap');
 
     // ── 清理上轮动画残留（防止快速连续滑动时 inner 堆积、overflow 卡死）──
@@ -2171,13 +2175,19 @@
         if (prePages.length >= pdf.numPages) {
           // 已完整预填：直接沿用，无需任何重画
           _revealApp();
-          if (token === _renderToken) _preloadAdjacentPdfs(token);
+          if (token === _renderToken) {
+            _preloadAdjacentPdfs(token);
+            _schedulePrefetchRetry(token);
+          }
           return;
         }
         if (prePages.length > 0) {
           // 部分预填：保留已有页，从下一页继续渲染
           _revealApp();
-          if (token === _renderToken) _preloadAdjacentPdfs(token); // 第1页已就绪，可安全启动预加载
+          if (token === _renderToken) {
+            _preloadAdjacentPdfs(token); // 第1页已就绪，可安全启动预加载
+            _schedulePrefetchRetry(token);
+          }
           renderAllPages(pdf, inner, token, null, false, null, prePages.length + 1);
           return;
         }
@@ -2204,7 +2214,10 @@
       }
       renderAllPages(pdf, inner, token, cached1, waitFill, function () {
         // 第1页渲染完成后再启动预加载，确保主渲染字体解析先完成，消除竞争
-        if (token === _renderToken) _preloadAdjacentPdfs(token);
+        if (token === _renderToken) {
+          _preloadAdjacentPdfs(token);
+          _schedulePrefetchRetry(token);
+        }
       });
     }
 
@@ -2479,6 +2492,8 @@
                 if (pdf.numPages > 1) {
                   _preheatChain(pdf, p, 2, Math.min(_MAX_PREHEAT_PAGES, pdf.numPages), token);
                 }
+                // 第1页已就绪，安排空闲自愈：若相邻歌仍有未预渲染页，空闲时继续补（幂等）
+                _schedulePrefetchRetry(token);
               }).catch(function () {
                 var ti = _activePreloadTasks.indexOf(renderTask2);
                 if (ti !== -1) _activePreloadTasks.splice(ti, 1);
@@ -2533,6 +2548,31 @@
           }).catch(function () {});
         });
       }).catch(function () {});
+    });
+  }
+
+  /**
+   * 空闲自愈：当前页渲染完后，若相邻歌（上/下一首）的首页仍未预渲染完成，
+   * 则在主线程空闲时反复补跑 _preloadAdjacentPdfs（幂等）直到就绪或切换歌。
+   * 用 _prefetchRetryScheduled 锁保证同一 token 下不会堆积多个空闲回调。
+   */
+  function _schedulePrefetchRetry(token) {
+    if (_prefetchRetryScheduled) return; // 已有安排，避免重复回调堆积
+    _prefetchRetryScheduled = true;
+    var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 300); };
+    ric(function () {
+      _prefetchRetryScheduled = false; // 复位：允许下次调度
+      if (token !== _renderToken) return; // 已切歌/重渲染，放弃
+      // 仅当仍有相邻歌首页未预渲染完成时才继续补跑，否则收工
+      var needsRetry = false;
+      [-1, 1].forEach(function (d) {
+        var idx = _catSongIdx + d;
+        if (idx < 0 || idx >= _catSongList.length) return;
+        var s = _catSongList[idx];
+        var p = (isWhiteMode && s.whitePdf) ? s.whitePdf : s.path;
+        if (!_pdfPageCache[p]) needsRetry = true;
+      });
+      if (needsRetry) _preloadAdjacentPdfs(token);
     });
   }
 
