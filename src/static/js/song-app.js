@@ -2469,7 +2469,7 @@
     }
     // 复用 _ensurePdfDoc 获取 doc（不重复 getDocument，与预加载/拖拽共享在飞去重）
     _ensurePdfDoc(pdfPath, function (pdf) {
-      if (!pdf || stale()) return; // 放弃且不动 DOM：新渲染已接管该槽
+      if (!pdf || stale()) { return; } // 放弃且不动 DOM：新渲染已接管该槽
       inner.innerHTML = ''; // 清除骨架，准备渲染真实内容
       var cached = _pdfPageCache[pdfPath] || null;
       var estH = cached ? (cached.canvas.height / (cached.dpr || 1)) * pdf.numPages : 0;
@@ -2492,10 +2492,14 @@
         // 异步 append canvas 覆盖（canvas 渐进填充导致 scrollTop 回落），故必须等渲染链结束后恢复。
         // 渲染被取代（stale）时不触碰 DOM：新渲染已接管该槽，滚动恢复由新渲染的 onDone 负责。
         if (!stale()) {
-          _slotRenderDone[slot] = gen; // 记录本槽渲染完成代数（内容完整，可安全搬运）
+          // DOM 实测完整度：以实际 append 的页数达标为准（doc 加载失败/页缺失时不误标完整）
+          var _ok = inner.querySelectorAll('.sg-pdf-page').length >= pdf.numPages;
+          _slotRenderDone[slot] = _ok ? gen : 0;
           if (_songScrollTop[pdfPath] != null) {
             inner.scrollTop = _songScrollTop[pdfPath];
           }
+        } else {
+          // 渲染被取代（stale）时不触碰 DOM：新渲染已接管该槽，滚动恢复由新渲染的 onDone 负责。
         }
       }, slot);
     });
@@ -2573,17 +2577,21 @@
 
   /** 同步搬运槽内容：把 from 槽的 canvas 全部移动到 to 槽（DOM 移动，无闪烁）。
    *  同时迁移槽位状态（_slotSongIdx/_slotSongPath），并把歌曲滚动位置记入 path 级记忆。
-   *  返回 from 槽内容是否完整（渲染链已全部完成）：false 表示内容未就绪（骨架/部分页），
-   *  调用方（_settleShift）需对进入视口的槽发起重渲染自愈，防快速连滑搬空中心。
-   *  另：作废 from 槽进行中渲染（gen++），防其继续向原槽 append 污染已轮换的槽。 */
+   *  返回 from 槽内容是否完整：以 DOM 实测为准（已有 canvas 页数 >= 该 PDF 总页数才算完整），
+   *  不依赖 done/gen 标记——连滑时标记与 DOM 状态易脱钩（渲染中标记未迁移），实测免疫一切标记竞态。
+   *  另：作废 from 槽进行中渲染（gen++），防其继续向原槽 append 污染已轮换的槽；
+   *  完整度标记随 DOM 迁移到 to 槽（内容在哪标记在哪）。 */
   function _moveSlotContent(from, to) {
     var fEl = _slotEl(from), tEl = _slotEl(to);
     if (!fEl || !tEl) return true; // 槽缺失视为完整（无操作）
-    var complete = _slotRenderDone[from] === _slotRenderGen[from]; // 渲染链完成且未被取代
+    var fromPath = _slotSongPath[from];
+    // DOM 实测完整度：当前 canvas 页数达到 doc 总页数（doc 未知时只要有页即视为完整可搬运）
+    var doc = fromPath ? _pdfDocCache[fromPath] : null;
+    var curPages = fEl.querySelectorAll('.sg-pdf-page').length;
+    var complete = doc ? (curPages >= doc.numPages) : (curPages > 0);
     _slotRenderGen[from]++; // 作废 from 槽进行中渲染：内容已搬走，其继续 append 会污染原槽
     _slotRenderDone[from] = 0;
-    // 先记录 from 槽当前滚动位置（轮换前最后状态），写入 path 级记忆（无条件覆盖：每次切走保存最新位置）
-    var fromPath = _slotSongPath[from];
+    // 记录 from 槽当前滚动位置（轮换前最后状态），写入 path 级记忆（无条件覆盖：每次切走保存最新位置）
     if (fromPath) _songScrollTop[fromPath] = fEl.scrollTop;
     tEl.innerHTML = '';
     var pages = fEl.querySelectorAll('.sg-pdf-page');
@@ -2594,6 +2602,8 @@
     _slotSongPath[to] = _slotSongPath[from];
     _slotSongIdx[from] = -1;
     _slotSongPath[from] = null;
+    // 完整度标记随 DOM 迁移：to 槽现在拥有这些页，标记对齐当前 gen（内容完整）或复位（不完整，等待自愈）
+    _slotRenderDone[to] = complete ? _slotRenderGen[to] : 0;
     return complete;
   }
 
@@ -2675,6 +2685,12 @@
       _restoreSlotScroll('center');
       if (commitDir > 0) _restoreSlotScroll('left');
       else _restoreSlotScroll('right');
+      // 7) 终极防线：结算末尾 DOM 实测 center 是否仍无内容（0 页但有歌）——覆盖所有未被预见的竞态，
+      //    只要 center 空了就立即重渲染自愈，保证用户永远看到页面而不是白屏
+      var _cElFinal = _slotEl('center');
+      if (_cElFinal && _slotSongPath.center && _cElFinal.querySelectorAll('.sg-pdf-page').length === 0) {
+        _renderCarouselAsync('center', _slotSongPath.center);
+      }
       if (onDone) onDone();
     }, 260);
   }
