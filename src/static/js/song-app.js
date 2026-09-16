@@ -2485,7 +2485,15 @@
           _preloadAdjacentPdfs(token);
           _schedulePrefetchRetry(token);
         }
-      }, 1, null, slot);
+      }, 1, function () {
+        // 全部页渲染完成（或中止）后：恢复该槽滚动位置。
+        // 关键：此前 _centerCarousel 在渲染启动时同步设置 scrollTop，会被 renderAllPages
+        // 异步 append canvas 覆盖（canvas 渐进填充导致 scrollTop 回落），故必须等渲染链结束后恢复。
+        // 渲染被取代（stale）时不触碰 DOM：新渲染已接管该槽，滚动恢复由新渲染的 onDone 负责。
+        if (!stale() && _songScrollTop[pdfPath] != null) {
+          inner.scrollTop = _songScrollTop[pdfPath];
+        }
+      }, slot);
     });
   }
 
@@ -2526,11 +2534,8 @@
     } else {
       var rEl = _slotEl('right'); if (rEl) rEl.innerHTML = _SKEL_HTML;
     }
-    // 恢复当前歌滚动位置（center 槽）
-    if (_songScrollTop[curPath] != null) {
-      var cEl = _slotEl('center');
-      if (cEl) cEl.scrollTop = _songScrollTop[curPath];
-    }
+    // 恢复当前歌滚动位置（center 槽）——渲染完成后由 _renderToSlot 的 onDone 回调恢复
+    // （此处不再同步设置：渲染链会异步 append canvas 覆盖 scrollTop，旧逻辑恢复失效）
   }
 
 /** 轨道归位：x 为相对 center 槽的位移（px）。
