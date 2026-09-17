@@ -1,6 +1,6 @@
 /**
- * 主题切换和字体控制功能模块
- * 支持暖色/冷色模式切换和字体大小调整
+ * 主题切换功能模块
+ * 支持暖色/冷色/夜间模式切换
  */
 
 // ── 笔记备份/恢复守卫：防止升级或意外 reload 导致 cx_highlights 丢失 ─────────
@@ -319,14 +319,10 @@
     };
 })();
 
-// 初始化主题切换和字体控制功能
+// 初始化主题切换功能
 (function() {
     'use strict';
     
-    // 字体大小配置
-    const fontSizes = [14, 16, 18, 20, 22, 24, 26, 28];
-    const defaultSizeIndex = 2; // 默认18px
-    let currentSizeIndex = defaultSizeIndex;
     // 状态栏 / meta[name=theme-color] 统一用页面底色 → 沉浸式阅读
     const themeMetaColors = {
         cool: '#f0f3f9',
@@ -474,16 +470,6 @@
                     </div>
                 </div>
             </div>
-            <div class="theme-section">
-                <div class="theme-section-title">字体大小</div>
-                <div class="font-size-slider-container">
-                    <span class="font-label-small">A</span>
-                    <input type="range" class="font-size-slider" id="fontSizeSlider" min="0" max="7" step="1" oninput="handleFontSliderChange(this.value)">
-                    <span class="font-label-large">A</span>
-                </div>
-                <div class="font-size-value" id="fontSizeDisplay">18px</div>
-                <div class="font-size-indicator">拖动滑块调整阅读字体大小</div>
-            </div>
             <div class="theme-section" id="settingsActionsSection" style="display:none">
                 <div class="theme-section-title">操作</div>
                 <div class="actions-grid">
@@ -550,17 +536,6 @@
         document.documentElement.setAttribute('data-theme', initialTheme);
         updateThemeUI(initialTheme);
         syncThemeColor(initialTheme);
-        
-        // 加载保存的字体大小
-        const savedSize = localStorage.getItem('globalFontSize');
-        if (savedSize) {
-            const savedIndex = fontSizes.indexOf(parseInt(savedSize));
-            if (savedIndex !== -1) {
-                currentSizeIndex = savedIndex;
-                applyFontSize(savedSize);
-            }
-        }
-        updateFontSizeUI();
         
         // 点击外部关闭面板（对话框弹层内的点击不触发）
         document.addEventListener('click', function(e) {
@@ -900,7 +875,6 @@
                 }
                 try {
                     var theme = localStorage.getItem('readingTheme');
-                    var fontSize = localStorage.getItem('globalFontSize');
                     var highlights = localStorage.getItem('cx_highlights');
                     var firstUse = localStorage.getItem('cx_first_use');  // 保留赞助显示时间
                     var footprints = localStorage.getItem('sg_footprints'); // 保留足迹
@@ -908,7 +882,6 @@
                         var k = localStorage.key(i); if (k) localStorage.removeItem(k);
                     }
                     if (theme)      localStorage.setItem('readingTheme', theme);
-                    if (fontSize)   localStorage.setItem('globalFontSize', fontSize);
                     if (highlights) localStorage.setItem('cx_highlights', highlights);
                     if (firstUse)   localStorage.setItem('cx_first_use', firstUse);
                     if (footprints) localStorage.setItem('sg_footprints', footprints);
@@ -1291,73 +1264,6 @@
             }
         });
     }
-    
-    // 应用字体大小
-    function applyFontSize(size) {
-        document.body.style.fontSize = size + 'px';
-        localStorage.setItem('globalFontSize', size);
-    }
-    
-    // 更新字体大小UI
-    function updateFontSizeUI() {
-        const size = fontSizes[currentSizeIndex];
-        const display = document.getElementById('fontSizeDisplay');
-        if (display) {
-            display.textContent = size + 'px';
-        }
-        
-        // 更新滑块位置
-        const slider = document.getElementById('fontSizeSlider');
-        if (slider) {
-            slider.value = currentSizeIndex;
-        }
-    }
-    
-    // 滑块变化处理
-    window.handleFontSliderChange = function(value) {
-        const index = parseInt(value);
-        if (index >= 0 && index < fontSizes.length) {
-            currentSizeIndex = index;
-            const size = fontSizes[currentSizeIndex];
-            applyFontSize(size);
-            updateFontSizeUI();
-        }
-    };
-    
-    // 减小字体
-    window.decreaseFontSize = function() {
-        if (currentSizeIndex > 0) {
-            currentSizeIndex--;
-            const size = fontSizes[currentSizeIndex];
-            applyFontSize(size);
-            updateFontSizeUI();
-        }
-    };
-    
-    // 增大字体
-    window.increaseFontSize = function() {
-        if (currentSizeIndex < fontSizes.length - 1) {
-            currentSizeIndex++;
-            const size = fontSizes[currentSizeIndex];
-            applyFontSize(size);
-            updateFontSizeUI();
-        }
-    };
-    
-    // 重置字体
-    window.resetFontSize = function() {
-        currentSizeIndex = defaultSizeIndex;
-        const size = fontSizes[currentSizeIndex];
-        applyFontSize(size);
-        updateFontSizeUI();
-    };
-    
-    // 导出函数供底部控制栏使用
-    window.CXFontControl = {
-        decrease: decreaseFontSize,
-        increase: increaseFontSize,
-        reset: resetFontSize
-    };
     
     // DOM加载完成后初始化
     if (document.readyState === 'loading') {

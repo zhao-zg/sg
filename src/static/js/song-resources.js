@@ -46,6 +46,7 @@
     white: '白版合集', all: '蓝版PDF合集',
     xuanji: '唱诗人选辑',
     tehui: '特会标语诗歌',
+    biye: '毕业诗歌',
   };
 
   // ── 全局网络可达性（延迟探测：启动时不再无条件发起，改为首次使用时才检测）────────
@@ -1400,6 +1401,10 @@
         prefixList.push('resource/特会标语诗歌/tehuibiaoyushige/');
         prefixList.push('resource/特会标语诗歌/t/');
         prefixList.push('resource/特会标语诗歌/res/');
+      } else if (pack.type === 'grad') {
+        prefixList.push('resource/毕业诗歌/grad_pdf/');
+        prefixList.push('resource/毕业诗歌/grad_mp3/');
+        prefixList.push('resource/毕业诗歌/res/');
       } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
         ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
           prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
@@ -1902,6 +1907,12 @@
               filePrefixes.push('resource/特会标语诗歌/res/');
               return;
             }
+            if (p.type === 'grad') {
+              filePrefixes.push('resource/毕业诗歌/grad_pdf/');
+              filePrefixes.push('resource/毕业诗歌/grad_mp3/');
+              filePrefixes.push('resource/毕业诗歌/res/');
+              return;
+            }
             if (p.type === 'combined') {
               var _pinyin = p.pinyin || p.id;
               filePrefixes.push('resource/MP3/' + p.bookLetter + '/');
@@ -2278,7 +2289,7 @@
           if (titleEl) titleEl.title = '已选线路：' + _r2SelectedLabel;
         }
         var bookLetters = ['d','b','x','q','e','c'];
-        var mp3Groups = {}, pdfGroups = {}, combinedGroups = {}, xuanjiGroups = {}, tehuiGroups = {};
+        var mp3Groups = {}, pdfGroups = {}, combinedGroups = {}, xuanjiGroups = {}, tehuiGroups = {}, gradGroups = {};
         packs.forEach(function (p) {
           if (p.type === 'mp3' || p.type === 'mp3-gqbz') {
             if (!mp3Groups[p.bookLetter]) mp3Groups[p.bookLetter] = [];
@@ -2295,6 +2306,9 @@
           } else if (p.type === 'tehui') {
             if (!tehuiGroups[p.bookLetter]) tehuiGroups[p.bookLetter] = [];
             tehuiGroups[p.bookLetter].push(p);
+          } else if (p.type === 'grad') {
+            if (!gradGroups[p.bookLetter]) gradGroups[p.bookLetter] = [];
+            gradGroups[p.bookLetter].push(p);
           } else if (p.type === 'combined') {
             var _ckey = p.pinyin || p.id;
             if (!combinedGroups[_ckey]) combinedGroups[_ckey] = [];
@@ -2320,7 +2334,7 @@
           '</div>';
         }
 
-        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）→ 唱诗人选辑 → 特会标语 → 综合包 ──
+        // ── 顺序：蓝版PDF → 白版PDF → MP3（各本）→ 唱诗人选辑 → 特会标语 → 毕业诗歌 → 综合包 ──
         if (pdfGroups['all'])   html += _row('pdf-all',   '📘 ' + BOOK_NAMES['all'],  'PDF');
         if (pdfGroups['white']) html += _row('pdf-white', '📄 ' + BOOK_NAMES['white'], 'PDF');
         bookLetters.forEach(function (letter) {
@@ -2333,6 +2347,10 @@
         Object.keys(tehuiGroups).forEach(function (key) {
           var t0 = tehuiGroups[key][0];
           html += _row('tehui-' + key, '🎶 ' + (t0.book || BOOK_NAMES[key] || key), '标语');
+        });
+        Object.keys(gradGroups).forEach(function (key) {
+          var g0 = gradGroups[key][0];
+          html += _row('grad-' + key, '🎓 ' + (g0.book || BOOK_NAMES[key] || key), '毕业');
         });
         Object.keys(combinedGroups).forEach(function (key) {
           var p0 = combinedGroups[key][0];
@@ -2356,6 +2374,9 @@
         });
         Object.keys(tehuiGroups).forEach(function (key) {
           _renderPackRow(dlg, 'tehui-' + key, tehuiGroups[key]);
+        });
+        Object.keys(gradGroups).forEach(function (key) {
+          _renderPackRow(dlg, 'grad-' + key, gradGroups[key]);
         });
         Object.keys(combinedGroups).forEach(function (key) {
           _renderPackRow(dlg, 'combined-' + key, combinedGroups[key]);
@@ -2480,6 +2501,10 @@
               prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
               prefixes.push('resource/特会标语诗歌/t/');
               prefixes.push('resource/特会标语诗歌/res/');
+            } else if (p.type === 'grad') {
+              prefixes.push('resource/毕业诗歌/grad_pdf/');
+              prefixes.push('resource/毕业诗歌/grad_mp3/');
+              prefixes.push('resource/毕业诗歌/res/');
             } else if (p.type === 'combined') {
               // combined 包同时包含 MP3 和 PDF（pinyin 路径）两类文件
               prefixes.push('resource/MP3/' + p.bookLetter + '/');
@@ -3059,6 +3084,7 @@
               else if (p.type === 'pdf-white') prefix = 'resource/white/';
               else if (p.type === 'xuanji')   prefix = 'resource/唱诗人选辑/';
               else if (p.type === 'tehui')    prefix = 'resource/特会标语诗歌/';
+              else if (p.type === 'grad')     prefix = 'resource/毕业诗歌/';
               else prefix = 'resource/' + (p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter) + '/';
               if (importedKeys.some(function (k) { return k.indexOf(prefix) === 0; })) {
                 inferred[p.id] = { packId: p.id, installedAt: now };
@@ -3225,6 +3251,10 @@
       prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
       prefixes.push('resource/特会标语诗歌/t/');
       prefixes.push('resource/特会标语诗歌/res/');
+    } else if (pack.type === 'grad') {
+      prefixes.push('resource/毕业诗歌/grad_pdf/');
+      prefixes.push('resource/毕业诗歌/grad_mp3/');
+      prefixes.push('resource/毕业诗歌/res/');
     } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
       ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
         prefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');

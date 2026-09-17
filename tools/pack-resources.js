@@ -402,16 +402,16 @@ async function packXuanji() {
   }];
 }
 
-// ── 特会标语诗歌打包（PDF 与 MP3 分目录，独立包）──────────────────────────
+// ── 特会标语诗歌 / 毕业诗歌打包（PDF 与 MP3 分目录，独立包）──────────────
 
-async function packTehui() {
-  var tehuiDir = path.join(RESOURCE, '特会标语诗歌');
-  if (!fs.existsSync(tehuiDir)) {
-    console.log('  [特会标语诗歌] 目录不存在，跳过');
-    return [];
+function _packSloganStyle(catName) {
+  var dir = path.join(RESOURCE, catName);
+  if (!fs.existsSync(dir)) {
+    console.log('  [' + catName + '] 目录不存在，跳过');
+    return null;
   }
   // 收集所有文件（递归），跳过 .temp 备份目录与 Windows 缩略图缓存垃圾文件
-  var allFiles = collectFiles(tehuiDir);
+  var allFiles = collectFiles(dir);
   allFiles = allFiles.filter(function (f) {
     var rel = f.relPath.replace(/\\/g, '/');
     var topDir = rel.split('/')[0];
@@ -420,13 +420,19 @@ async function packTehui() {
     return true;
   });
   if (allFiles.length === 0) {
-    console.log('  [特会标语诗歌] 无文件，跳过');
-    return [];
+    console.log('  [' + catName + '] 无文件，跳过');
+    return null;
   }
-  // zip 内路径：resource/特会标语诗歌/{子目录}/{文件名}
+  // zip 内路径：resource/{分类}/{子目录}/{文件名}
   allFiles.forEach(function (f) {
-    f.zipEntry = 'resource/特会标语诗歌/' + f.relPath.replace(/\\/g, '/');
+    f.zipEntry = 'resource/' + catName + '/' + f.relPath.replace(/\\/g, '/');
   });
+  return allFiles;
+}
+
+async function packTehui() {
+  var allFiles = _packSloganStyle('特会标语诗歌');
+  if (!allFiles) return [];
   var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'tehui-tehui.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
@@ -438,6 +444,27 @@ async function packTehui() {
     type: 'tehui',
     book: '特会标语诗歌',
     bookLetter: 'tehui',
+    file: zipName,
+    fileCount: allFiles.length,
+    sizeBytes: info.sizeBytes,
+    storage: 'r2',
+  }];
+}
+
+async function packGrad() {
+  var allFiles = _packSloganStyle('毕业诗歌');
+  if (!allFiles) return [];
+  var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
+  var zipName = 'biye-biye.zip';
+  var zipPath = path.join(R2_PACKS_DIR, zipName);
+  process.stdout.write('  打包毕业诗歌 (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
+  var info = await buildZip(zipPath, allFiles);
+  console.log(' → ' + fmtMB(info.sizeBytes));
+  return [{
+    id: 'biye-biye',
+    type: 'grad',
+    book: '毕业诗歌',
+    bookLetter: 'biye',
     file: zipName,
     fileCount: allFiles.length,
     sizeBytes: info.sizeBytes,
@@ -499,6 +526,11 @@ async function main() {
   console.log('\n[特会标语诗歌]');
   var tp = await packTehui();
   allPacks = allPacks.concat(tp);
+
+  // ── 毕业诗歌（PDF 与 MP3 分目录，独立包；2026-09 拆分自特会标语诗歌）──
+  console.log('\n[毕业诗歌]');
+  var gp = await packGrad();
+  allPacks = allPacks.concat(gp);
 
   // ── 生成清单 ──
   var manifest = {
