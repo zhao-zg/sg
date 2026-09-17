@@ -1326,9 +1326,9 @@
       });
     }
 
-    // 主循环：先测速拿候选，逐个尝试，失败切源；全部失败 → 清竞速缓存重新测速一轮
+    // 主循环：逐个尝试候选源，失败切源；全部失败 → 清竞速缓存重新测速一轮
     function run(candidates) {
-      return tryWithCandidates(candidates).catch(function (err) {
+      return attemptWithCandidates(candidates).catch(function (err) {
         // 用户暂停：不重试、不废弃缓存
         if (_isUserAbort(err, signal)) return Promise.reject(err);
 
@@ -1417,6 +1417,10 @@
           if (pack.type === 'combined' && pack.book) {
             return idbDeleteByPrefix(STORE_FILES, 'songs/' + pack.book + '.json');
           }
+        })
+        .then(function () {
+          // 清理该包的断点续传临时数据（download-temp），避免删除后仍显示"续传暂停"
+          return idbDelPartial(packId);
         })
         .then(function () {
           return openDb().then(function (db) {
@@ -2453,6 +2457,13 @@
 
       if (isDelete) {
         if (actionsEl) actionsEl.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">删除中…</span>';
+        // 若该行有活跃下载，先中止并移除任务，避免下载回调继续写文件、删除后又被写回
+        var active = _activeDownloads[rowKey];
+        if (active) {
+          if (active.abortController) active.abortController.abort();
+          delete _activeDownloads[rowKey];
+          _updateFloatingIndicator();
+        }
         Promise.all(packs.map(function (p) { return deletePack(p.id); })).then(function () {
           // 回收 ObjectURL
           packs.forEach(function (p) {
@@ -2693,9 +2704,12 @@
       (isPaused ? 'resume-download' : 'pause-download') +
       '" data-rowkey="' + rowKey + '" style="min-height:24px;padding:2px 8px;font-size:11px;margin-left:4px">' +
       (isPaused ? '▶' : '⏸') + '</button>';
+    // 下载中 / 暂停状态下也提供删除入口（需二次确认）
+    var delBtnHtml = '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey +
+      '" style="min-height:24px;padding:2px 8px;font-size:11px;margin-left:4px">删除</button>';
     actionsEl.innerHTML =
       '<progress id="sgResProg-' + rowKey + '" max="100" value="' + state.progress +
-      '" style="width:70px;vertical-align:middle"></progress>' + pauseBtnHtml;
+      '" style="width:70px;vertical-align:middle"></progress>' + pauseBtnHtml + delBtnHtml;
 
     state.onUpdate = function (progress, speedKBs, packIdx, packCount, errMsg, stage) {
       var progEl = dlg.mask.querySelector('#sgResProg-' + rowKey);
