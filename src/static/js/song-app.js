@@ -494,7 +494,7 @@
 
   // ── 首页分类卡片 ────────────────────────────────────────────────────────
   // 《个人收集》静态名单
-  var _PERSONAL_CATS = ['青年诗歌'];
+  var _PERSONAL_CATS = ['青年诗歌', '唱诗人选辑', '特会标语诗歌', '毕业诗歌'];
 
   // 当前分类渲染数据（供「只绑定一次」的事件处理器读取，避免重复 addEventListener）
   var _curSections = null, _curSongByPath = {}, _curSongCards = null, _curSectionCol = null, _curCatName = '';
