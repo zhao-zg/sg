@@ -2475,7 +2475,6 @@
     // 不清空也不换骨架 —— 避免把已渲染的真实内容推倒重建造成闪屏。
     // 否则（全量重建/空槽）先放骨架，渲染完成后再替换。
     var resumeFrom = resume ? inner.querySelectorAll('.sg-pdf-page').length : 0;
-    console.log('[RTS] enter slot=' + slot + ' resume=' + !!resume + ' resumeFrom=' + resumeFrom);
     if (resumeFrom === 0) {
       inner.innerHTML = _SKEL_HTML; // 先放骨架，渲染完成后再替换
     }
@@ -2490,7 +2489,6 @@
       // 续渲路径：doc 就绪后 inner 已有部分真实页（快速连滑自愈）→ 从已有页数+1 续渲缺失页。
       // 复用 renderAllPages 的 startPage 断点续渲能力，保留已渲染 canvas。
       var existing = resume ? inner.querySelectorAll('.sg-pdf-page').length : 0;
-      console.log('[RTS] doc-ready slot=' + slot + ' existing=' + existing + ' numPages=' + (pdf ? pdf.numPages : -1));
       if (existing > 0) {
         // 防御：续渲模式通常无骨架残留（resumeFrom>0 未放骨架），若有则清掉避免与 canvas 共存
         var _skEl = inner.querySelector('.sg-pdf-skeleton');
@@ -2634,7 +2632,6 @@
     var doc = fromPath ? _pdfDocCache[fromPath] : null;
     var curPages = fEl.querySelectorAll('.sg-pdf-page').length;
     var complete = doc ? (curPages >= doc.numPages) : (curPages > 0);
-    console.log('[MSC] ' + from + '->' + to + ' pages=' + curPages + ' complete=' + complete + (doc ? '' : ' (doc-null)'));
     _slotRenderGen[from]++; // 作废 from 槽进行中渲染：内容已搬走，其继续 append 会污染原槽
     _slotRenderDone[from] = 0;
     // 记录 from 槽当前滚动位置（轮换前最后状态），写入 path 级记忆（无条件覆盖：每次切走保存最新位置）
