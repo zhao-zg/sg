@@ -4,12 +4,13 @@
  *
  * 资源结构：
  *   resource/特会标语诗歌/
- *     tehuibiaoyushige/{0-1}/{纯数字}.pdf   # 歌谱 PDF（如 011.pdf）
- *     t/{0-1}/{纯数字}.mp3                  # 音频 MP3（如 011.mp3）
- *     res/a106.txt                           # 歌词源文件（序号/标题/歌词）
+ *     tehuibiaoyushige/{0-1}/{纯数字}.pdf   # 歌谱 PDF（蓝版在主槽，如 011.pdf）
+ *     tehuiwhite/w/{纯数字}.pdf             # 白版 PDF（whitePdf 字段）
+ *     t/{0-1}/{纯数字}.mp3                  # 音频 MP3（如 011.mp3）n *     res/a106.txt                           # 歌词源文件（序号/标题/歌词）
  *     res/load-t.txt                         # 包元数据（pinyin/chinese/shortname）
  *   resource/毕业诗歌/（2026-09 拆分自特会标语诗歌）
- *     grad_pdf/{0-1}/{纯数字}.pdf
+ *     grad_pdf/{0-1}/{纯数字}.pdf            # 歌谱 PDF（蓝版在主槽）
+ *     gradwhite/w/{纯数字}.pdf               # 白版 PDF（whitePdf 字段）
  *     grad_mp3/{0-1}/{纯数字}.mp3
  *     res/b100.txt                           # 歌词源（序号 B001-B052）
  *
@@ -44,6 +45,8 @@ var CATEGORIES = [
     mp3Sub: 't',
     txtFile: 'a106.txt',
     prefix: 'T',
+    // 蓝白双版（2026-09）：蓝版直接在主槽 pdfSub/{0-1}/；白版在 whiteSub/w/
+    whiteSub: 'tehuiwhite/w',
   },
   {
     name:   '毕业诗歌',
@@ -52,6 +55,8 @@ var CATEGORIES = [
     mp3Sub: 'grad_mp3',
     txtFile: 'b100.txt',
     prefix: 'B',
+    // 蓝白双版（2026-09）：蓝版直接在主槽 pdfSub/{0-1}/；白版在 whiteSub/w/
+    whiteSub: 'gradwhite/w',
   },
 ];
 
@@ -127,6 +132,7 @@ async function main() {
     var PDF_DIR = path.join(cat.srcDir, cat.pdfSub);
     var MP3_DIR = path.join(cat.srcDir, cat.mp3Sub);
     var TXT_PATH = path.join(cat.srcDir, 'res', cat.txtFile);
+    var WHITE_DIR = cat.whiteSub ? path.join(cat.srcDir, cat.whiteSub) : null;
 
     // 读取歌词 txt
     if (!fs.existsSync(TXT_PATH)) {
@@ -151,6 +157,10 @@ async function main() {
       if (!hasPdf) missingPdf++;
       if (!hasMp3) missingMp3++;
 
+      // 蓝白双版：蓝版已在主槽 pdfSub；w/ 白版作 whitePdf
+      var absWhite = WHITE_DIR ? path.join(WHITE_DIR, s.noStr + '.pdf') : null;
+      var hasWhite = absWhite && fs.existsSync(absWhite);
+
       var song = {
         no:       s.no,
         noStr:    s.noStr,
@@ -158,6 +168,9 @@ async function main() {
         path:     relPdf,
         hasText:  !!s.lyrics,
       };
+      if (hasWhite) {
+        song.whitePdf = '../resource/' + cat.name + '/' + cat.whiteSub + '/' + s.noStr + '.pdf';
+      }
       if (hasMp3) song.mp3Path = relMp3;
       if (s.lyrics) song.lyrics = s.lyrics;
       if (s.firstVerse) song.firstVerse = s.firstVerse;

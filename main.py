@@ -148,6 +148,16 @@ def scan_songs(rescan=False):
                 print('⚠ scan-songs.js 失败（退出码 %d）' % res.returncode)
                 return
             print('✓ 诗歌索引扫描完成')
+            # scan-tehui.js 独立扫描特会标语诗歌/毕业诗歌（scan-songs.js 跳过这两个分类）
+            res_tehui = subprocess.run(
+                ['node', 'tools/scan-tehui.js'],
+                cwd=str(ROOT),
+                capture_output=False
+            )
+            if res_tehui.returncode != 0:
+                print('⚠ scan-tehui.js 失败（退出码 %d）' % res_tehui.returncode)
+            else:
+                print('✓ 特会/毕业索引扫描完成')
         else:
             print('⚠ --rescan 指定但未找到 PDF 目录，跳过 scan')
     else:

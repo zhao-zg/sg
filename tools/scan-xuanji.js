@@ -65,6 +65,11 @@ const SRC_DIR      = path.join(ROOT, 'resource', CAT_NAME);
 const OUTPUT_DIR   = path.join(ROOT, 'output', 'songs');
 const DRY_RUN      = process.argv.includes('--dry-run');
 
+// 蓝白双版（2026-09）：xuanjiwhite/w 白版作 whitePdf
+// 文件名规则：{册号}_{册内序号}.pdf（与 copy_xuanji_white.py 生成一致，如 1_09.pdf）
+const WHITE_SUB = 'xuanjiwhite/w';
+const WHITE_DIR = path.join(SRC_DIR, WHITE_SUB);
+
 // 旁路歌词源：扫描版 PDF（纯图片）无法提取文本时按「册-首」注入
 // 由 tools/merge-xuanji-lyrics.js 生成（mygoodland 抓取 + OCR 两路来源）
 const EXTRA_PATH = path.join(__dirname, 'xuanji-lyrics-extra.json');
@@ -235,7 +240,7 @@ async function main() {
       lyrics = normalizeSimplified(lyrics);
 
       var song = {
-        no:       totalGlobal,   // 全局连续编号（排序/section）
+        no:      totalGlobal,   // 全局连续编号（排序/section）
         noStr:    String(totalGlobal),
         bookNo:   bookNo,        // 册号
         subNo:    subNo,         // 册内号
@@ -245,6 +250,12 @@ async function main() {
       };
       if (hasMp3) song.mp3Path = relPdf.replace(/\.pdf$/i, '.mp3');
       if (lyrics) song.lyrics = lyrics;
+
+      // 蓝白双版：xuanjwhite/w/{册}_{序号}.pdf 存在时写 whitePdf
+      var whiteFile = bookNo + '_' + String(subNo).padStart(2, '0') + '.pdf';
+      if (fs.existsSync(path.join(WHITE_DIR, whiteFile))) {
+        song.whitePdf = '../resource/' + CAT_NAME + '/' + WHITE_SUB + '/' + whiteFile;
+      }
 
       // firstVerse：跳过页眉歌名/调号行，从首个实质歌词行起取第一节前一句
       var lyricLines = lyrics.split('\n').filter(function (l) {
