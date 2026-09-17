@@ -247,6 +247,51 @@
         throw new Error('所有下载线路均不可用');
     }
 
+    // 分块写入文件（Capacitor Filesystem），避免整体 base64 转换 ~155MB 字符串经桥 OOM
+    async function saveToFilesystemChunked(filepath, blob, directory, onProgress) {
+        var Filesystem = window.Capacitor.Plugins.Filesystem;
+        if (!Filesystem) throw new Error('Filesystem 插件未加载');
+
+        var dirPath = filepath.substring(0, filepath.lastIndexOf('/'));
+        if (dirPath) {
+            try {
+                await Filesystem.mkdir({ path: dirPath, directory: directory, recursive: true });
+            } catch (e) { }
+        }
+
+        // 先删除已有文件，防止 append 追加到旧数据后面
+        try { await Filesystem.deleteFile({ path: filepath, directory: directory }); } catch (e) { }
+
+        var WRITE_CHUNK = 512 * 1024; // 512 KB 原始数据 → base64 约 680 KB
+        var offset = 0;
+        var size = blob.size;
+        var first = true;
+
+        while (offset < size) {
+            var end = Math.min(offset + WRITE_CHUNK, size);
+            var chunkBuf = await blob.slice(offset, end).arrayBuffer();
+            var bytes = new Uint8Array(chunkBuf);
+            var binary = '';
+            var inner = 8192;
+            for (var i = 0; i < bytes.length; i += inner) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + inner, bytes.length)));
+            }
+            await Filesystem.writeFile({
+                path: filepath,
+                data: btoa(binary),
+                directory: directory,
+                recursive: true,
+                append: !first,
+            });
+            first = false;
+            offset = end;
+            if (onProgress) onProgress(Math.round((offset / size) * 100));
+        }
+
+        var getUriResult = await Filesystem.getUri({ path: filepath, directory: directory });
+        return getUriResult.uri;
+    }
+
     // ==================== 版本检查竞速缓存 ====================
     // 缓存 Cloudflare 版本检查结果，避免每次打开对话框都重新竞速
     var _cfVersionCache = null;      // { serverUrl, versionInfo, timestamp, netType }
