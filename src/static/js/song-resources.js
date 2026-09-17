@@ -216,6 +216,9 @@
     _r2BestCache = null;
     _r2BestCacheTime = 0;
     _r2BestCacheNet = '';
+    _r2ListCache = null;
+    _r2ListCacheTime = 0;
+    _r2ListCacheNet = '';
     _networkAvail = null;
     _networkCheckStarted = false;
     _networkCheckP = null;
@@ -230,6 +233,19 @@
   var R2_CACHE_TTL = 5 * 60 * 1000;  // 缓存有效期 5 分钟
   var _r2SelectedLabel = ''; // 测速后记录选中服务器名称（用于 UI 提示）
 
+  // 按响应时间升序的可用 R2 源列表缓存（供下载停滞切源使用，对齐 APK 下载多候选策略）
+  var _r2ListCache = null;
+  var _r2ListCacheTime = 0;
+  var _r2ListCacheNet = '';
+
+  // ── 下载停滞防护（对齐 APK 下载的运行中体检）──
+  var STALL_FIRST_BYTE_MS = 15000; // 数据请求首字节最长等待（含响应头）
+  var STALL_STALL_MS      = 30000; // 运行中相邻数据块最长间隔
+  var FETCH_TIMEOUT_MS    = 12000; // HEAD / ZIP 目录等小请求超时
+  // 看门狗判定某源停滞后的冷却时间（冷却期内不再选择该源）
+  var R2_COOLDOWN_MS      = 5 * 60 * 1000;
+  var _r2Cooldown = {}; // url → 冷却截止时间戳
+
   // 后台下载状态：rowKey → { progress, speedKBs, packIdx, packCount, stage, paused, abortController, onUpdate }
   var _activeDownloads = {};
   var _needsReload = false;  // 下载或恢复资源后，关闭对话框时需要刷新页面
@@ -243,6 +259,155 @@
   function _getNetworkType() {
     var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     return conn ? (conn.type || conn.effectiveType || 'unknown') : 'unknown';
+  }
+
+  /**
+   * 合并外部 signal 与内部 AbortController 的 signal。
+   * 返回 { signal, dispose }；dispose 时若外部已 abort 则内部 controller 保持中止，
+   * 否则恢复内部 controller 以便后续复用（看门狗切源场景）。
+   */
+  function _mergeSignal(extSignal) {
+    if (!extSignal || typeof AbortController === 'undefined') {
+      return { signal: extSignal || null, dispose: function () {} };
+    }
+    var ac = new AbortController();
+    var onAbort = function () { try { ac.abort(); } catch (e) {} };
+    if (extSignal.aborted) onAbort();
+    else extSignal.addEventListener('abort', onAbort);
+    return {
+      signal: ac.signal,
+      dispose: function () {
+        extSignal.removeEventListener('abort', onAbort);
+        if (!extSignal.aborted) { try { ac.abort(); } catch (e) {} }
+      },
+    };
+  }
+
+  /** 从 pickFastestR2 的测速结果中填充可用源列表缓存（按响应时间升序），并记录选中源 */
+  function _cacheR2List(results, best) {
+    var ok = results.filter(function (r) { return r.success; }).sort(function (a, b) { return a.time - b.time; });
+    if (ok.length === 0) return;
+    _r2ListCache     = ok.map(function (r) { return r.base; });
+    _r2ListCacheTime = Date.now();
+    _r2ListCacheNet  = _getNetworkType();
+    // 记录选中源（竞速最快的），若缓存列表存在则确保其排首位，切源时优先
+    if (best) {
+      var bi = _r2ListCache.indexOf(best);
+      if (bi > 0) { _r2ListCache.splice(bi, 1); _r2ListCache.unshift(best); }
+    }
+    console.log('[SongResources] R2 候选源列表(' + _r2ListCache.length + '):', _r2ListCache.join(' | '));
+  }
+
+  /** 取当前可用的候选源列表（不含冷却中的源），为空则返回 null */
+  function _getR2Candidates() {
+    var now = Date.now();
+    if (_r2ListCache && (now - _r2ListCacheTime < R2_CACHE_TTL) && _r2ListCacheNet === _getNetworkType()) {
+      var list = _r2ListCache.filter(function (u) {
+        return !(_r2Cooldown[u] && _r2Cooldown[u] > now);
+      });
+      return list.length ? list : null;
+    }
+    return null;
+  }
+
+  /** 标记某源进入冷却（看门狗判定停滞时调用） */
+  function _cooldownR2(url) {
+    if (!url) return;
+    _r2Cooldown[url] = Date.now() + R2_COOLDOWN_MS;
+    console.warn('[SongResources] R2 源进入冷却: ' + url);
+  }
+
+  /** 是否因外部 signal（用户暂停）中止。
+   *  唯一可靠判据是 extSignal.aborted——看门狗的内部 abort 也会产生
+   *  name === 'AbortError' 的 DOMException，不能作为用户暂停依据。 */
+  function _isUserAbort(err, extSignal) {
+    return !!(extSignal && extSignal.aborted);
+  }
+
+  /** 网络类可重试错误判定（看门狗切源 / 源失败后换源重试时使用） */
+  function _isRetryableNetErr(err) {
+    if (!err) return false;
+    if (err.name === 'AbortError' || err.aborted) return true; // 看门狗或用户中止均视为可重试（用户中止由上层过滤）
+    var m = err.message || String(err);
+    // HTTP 5xx、网络层错误
+    return /HTTP (5\d\d|408|429)/.test(m)
+      || /(Failed to fetch|NetworkError|网络|timeout|超时|interrupted|ERR_)/i.test(m);
+  }
+
+  /** 带超时的 fetch（HEAD / ZIP 中央目录等小请求，防止无限挂起） */
+  function _fetchWithTimeout(url, opts, timeoutMs) {
+    opts = opts || {};
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
+    var ac    = new AbortController();
+    var timer = setTimeout(function () { ac.abort(); }, timeoutMs || FETCH_TIMEOUT_MS);
+    var fo    = {};
+    for (var k in opts) fo[k] = opts[k];
+    fo.signal = ac.signal;
+    return fetch(url, fo).then(
+      function (r) { clearTimeout(timer); return r; },
+      function (e) { clearTimeout(timer); throw e; }
+    );
+  }
+
+  /**
+   * 数据流看门狗：监测下载流停滞并 abort。
+   * - 首字节超时：firstByteMs 内未收到任何数据（含响应头未返回）→ abort
+   * - 运行中停滞：stallMs 内无新数据块 → abort
+   * abort 后 fetch/read 以 AbortError reject；调用方结合外部 signal 区分
+   * 「用户暂停」（外部 signal.aborted）与「看门狗切源」（内部触发）。
+   * 返回 { feed, stop }；每收到一个数据块调用 feed()，下载结束/异常调用 stop()。
+   */
+  function _startStreamWatchdog(ac, firstByteMs, stallMs) {
+    if (!ac) return null;
+    var lastTime = Date.now();
+    var gotFirst = false;
+    var stopped  = false;
+    var timer = setInterval(function () {
+      if (stopped) return;
+      var idle = Date.now() - lastTime;
+      if (idle >= (gotFirst ? stallMs : firstByteMs)) {
+        stopped = true;
+        clearInterval(timer);
+        console.warn('[SongResources] 下载停滞 ' + Math.round(idle / 1000) +
+          's（' + (gotFirst ? '数据中断' : '无首字节') + '），中断当前线路');
+        try { ac.abort(); } catch (e) {}
+      }
+    }, 1000);
+    return {
+      feed: function () { lastTime = Date.now(); gotFirst = true; },
+      stop: function () { stopped = true; clearInterval(timer); },
+    };
+  }
+
+  /** 单源 probe：Range GET 前 100KB 测速，resolve {base,time,success}（永不 reject） */
+  function _r2Probe(baseUrl) {
+    return new Promise(function (resolve) {
+      var probeUrl = baseUrl + PACKS_JSON_PATH + '?_probe=' + Date.now();
+      var t0 = Date.now();
+      var timeout = setTimeout(function () {
+        resolve({ base: baseUrl, time: Infinity, success: false });
+      }, 5000);
+
+      fetch(probeUrl, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Range': 'bytes=0-102399' }  // 下载前 100KB 测速
+      }).then(function (r) {
+        clearTimeout(timeout);
+        var elapsed = Date.now() - t0;
+        // 200=完整响应(小文件不支持Range) 206=Partial Content
+        if (r.ok || r.status === 206) {
+          // 消费 body 避免泄漏
+          r.arrayBuffer().catch(function () {});
+          resolve({ base: baseUrl, time: elapsed, success: true });
+        } else {
+          resolve({ base: baseUrl, time: Infinity, success: false });
+        }
+      }).catch(function () {
+        clearTimeout(timeout);
+        resolve({ base: baseUrl, time: Infinity, success: false });
+      });
+    });
   }
 
   /**
@@ -276,35 +441,7 @@
     }
 
     // 并发实测下载前 100KB（对齐 APK 下载测速逻辑）
-    var testPromises = candidates.map(function (baseUrl) {
-      return new Promise(function (resolve) {
-        var probeUrl = baseUrl + PACKS_JSON_PATH + '?_probe=' + Date.now();
-        var t0 = Date.now();
-        var timeout = setTimeout(function () {
-          resolve({ base: baseUrl, time: Infinity, success: false });
-        }, 5000);
-
-        fetch(probeUrl, {
-          method: 'GET',
-          cache: 'no-store',
-          headers: { 'Range': 'bytes=0-102399' }  // 下载前 100KB 测速
-        }).then(function (r) {
-          clearTimeout(timeout);
-          var elapsed = Date.now() - t0;
-          // 200=完整响应(小文件不支持Range) 206=Partial Content
-          if (r.ok || r.status === 206) {
-            // 消费 body 避免泄漏
-            r.arrayBuffer().catch(function () {});
-            resolve({ base: baseUrl, time: elapsed, success: true });
-          } else {
-            resolve({ base: baseUrl, time: Infinity, success: false });
-          }
-        }).catch(function () {
-          clearTimeout(timeout);
-          resolve({ base: baseUrl, time: Infinity, success: false });
-        });
-      });
-    });
+    var testPromises = candidates.map(_r2Probe);
 
     // 两阶段选择（对齐 APK 下载策略）
     var racePromise = Promise.race(testPromises.map(function (p) {
@@ -322,6 +459,8 @@
         _r2BestCacheNet = _getNetworkType();
         _r2SelectedLabel = quickResult.base + ' (' + quickResult.time + 'ms)';
         console.log('[SongResources] R2 最快地址(竞速): ' + _r2SelectedLabel);
+        // 同步填充候选源列表（用已完成探测的结果；未完成的部分在下面补全）
+        Promise.all(testPromises).then(function (results) { _cacheR2List(results, _r2BestCache); });
         return _r2BestCache;
       }
       // 第二阶段：等全部完成，选响应时间最短的
@@ -339,6 +478,7 @@
         _r2BestCacheNet = _getNetworkType();
         _r2SelectedLabel = best + ' (' + bestTime + 'ms)';
         console.log('[SongResources] R2 最快地址(全量): ' + _r2SelectedLabel);
+        _cacheR2List(results, _r2BestCache);
         return _r2BestCache;
       });
     });
@@ -394,6 +534,7 @@
     opts = opts || {};
     var signal         = opts.signal         || null;
     var extractedFiles = opts.extractedFiles || null;
+    var candidates     = opts.candidates     || null;  // 候选源列表（供切源重试，仅用 candidates[0]）
     if (onProgress) onProgress(0);
 
     // ── 构建已提取文件 Set ──
@@ -402,9 +543,14 @@
       extractedFiles.forEach(function (f) { extractedSet[f] = true; });
     }
 
-    return ensureUnzipper().then(function () {
-      return getManifest().then(function (manifest) { return pickFastestR2(manifest); });
-    }).then(function (r2Base) {
+    // 单源：candidates[0] 优先（编排器已按优先级/冷却过滤），否则回退测速
+    var getBase = (candidates && candidates.length)
+      ? Promise.resolve(candidates[0])
+      : ensureUnzipper().then(function () {
+          return getManifest().then(function (manifest) { return pickFastestR2(manifest); });
+        });
+
+    return getBase.then(function (r2Base) {
       var url = r2Base + '/r2-packs/' + pack.file;
 
       return new Promise(function (resolve, reject) {
@@ -481,10 +627,22 @@
           file.start();
         };
 
-        // ── Fetch + pump ──
+// ── Fetch + pump ──
         var fetchOpts = {};
-        if (signal) fetchOpts.signal = signal;
+        // 组合外部信号（用户暂停）与内部看门狗 controller（停滞切源）
+        var merged = _mergeSignal(signal);
+        var fetchAc = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var fetchSig = fetchAc ? fetchAc.signal : merged.signal;
+        if (fetchAc && merged.signal) {
+          var onUserAbort = function () { try { fetchAc.abort(); } catch (e) {} };
+          if (merged.signal.aborted) onUserAbort();
+          else merged.signal.addEventListener('abort', onUserAbort);
+        }
+        if (fetchSig) fetchOpts.signal = fetchSig;
+        var watchdog = fetchAc ? _startStreamWatchdog(fetchAc, STALL_FIRST_BYTE_MS, STALL_STALL_MS) : null;
+
         fetch(url, fetchOpts).then(function (r) {
+          if (watchdog) watchdog.feed(); // 响应头已返回
           if (!r.ok) throw new Error('下载失败 HTTP ' + r.status + ': ' + url);
           var contentLength = parseInt(r.headers.get('content-length') || '0', 10);
           var received = 0;
@@ -495,6 +653,8 @@
             return r.arrayBuffer().then(function (buf) {
               try { unzip.push(new Uint8Array(buf), true); buf = null; }
               catch (e) { fatalErr = e; }
+              if (watchdog) watchdog.stop();
+              merged.dispose();
               pumpDone = true; tryResolve();
             });
           }
@@ -503,12 +663,14 @@
           function pump() {
             return reader.read().then(function (result) {
               if (result.done) {
+                if (watchdog) watchdog.stop();
                 try { unzip.push(new Uint8Array(0), true); }
                 catch (e) { if (!fatalErr) fatalErr = e; }
                 pumpDone = true; tryResolve();
                 return;
               }
               var chunk = result.value;
+              if (watchdog) watchdog.feed(); // 有新数据，重置停滞计时
               received += chunk.length;
               _spBytes += chunk.length;
               var now = Date.now(), dt = now - _spT0;
@@ -518,15 +680,29 @@
               catch (e) { fatalErr = e; pumpDone = true; _saveCheckpoint(); tryResolve(); return; }
               return pump();
             }).catch(function (err) {
+              if (watchdog) watchdog.stop();
+              merged.dispose();
               fatalErr = err instanceof Error ? err : new Error(String(err));
-              fatalErr.aborted = !!(err && (err.name === 'AbortError' || (signal && signal.aborted)));
+              var isUserAbort = _isUserAbort(fatalErr, signal);
+              if (!isUserAbort) {
+                if (fatalErr.name === 'AbortError' || fatalErr.aborted) fatalErr._watchdogSwitch = true;
+                _cooldownR2(r2Base);
+              }
+              if (isUserAbort) fatalErr.aborted = true;
               pumpDone = true; _saveCheckpoint(); tryResolve();
             });
           }
           return pump();
         }).catch(function (err) {
+          if (watchdog) watchdog.stop();
+          merged.dispose();
           fatalErr = err instanceof Error ? err : new Error(String(err));
-          fatalErr.aborted = !!(err && (err.name === 'AbortError' || (signal && signal.aborted)));
+          var isUserAbort = _isUserAbort(fatalErr, signal);
+          if (!isUserAbort) {
+            if (fatalErr.name === 'AbortError' || fatalErr.aborted) fatalErr._watchdogSwitch = true;
+            _cooldownR2(r2Base);
+          }
+          if (isUserAbort) fatalErr.aborted = true;
           pumpDone = true; tryResolve();
         });
       });
@@ -548,7 +724,7 @@
     var tailOffset;  // tailBuf 在整个文件中的起始偏移
 
     // ── Step 1: HEAD 取文件大小，确认 Range 支持 ──
-    return fetch(url, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+    return _fetchWithTimeout(url, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('HEAD 失败 ' + r.status);
       var ar = r.headers.get('Accept-Ranges');
       if (ar && ar.toLowerCase() === 'none') return null; // 明确禁止
@@ -559,7 +735,7 @@
       // ── Step 2: 读尾部 65536 字节，定位 EOCD ──
       var tailLen = Math.min(65536, fileSize);
       tailOffset  = fileSize - tailLen;
-      return fetch(url, {
+      return _fetchWithTimeout(url, {
         cache: 'no-store',
         headers: { 'Range': 'bytes=' + tailOffset + '-' + (fileSize - 1) },
       }).then(function (r2) {
@@ -589,7 +765,7 @@
         var z64InTail = (z64EocdOffset >= tailOffset);
         var getZ64 = z64InTail
           ? Promise.resolve(tailBuf.buffer)
-          : fetch(url, { cache: 'no-store', headers: { 'Range': 'bytes=' + z64EocdOffset + '-' + (z64EocdOffset + 55) } })
+          : _fetchWithTimeout(url, { cache: 'no-store', headers: { 'Range': 'bytes=' + z64EocdOffset + '-' + (z64EocdOffset + 55) } })
               .then(function (r) { return r.status === 206 ? r.arrayBuffer() : null; });
         return getZ64.then(function (z64ab) {
           if (!z64ab) return null;
@@ -645,7 +821,7 @@
 
     var getCd = cdInTail
       ? Promise.resolve(tailBuf.buffer.slice(cdOffset - tailOffset, cdOffset - tailOffset + cdSize))
-      : fetch(url, { cache: 'no-store', headers: { 'Range': 'bytes=' + cdOffset + '-' + cdEnd } })
+      : _fetchWithTimeout(url, { cache: 'no-store', headers: { 'Range': 'bytes=' + cdOffset + '-' + cdEnd } })
           .then(function (r) { return r.status === 206 ? r.arrayBuffer() : null; });
 
     return getCd.then(function (cdab) {
@@ -717,8 +893,8 @@
     });
   }
 
-  /**
-   * 基于 ZIP Range 请求的真正断点续传下载。
+/**
+   * 基于 ZIP Range 请求的真正断点续传下载（单源尝试，源由 candidates[0] 指定）。
    *
    * 首次全量下载：HEAD + ≤2 次小 Range（取 CD）+ 1 次 Range（数据）
    * 断点恢复：若 checkpoint v3 已缓存 cdEntries，直接跳到数据 Range，
@@ -726,19 +902,30 @@
    *
    * 若 Range 不支持（服务端或网络拦截），返回 null，调用方降级到流式下载。
    *
-   * opts: { cdEntries?, extractedFiles?, signal? }
+   * 停滞防护：数据 Range 请求挂看门狗（首字节 15s / 数据块间隔 30s）。
+   * 看门狗触发或网络失败时，将当前源冷却（_cooldownR2）并 reject 一个
+   * 带 ._watchdogSwitch 的错误，由 _downloadPackWithRetry 编排切换下一候选源
+   * （checkpoint 仍在，天然断点续传）。
+   *
+   * opts: { cdEntries?, extractedFiles?, signal?, candidates? }
+   *   candidates — 候选源数组（按优先级排序），本函数仅使用 candidates[0]；
+   *                为空时回退到 pickFastestR2 测速最快源（独立调用场景）。
    */
   function _downloadPackRanged(pack, onProgress, opts) {
     opts = opts || {};
     var signal         = opts.signal         || null;
     var extractedFiles = opts.extractedFiles || [];
     var cdEntries      = opts.cdEntries      || null;
+    var candidates     = opts.candidates     || null;
 
     if (onProgress) onProgress(0);
 
-    return getManifest().then(function (manifest) {
-      return pickFastestR2(manifest);
-    }).then(function (r2Base) {
+    // 单源：candidates[0] 优先（编排器已按优先级/冷却过滤），否则回退测速
+    var getBase = (candidates && candidates.length)
+      ? Promise.resolve(candidates[0])
+      : getManifest().then(function (manifest) { return pickFastestR2(manifest); });
+
+    return getBase.then(function (r2Base) {
       var url = r2Base + '/r2-packs/' + pack.file;
 
       // ── 1. 获取 Central Directory（可能复用缓存） ──
@@ -790,6 +977,13 @@
           var writeErr         = null; // 个别文件写入 IDB 失败（与流式下载的 writeErr 一致）
           var _spT0 = Date.now(), _spBytes = 0, _spKBs = 0;
 
+          // 合并外部 signal（用户暂停）与内部看门狗 controller（停滞切源），互不误判
+          var merged = _mergeSignal(signal);
+          var fetchSignal = merged.signal;
+          // 本次数据请求使用的控制器（供看门狗 abort，与用户暂停分离）
+          var fetchAc = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+          var watchdog = null;
+
           function _checkpoint() {
             var all = extractedFiles.concat(newlyExtracted);
             idbSaveFileCheckpoint(pack.id, { v: 3, cdEntries: cdEntries, extractedFiles: all }).catch(function () {});
@@ -802,18 +996,38 @@
           }
 
           var fetchOpts = { cache: 'no-store', headers: { 'Range': rangeHeader } };
-          if (signal) fetchOpts.signal = signal;
+
+          // ── 组合两个信号：外部暂停 signal ∪ 看门狗 controller ──
+          // 看门狗 abort 与用户 abort 都触发 fetch abort；但只有外部 signal.aborted
+          // 才算用户暂停（看门狗 aborted 会标记 ._watchdog=true 以便上层切源）
+          function _combinedSignal() {
+            if (!fetchAc) return fetchSignal;
+            if (fetchSignal) {
+              var onUserAbort = function () { try { fetchAc.abort(); } catch (e) {} };
+              if (fetchSignal.aborted) onUserAbort();
+              else fetchSignal.addEventListener('abort', onUserAbort);
+            }
+            return fetchAc.signal;
+          }
+
+          var fetchSig = _combinedSignal();
+          if (fetchSig) fetchOpts.signal = fetchSig;
+          // 看门狗仅 abort 内部 fetchAc；用户暂停由外部 signal 负责
+          watchdog = fetchAc ? _startStreamWatchdog(fetchAc, STALL_FIRST_BYTE_MS, STALL_STALL_MS) : null;
 
           fetch(url, fetchOpts).then(function (r) {
+            if (watchdog) watchdog.feed(); // 响应头已返回，算「有数据」
             if (r.status !== 206 && r.status !== 200) {
               // Range 不支持，返回 null 触发降级
+              if (watchdog) watchdog.stop();
+              merged.dispose();
               resolve(null);
               return;
             }
-            if (signal && signal.aborted) { reject(_makeAbortErr()); return; }
+            if (signal && signal.aborted) { if (watchdog) watchdog.stop(); merged.dispose(); reject(_makeAbortErr()); return; }
 
             var reader = r.body ? r.body.getReader() : null;
-            if (!reader) { resolve(null); return; }
+            if (!reader) { if (watchdog) watchdog.stop(); merged.dispose(); resolve(null); return; }
 
             // ── Buffer Accumulator ──
             // accumBuf: Uint8Array，保存已读但未处理的字节
@@ -824,8 +1038,9 @@
             function _feed() {
               if (streamDone) return Promise.resolve(false);
               return reader.read().then(function (result) {
-                if (result.done) { streamDone = true; return false; }
+                if (result.done) { streamDone = true; if (watchdog) watchdog.stop(); return false; }
                 var chunk = result.value;
+                if (watchdog) watchdog.feed(); // 有新数据，重置停滞计时
                 bytesReceived += chunk.length;
                 _spBytes += chunk.length;
                 var _now = Date.now(), _dt = _now - _spT0;
@@ -905,6 +1120,8 @@
               if (fatalErr) return Promise.reject(fatalErr);
               if (needIdx >= needed.length) {
                 // 全部完成
+                if (watchdog) watchdog.stop();
+                merged.dispose();
                 if (writeErr) {
                   // 有文件写入 IDB 失败：整包不应标记为「已下载」，交给重试/失败流程
                   return Promise.reject(writeErr);
@@ -989,13 +1206,36 @@
             }
 
             processNext().catch(function (err) {
+              // 处理流中抛出的错误（含读流 reject）
+              if (watchdog) watchdog.stop();
+              merged.dispose();
               err = err instanceof Error ? err : new Error(String(err));
-              err.aborted = !!(err.name === 'AbortError' || (signal && signal.aborted));
+              // 区分三类失败：
+              // 1) 用户暂停：外部 signal.aborted === true → 不切源，直接以 AbortError 结束
+              // 2) 看门狗停滞 abort：内部 fetchAc 被看门狗 abort，外部 signal 未 aborted → 标记可切源
+              // 3) 网络失败：非 abort → 标记可切源
+              var isUserAbort = _isUserAbort(err, signal);
+              if (!isUserAbort) {
+                if (err.name === 'AbortError' || err.aborted) {
+                  // 看门狗触发的内部 abort（或 fetch 层 abort）→ 冷却当前源并请求切源
+                  err._watchdogSwitch = true;
+                }
+                _cooldownR2(r2Base);
+              }
+              if (isUserAbort) err.aborted = true;
               _saveAndReject(err);
             });
           }).catch(function (err) {
+            if (watchdog) watchdog.stop();
+            merged.dispose();
             err = err instanceof Error ? err : new Error(String(err));
-            err.aborted = !!(err.name === 'AbortError' || (signal && signal.aborted));
+            var isUserAbort = _isUserAbort(err, signal);
+            if (!isUserAbort) {
+              // fetch 层失败（网络错误 / 看门狗 abort）→ 冷却当前源并请求切源
+              if (err.name === 'AbortError' || err.aborted) err._watchdogSwitch = true;
+              _cooldownR2(r2Base);
+            }
+            if (isUserAbort) err.aborted = true;
             _saveAndReject(err);
           });
         });
@@ -1041,61 +1281,101 @@
   }
 
   /**
-   * 下载资源包（支持断点续传，不重试同一地址）。
+   * 下载资源包（支持断点续传、多候选源自动切源）。
    * 支持文件级断点续传（v2 格式）及旧字节级 checkpoint（v1，一次性迁移）。
-   * 网络失败时清理竞速缓存，下次请求自动重新竞速选择新地址。
-   * 用户暂停（AbortError）不清理缓存。
+   *
+   * 停滞/网络失败时：看门狗已冷却当前源（_cooldownR2）并 reject 带
+   * ._watchdogSwitch 的错误；本函数从 _r2ListCache 取下一候选源重试
+   * （checkpoint 仍在，天然断点续传）。全部候选源都冷却中 → 清空竞速缓存
+   * 重新测速一轮兜底。用户暂停（外部 signal.aborted）不重试、不清理缓存。
    */
   function _downloadPackWithRetry(pack, onProgress, signal) {
-    return idbLoadPartial(pack.id).then(function (partial) {
-      var rangedOpts = { signal: signal };
+    // 总轮次上限：防止「全源失败 → 清竞速缓存 → 重新测速」链路无限递归
+    // （冷却中的源可能被 pickFastestR2 重新选中并再次失败）。达上限直接
+    // 结束，保留文件级 checkpoint 供用户下次续传。
+    var MAX_TRY_ROUNDS = 2;
+    var _roundCount = 0;
 
-      if (partial) {
-        if (partial.v === 3 && partial.cdEntries) {
-          // v3：Range 续传，携带已缓存的 Central Directory
-          rangedOpts.cdEntries      = partial.cdEntries;
-          rangedOpts.extractedFiles = partial.extractedFiles || [];
-        } else if (partial.v === 2 && partial.extractedFiles) {
-          // v2：有 extractedFiles，无 cdEntries → Range 续传，触发 CD 重解析（一次）
-          rangedOpts.extractedFiles = partial.extractedFiles;
-        }
-      }
+    // 尝试指定源列表（不含冷却源）下载，返回 {result} 或 reject
+    function attemptWithCandidates(candidates) {
+      return idbLoadPartial(pack.id).then(function (partial) {
+        var rangedOpts = { signal: signal, candidates: candidates };
 
-      // ── 优先尝试 Range 断点续传 ──
-      return _downloadPackRanged(pack, onProgress, rangedOpts).then(function (result) {
-        if (result !== null) return result; // null = Range 不支持，降级
-        // ── 降级：原有流式下载 ──
-        console.warn('[SongResources] Range 下载不可用，降级为流式下载: ' + pack.id);
-        var fallbackOpts = { signal: signal };
-        if (rangedOpts.extractedFiles && rangedOpts.extractedFiles.length > 0) {
-          fallbackOpts.extractedFiles = rangedOpts.extractedFiles;
+        if (partial) {
+          if (partial.v === 3 && partial.cdEntries) {
+            // v3：Range 续传，携带已缓存的 Central Directory
+            rangedOpts.cdEntries      = partial.cdEntries;
+            rangedOpts.extractedFiles = partial.extractedFiles || [];
+          } else if (partial.v === 2 && partial.extractedFiles) {
+            // v2：有 extractedFiles，无 cdEntries → Range 续传，触发 CD 重解析（一次）
+            rangedOpts.extractedFiles = partial.extractedFiles;
+          }
         }
-        return downloadPack(pack, onProgress, fallbackOpts);
-      }).catch(function (err) {
+
+        // ── 优先尝试 Range 断点续传 ──
+        return _downloadPackRanged(pack, onProgress, rangedOpts).then(function (result) {
+          if (result !== null) return result; // null = Range 不支持，降级
+          // ── 降级：原有流式下载 ──
+          console.warn('[SongResources] Range 下载不可用，降级为流式下载: ' + pack.id);
+          var fallbackOpts = { signal: signal, candidates: candidates };
+          if (rangedOpts.extractedFiles && rangedOpts.extractedFiles.length > 0) {
+            fallbackOpts.extractedFiles = rangedOpts.extractedFiles;
+          }
+          return downloadPack(pack, onProgress, fallbackOpts);
+        });
+      });
+    }
+
+    // 主循环：先测速拿候选，逐个尝试，失败切源；全部失败 → 清竞速缓存重新测速一轮
+    function run(candidates) {
+      return tryWithCandidates(candidates).catch(function (err) {
         // 用户暂停：不重试、不废弃缓存
-        var isAbort = (err && err.aborted) || (err && err.name === 'AbortError') || (signal && signal.aborted);
-        if (isAbort || (signal && signal.aborted)) return Promise.reject(err);
+        if (_isUserAbort(err, signal)) return Promise.reject(err);
 
         // ── 数据完整性校验失败：废弃该包全部缓存，整包重新下载一次 ──
         if (_isIntegrityError(err)) {
+          if (_roundCount >= MAX_TRY_ROUNDS) {
+            console.warn('[SongResources] 完整性校验失败已达重试上限，保留 checkpoint: ' + pack.id);
+            return Promise.reject(err);
+          }
           console.warn('[SongResources] 完整性校验失败，废弃并重新下载: ' + pack.id + ' — ' + err.message);
           _invalidateRaceCache();
           return _discardPackData(pack).then(function () {
-            return _downloadPackRanged(pack, onProgress, { signal: signal }).then(function (result) {
-              if (result !== null) return result;
-              // 重试仍不支持 Range → 降级为流式
-              console.warn('[SongResources] 重试时 Range 不可用，降级为流式下载: ' + pack.id);
-              return downloadPack(pack, onProgress, { signal: signal });
-            });
+            return tryWithCandidates(null);
           });
         }
 
-        // 非用户取消的一般性失败：清理竞速缓存，保留 checkpoint 供下次续传
-        console.warn('[SongResources] 下载失败，清理竞速缓存: ' + (err.message || err));
+        // ── 一般网络失败（含看门狗切源）：若还有其他候选源，递归重试 ──
+        var remaining = candidates && candidates.length > 1 ? candidates.slice(1) : null;
+        if (remaining && remaining.length > 0) {
+          if (onProgress) onProgress(0); // 切源时进度回退到断点比例起点
+          console.warn('[SongResources] 当前源失败，切换到下一候选源: ' + pack.id);
+          return run(remaining);
+        }
+
+        // ── 全部候选源（含测速首选）均失败：清竞速缓存，重新测速一轮 ──
+        if (_roundCount >= MAX_TRY_ROUNDS) {
+          console.warn('[SongResources] 全部源失败已达重试上限，保留 checkpoint 供下次续传: ' + pack.id);
+          return Promise.reject(err);
+        }
+        console.warn('[SongResources] 候选源全部失败，清竞速缓存重新测速: ' + (err.message || err));
         _invalidateRaceCache();
-        return Promise.reject(err);
+        return tryWithCandidates(null).catch(function (err2) {
+          // 第二轮仍失败：保留 checkpoint 供下次续传
+          console.warn('[SongResources] 重测速后仍失败: ' + (err2.message || err2));
+          return Promise.reject(err2);
+        });
       });
-    });
+    }
+
+    // 先获取当前可用候选源（含测速首选），再进入主循环；每轮计数 +1 防无限递归
+    function tryWithCandidates(candidates) {
+      _roundCount++;
+      var c = candidates || _getR2Candidates() || [];
+      return run(c);
+    }
+
+    return tryWithCandidates(null);
   }
 
   function deletePack(packId) {

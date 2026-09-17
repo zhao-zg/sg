@@ -151,6 +151,11 @@
                 .sg-canvas-wrap{position:absolute;inset:0;overflow:hidden;background:var(--page-bg);transform:translateZ(0);touch-action:pan-y}
                 /* 三页常驻轮播轨道：左/中/右三槽横向排布，各槽独立纵向滚动 */
                 .sg-carousel-track{position:absolute;inset:0;display:flex;flex-direction:row;will-change:transform}
+                /* 导航冻结层：程序化跳转到未预热新歌时，旧页位图快照盖住骨架窗口 */
+                .sg-nav-freeze{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;animation:sg-freeze-in .18s ease-out}
+                .sg-freeze-shot{display:block;width:100%;height:100%}
+                .sg-nav-freeze::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,.08);pointer-events:none}
+                @keyframes sg-freeze-in{from{opacity:.98}to{opacity:1}}
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:flex;flex-direction:column;justify-content:safe center;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
                 /* width:calc(100% + 2px) 用于修复 Android WebView/Chrome 的 subpixel 渲染缝隙（右侧一像素白边漏底） */
                 .sg-pdf-page{display:block;width:calc(100% + 2px);margin-left:-1px;height:auto;border-bottom:0}

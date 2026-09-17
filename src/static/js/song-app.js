@@ -53,6 +53,79 @@
   var _slotRenderGen = { left: 0, center: 0, right: 0 }; // 每槽渲染代数：槽位歌曲重新分配时自增，守卫旧渲染回调
   var _slotRenderDone = { left: 0, center: 0, right: 0 }; // 每槽渲染完成代数：渲染链全部完成且未失效时记录，用于判定槽内容是否完整
 
+  // ── 导航冻结层（双缓冲切换）───────────────────────────────────────────
+  // 程序化跳转（搜索/目录/历史/白版）到未预热的新歌时，旧页不会立刻消失：
+  // 对当前视口做位图快照（drawImage 截取可视区，与槽位轮换/缓存复用完全解耦），
+  // 盖在画布区上方 + 轻微蒙层示意加载中，新歌第 1 页就绪后瞬间揭层切换。
+  // 消除「骨架屏闪一下」的空白窗口；触摸手势开始立即揭层恢复交互。
+  var _freezeLayer = null;       // 冻结层 DOM（.sg-nav-freeze）
+  var _freezeToken = 0;          // 冻结层代数：新冻结时自增，旧揭层回调过期失效
+  var _FREEZE_MAX_MS = 6000;     // 兜底：新歌加载异常时最迟强制揭层，防永久遮挡
+
+  /** 创建导航冻结层：对 wrap 可视区位图快照 + 轻微蒙层。
+   *  仅当视口内已有真实 canvas 内容时才生效（空屏/骨架无意义）。
+   *  返回 true = 冻结层已建立，导航后需在合适时机揭层。 */
+  function _createFreezeLayer() {
+    var wrap = document.getElementById('sgCanvasWrap');
+    if (!wrap) return false;
+    var inner = _slotEl('center');
+    // 视口无真实内容不冻结（首次冷启动/已骨架态）
+    if (!inner || !inner.querySelector('canvas.sg-pdf-page')) return false;
+    // 位图快照：把当前 center 槽可视区画到离屏 canvas，与 DOM 生命周期解耦
+    var rect = wrap.getBoundingClientRect();
+    var w = Math.max(1, Math.round(rect.width));
+    var h = Math.max(1, Math.round(rect.height));
+    var dpr = window.devicePixelRatio || 1;
+    var shot = document.createElement('canvas');
+    shot.width = Math.round(w * dpr);
+    shot.height = Math.round(h * dpr);
+    var ctx = shot.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, shot.width, shot.height); // 底色防透明叠层
+    var drawn = false;
+    try {
+      var pages = inner.querySelectorAll('canvas.sg-pdf-page');
+      for (var i = 0; i < pages.length; i++) {
+        // canvas 在视口坐标系中的位置（含缩放 transform 与滚动偏移）
+        var pr = pages[i].getBoundingClientRect();
+        // 与 wrap 可视区求交，跳过视口外页面（性能：长歌几十页只画可见的 1~2 页）
+        var x = Math.max(rect.left, pr.left), y = Math.max(rect.top, pr.top);
+        var x2 = Math.min(rect.right, pr.right), y2 = Math.min(rect.bottom, pr.bottom);
+        if (x2 <= x || y2 <= y) continue;
+        ctx.drawImage(
+          pages[i],
+          (x - rect.left) * dpr, (y - rect.top) * dpr,
+          (x2 - x) * dpr, (y2 - y) * dpr,
+          (x - rect.left) * dpr, (y - rect.top) * dpr,
+          (x2 - x) * dpr, (y2 - y) * dpr
+        );
+        drawn = true;
+      }
+    } catch (e) { /* 快照失败退化为纯白层，仍能遮住骨架 */ }
+    if (!drawn) return false; // 无可见内容，无冻结意义
+    // 组装冻结层 DOM：快照 + 轻微蒙层
+    shot.className = 'sg-freeze-shot';
+    shot.style.width = w + 'px';
+    shot.style.height = h + 'px';
+    var layer = document.createElement('div');
+    layer.className = 'sg-nav-freeze';
+    layer.appendChild(shot);
+    wrap.appendChild(layer);
+    _freezeLayer = layer;
+    _freezeToken++;
+    var ft = _freezeToken;
+    // 兜底：加载异常时最迟强制揭层，防永久遮挡交互
+    setTimeout(function () { if (ft === _freezeToken) _removeFreezeLayer(); }, _FREEZE_MAX_MS);
+    return true;
+  }
+
+  /** 移除冻结层（揭层）。幂等；代数已变时不误删新冻结层。 */
+  function _removeFreezeLayer() {
+    if (!_freezeLayer) return;
+    if (_freezeLayer.parentNode) _freezeLayer.parentNode.removeChild(_freezeLayer);
+    _freezeLayer = null;
+  }
+
   function _revealApp() {
     if (_appShown) return;
     _appShown = true;
@@ -1854,6 +1927,8 @@
     }
 
     el.addEventListener('touchstart', function (e) {
+      // 冻结层揭层：用户开始触摸即恢复交互（加载中被点击/滑动时不再遮挡）
+      if (_freezeLayer) _removeFreezeLayer();
       if (_drag) {
         // 单指翻页拖拽进行中又落下第二指（捏合/双指平移）：取消拖拽立即归位，转入双指手势。
         // 若不取消，后续 touchmove 被 stale 拦截且 touchend 直接作废，_drag 悬挂导致 track 卡在偏移位。
@@ -2537,10 +2612,15 @@
       if (cached) {
         inner.appendChild(cached.canvas);
         _revealApp();
+        // 页缓存命中（_ensurePdfDoc 回调里 doc 必也在缓存）：内容已可见，揭层。
+        // 此时无需等渐进渲染，冻结层的使命（遮骨架窗口）已提前完成。
+        if (slot === 'center') _removeFreezeLayer();
       }
       renderAllPages(pdf, inner, token, cached, needFill, function () {
         // 第1页就绪：触发相邻预加载 + 空闲自愈（复用现有调度）
+        // 冻结层揭层：无缓存路径第 1 页渲染完成，骨架窗口已结束
         if (!stale()) {
+          if (slot === 'center') _removeFreezeLayer();
           _preloadAdjacentPdfs(token);
           _schedulePrefetchRetry(token);
         }
@@ -2584,6 +2664,10 @@
     _schedulePrefetchRetry(token);
     var curPath = _songPdfOf(currentSong);
     _activePdfPath = curPath;
+    // 双缓冲切换：新歌未双命中（页缓存+文档缓存）时冻结旧页快照，
+    // 避免骨架屏白窗；已双命中则瞬时替换无需冻结。
+    var needFreeze = !(curPath && _pdfPageCache[curPath] && _pdfDocCache[curPath]);
+    var frozen = needFreeze ? _createFreezeLayer() : false;
     _slotSongPath.center = curPath;
     _renderToSlot(_slotEl('center'), curPath, 'center', token);
     if (curIdx - 1 >= 0) {

@@ -71,11 +71,19 @@ function parseA106(text) {
     var title  = titleMatch ? titleMatch[1].trim() : rawNo;
     var lyrics = lyricMatch ? lyricMatch[1].trim() : '';
 
-    // firstVerse：跳过 "一、" 等序号前缀，取第一节前一句
-    var firstVerse = lyrics
-      .replace(/^[一二三四五六七八九十]+[、，,.。]\s*/, '')
-      .split(/[。\n]/)[0]
-      .slice(0, 40);
+    // firstVerse：逐行扫描，跳过 "一、" 前缀与独立成行的段落标记（一/二/副 等），取第一句
+    var firstVerse = '';
+    var lines = lyrics.split('\n');
+    for (var li = 0; li < lines.length; li++) {
+      var ln = lines[li].trim()
+        .replace(/^[一二三四五六七八九十]+[、，,.。]\s*/, '')
+        .trim();
+      if (!ln) continue;
+      if (/^[一二三四五六七八九十百]+$/.test(ln)) continue;   // 独立段落标记行
+      if (/^[副甲乙丙丁]$/.test(ln)) continue;
+      var sentence = ln.split(/[。\n]/)[0];
+      if (sentence) { firstVerse = sentence.slice(0, 40); break; }
+    }
 
     songs.push({
       no:         no,
