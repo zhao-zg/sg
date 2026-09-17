@@ -156,7 +156,9 @@
   "0.5.2": {
     "date": "2026-09-17",
     "fix": [
-      "移除连滑自愈验证临时调试日志（console.log），正式版无调试输出"
+      "修复双指缩放中心点：transformOrigin 从 top left 改为 0 0 并通过 scroll 补偿使双指焦点处内容在缩放后保持原视觉位置，不再向右下偏移留空",
+      "修复缩放时 naturalH 测量包含旧 marginBottom 导致内容不断下移：先清 marginBottom 再测 scrollHeight",
+      "移除连滑自愈验证临时调试日志（console.log）"
     ]
   }
 }

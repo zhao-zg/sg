@@ -1701,7 +1701,8 @@
   // ── PDF 捏合缩放 ──────────────────────────────────────────────────────
   // 三槽模型：缩放必须作用到当前活动槽（center），而非 DOM 中第一个 inner（left）。
   // wrap 参数兼容旧调用（btnWrap 等），实际目标槽位始终取 center。
-  function applyPdfZoom(wrap, zoom) {
+  function applyPdfZoom(wrap, zoom, focalX, focalY) {
+    var oldZoom = _pdfZoom;
     _pdfZoom = zoom;
     var inner = _slotEl('center');
     if (!inner) return;
@@ -1711,15 +1712,22 @@
       inner.style.marginBottom = '';
       inner.style.overflowX = '';
     } else {
+      // 先清 marginBottom 再测 scrollHeight，否则 scrollHeight 包含旧 marginBottom
+      // 导致 naturalH 逐次膨胀、内容不断下移
+      inner.style.marginBottom = '';
       var naturalH = inner.scrollHeight;
-      inner.style.transformOrigin = 'top left';
+      inner.style.transformOrigin = '0 0';
       inner.style.transform = 'scale(' + zoom + ')';
-      // 缩小逻辑宽度使视觉宽度 ≈ wrap 宽（避免横向溢出）
       var w = wrap && wrap.clientWidth ? wrap.clientWidth : inner.clientWidth;
       inner.style.width = Math.round(w / zoom) + 'px';
-      // 用 marginBottom 撑开纵向滚动区
       inner.style.marginBottom = Math.round(naturalH * (zoom - 1)) + 'px';
       inner.style.overflowX = 'auto';
+      // 焦点缩放：保持双指中心下的内容在缩放后视觉位置不变
+      // scrollTop_new = scrollTop_old + focalY * (1/oldZoom - 1/zoom)
+      if (focalX != null && focalY != null) {
+        inner.scrollTop += Math.round(focalY * (1 / oldZoom - 1 / zoom));
+        inner.scrollLeft += Math.round(focalX * (1 / oldZoom - 1 / zoom));
+      }
     }
   }
 
@@ -1899,7 +1907,14 @@
         if (pinching) {
           if (e.cancelable) e.preventDefault();
           var z = Math.min(4, Math.max(1, pinchStartZoom * ratio));
-          applyPdfZoom(el, z);
+          // 双指中心（相对于 center 槽的坐标）作为缩放焦点
+          var pcx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+          var pcy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          var inner = _slotEl('center');
+          var rect = inner ? inner.getBoundingClientRect() : null;
+          var fx = rect ? pcx - rect.left : null;
+          var fy = rect ? pcy - rect.top : null;
+          applyPdfZoom(el, z, fx, fy);
           return;
         }
         // 双指平移（非 pinch）→ 历史滑动：保持原 touchend 判定；放大状态下不判定 trackH（交还原生滚动）
