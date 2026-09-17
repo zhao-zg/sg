@@ -144,5 +144,13 @@
     "fix": [
       "修复 APK 下载完成后保存阶段报错 saveToFilesystemChunked is not defined：0.4.9 改造下载链路时误删该函数定义，现已恢复分块写入逻辑"
     ]
+  },
+  "0.5.1": {
+    "date": "2026-09-17",
+    "fix": [
+      "修复双指缩放在真实设备上失效：两指先后落地时第二次 touchstart 重置双指中心，首次 touchmove 中心漂移被平移判定误标 trackH，捏合判定条件 !(decided && trackH) 永久拦截后续捏合，移除该守卫改为阈值判定（40%/40px）解耦",
+      "修复先单指横移再第二指加入时缩放失效：touchstart 的 _drag 存在分支原为 stale=true 整段作废，改为第二指加入时取消拖拽归位并转入双指手势（_drag.cancel(true)），避免 _drag 悬挂导致 track 卡偏移位",
+      "连滑自愈优化：快速连滑时 center 槽已有部分真实页的场景改为续渲缺失页（resume），不再推倒重建闪屏"
+    ]
   }
 }

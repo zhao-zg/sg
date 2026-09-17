@@ -1846,7 +1846,15 @@
     }
 
     el.addEventListener('touchstart', function (e) {
-      if (_drag) { stale = true; return; } // 动画/拖拽进行中：忽略新触摸，整段手势作废
+      if (_drag) {
+        // 单指翻页拖拽进行中又落下第二指（捏合/双指平移）：取消拖拽立即归位，转入双指手势。
+        // 若不取消，后续 touchmove 被 stale 拦截且 touchend 直接作废，_drag 悬挂导致 track 卡在偏移位。
+        if (e.touches.length >= 2) {
+          _drag.cancel(true); _drag = null;
+        } else {
+          stale = true; return; // 动画/拖拽进行中：忽略新触摸，整段手势作废
+        }
+      }
       numTouches = e.touches.length;
       pinching = false;
       if (numTouches >= 2) {
@@ -1879,11 +1887,13 @@
       }
       if (e.touches.length >= 2) {
         var ratio = touchDist(e) / (pinchStartDist || 1);
-        // 已确认为水平平移时不再进入 pinch；
-        // 要求两指间距变化 >25% 且绝对增量 >20px，防止横扫时自然抖动误触缩放
+        // 捏合判定与平移判定解耦：间距显著变化（>40% 且 >40px）即进入捏合。
+        // 不能加 !(decided && trackH) 守卫——两指先后落地时，第二次 touchstart 重置的
+        // 双指中心与首次 touchmove 的实际中心有漂移（手指交错落点），会先被平移判定
+        // 误标 trackH，导致后续捏合被永久拦截（真实设备上捏合几乎总是先后落指）。
+        // 阈值本身（40%/40px）已能排除横扫误触：横扫两指间距基本恒定（ratio≈1）。
         var distDelta = Math.abs(touchDist(e) - pinchStartDist);
-        // 要求间距变化 >40% 且绝对增量 >40px，防止横扫时自然抖动误触缩放
-        if (!pinching && !(decided && trackH) && Math.abs(ratio - 1) > 0.40 && distDelta > 40) {
+        if (!pinching && Math.abs(ratio - 1) > 0.40 && distDelta > 40) {
           pinching = true; trackH = false; decided = true;
         }
         if (pinching) {
@@ -2460,8 +2470,15 @@
    *  守卫：整组轮播共享 token（_renderToken）之外，每槽自增代数 _slotRenderGen[slot]。
    *  渲染开始时记 gen = ++_slotRenderGen[slot]；异步回调若 gen 已变（该槽被重新分配）则放弃，
    *  且不再触碰该槽 DOM（防旧歌飞链污染已轮换的槽）。 */
-  function _renderToSlot(inner, pdfPath, slot, token) {
-    inner.innerHTML = _SKEL_HTML; // 先放骨架，渲染完成后再替换
+  function _renderToSlot(inner, pdfPath, slot, token, resume) {
+    // resume=true 且槽内已有真实页（快速连滑自愈场景）：保留已有 canvas 从断点续渲，
+    // 不清空也不换骨架 —— 避免把已渲染的真实内容推倒重建造成闪屏。
+    // 否则（全量重建/空槽）先放骨架，渲染完成后再替换。
+    var resumeFrom = resume ? inner.querySelectorAll('.sg-pdf-page').length : 0;
+    console.log('[RTS] enter slot=' + slot + ' resume=' + !!resume + ' resumeFrom=' + resumeFrom);
+    if (resumeFrom === 0) {
+      inner.innerHTML = _SKEL_HTML; // 先放骨架，渲染完成后再替换
+    }
     var gen = ++_slotRenderGen[slot]; // 本槽渲染代数：任何重新渲染都会自增
     // 异步守卫：token 变化（新轮播开始）或该槽已被重新分配（代数变化）或槽路径已变则放弃
     function stale() {
@@ -2470,6 +2487,34 @@
     // 复用 _ensurePdfDoc 获取 doc（不重复 getDocument，与预加载/拖拽共享在飞去重）
     _ensurePdfDoc(pdfPath, function (pdf) {
       if (!pdf || stale()) { return; } // 放弃且不动 DOM：新渲染已接管该槽
+      // 续渲路径：doc 就绪后 inner 已有部分真实页（快速连滑自愈）→ 从已有页数+1 续渲缺失页。
+      // 复用 renderAllPages 的 startPage 断点续渲能力，保留已渲染 canvas。
+      var existing = resume ? inner.querySelectorAll('.sg-pdf-page').length : 0;
+      console.log('[RTS] doc-ready slot=' + slot + ' existing=' + existing + ' numPages=' + (pdf ? pdf.numPages : -1));
+      if (existing > 0) {
+        // 防御：续渲模式通常无骨架残留（resumeFrom>0 未放骨架），若有则清掉避免与 canvas 共存
+        var _skEl = inner.querySelector('.sg-pdf-skeleton');
+        if (_skEl && _skEl.parentNode) _skEl.parentNode.removeChild(_skEl);
+        renderAllPages(pdf, inner, token, null, false, function () {
+          // 续渲无第1页事件，仅兜底触发相邻预加载/空闲自愈（幂等）
+          if (!stale()) {
+            _preloadAdjacentPdfs(token);
+            _schedulePrefetchRetry(token);
+          }
+        }, existing + 1, function () {
+          // 续渲完成：DOM 实测完整度标记。
+          // 滚动恢复：_settleShift 第6步的同步恢复可能因内容不足被钳制为 0，
+          // 续渲 append 抬高内容后需再次恢复（与全量路径 onDone 语义一致）。
+          if (!stale()) {
+            var _ok = inner.querySelectorAll('.sg-pdf-page').length >= pdf.numPages;
+            _slotRenderDone[slot] = _ok ? gen : 0;
+            if (_songScrollTop[pdfPath] != null) {
+              inner.scrollTop = _songScrollTop[pdfPath];
+            }
+          }
+        }, slot);
+        return;
+      }
       inner.innerHTML = ''; // 清除骨架，准备渲染真实内容
       var cached = _pdfPageCache[pdfPath] || null;
       var estH = cached ? (cached.canvas.height / (cached.dpr || 1)) * pdf.numPages : 0;
@@ -2589,6 +2634,7 @@
     var doc = fromPath ? _pdfDocCache[fromPath] : null;
     var curPages = fEl.querySelectorAll('.sg-pdf-page').length;
     var complete = doc ? (curPages >= doc.numPages) : (curPages > 0);
+    console.log('[MSC] ' + from + '->' + to + ' pages=' + curPages + ' complete=' + complete + (doc ? '' : ' (doc-null)'));
     _slotRenderGen[from]++; // 作废 from 槽进行中渲染：内容已搬走，其继续 append 会污染原槽
     _slotRenderDone[from] = 0;
     // 记录 from 槽当前滚动位置（轮换前最后状态），写入 path 级记忆（无条件覆盖：每次切走保存最新位置）
@@ -2638,16 +2684,18 @@
         _moveSlotContent('center', 'left');
         var cComplete = _moveSlotContent('right', 'center');
         if (!cComplete) {
-          // 快速连滑竞态：right 渲染未完成即被搬入中心（内容为空/部分），立即重渲染中心自愈
-          _renderCarouselAsync('center', _slotSongPath.center);
+          // 快速连滑竞态：right 渲染未完成即被搬入中心（内容为空/部分），立即重渲染中心自愈。
+          // resume=true：center 已有部分真实页时保留续渲缺失页，避免推倒重建闪屏
+          _renderCarouselAsync('center', _slotSongPath.center, true);
         }
       } else {
         // 上一首：C(旧) → R，L(旧) → C
         _moveSlotContent('center', 'right');
         var cComplete2 = _moveSlotContent('left', 'center');
         if (!cComplete2) {
-          // 快速连滑竞态：left 渲染未完成即被搬入中心，立即重渲染中心自愈
-          _renderCarouselAsync('center', _slotSongPath.center);
+          // 快速连滑竞态：left 渲染未完成即被搬入中心，立即重渲染中心自愈。
+          // resume=true：center 已有部分真实页时保留续渲缺失页，避免推倒重建闪屏
+          _renderCarouselAsync('center', _slotSongPath.center, true);
         }
       }
       // 3) 视口归中，立即显示新歌（无闪烁）
@@ -2689,18 +2737,20 @@
       //    只要 center 空了就立即重渲染自愈，保证用户永远看到页面而不是白屏
       var _cElFinal = _slotEl('center');
       if (_cElFinal && _slotSongPath.center && _cElFinal.querySelectorAll('.sg-pdf-page').length === 0) {
-        _renderCarouselAsync('center', _slotSongPath.center);
+        // center 已彻底清空（0 页）：resume 无意义（无已有页可续），全量重建自愈
+        _renderCarouselAsync('center', _slotSongPath.center, false);
       }
       if (onDone) onDone();
     }, 260);
   }
 
-  /** 远端槽重渲染：复用当前 _renderToken（与 center 渲染同代），避免自增 token 取消 center 尚未完成的渲染。 */
-  function _renderCarouselAsync(slot, pdfPath) {
+  /** 远端槽重渲染：复用当前 _renderToken（与 center 渲染同代），避免自增 token 取消 center 尚未完成的渲染。
+   *  resume=true 时保留槽内已有真实页续渲缺失页（自愈场景，防推倒重建闪屏）。 */
+  function _renderCarouselAsync(slot, pdfPath, resume) {
     var el = _slotEl(slot);
     if (!el) return;
     _slotSongPath[slot] = pdfPath;
-    _renderToSlot(el, pdfPath, slot, _renderToken);
+    _renderToSlot(el, pdfPath, slot, _renderToken, resume);
   }
 
   /** 恢复指定槽位的纵向滚动位置（该槽被切换到新歌后调用）。 */
