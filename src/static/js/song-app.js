@@ -92,12 +92,18 @@
         var x = Math.max(rect.left, pr.left), y = Math.max(rect.top, pr.top);
         var x2 = Math.min(rect.right, pr.right), y2 = Math.min(rect.bottom, pr.bottom);
         if (x2 <= x || y2 <= y) continue;
+        // 源坐标必须在 canvas 自身位图坐标系内（相对 canvas 的偏移 × 位图/CSS 比例），
+        // 不能用 wrap 相对坐标——滚动/居中/缩放时 canvas 在 wrap 内有偏移，
+        // wrap 相对坐标会指向位图错误位置甚至越界，drawImage 被 clamp 后只画出
+        // 部分内容（其余留白），表现为"旧页消失半屏"。
+        var sScaleX = pages[i].width / pr.width;   // 位图 px / CSS px（含 zoom 修正）
+        var sScaleY = pages[i].height / pr.height;
         ctx.drawImage(
           pages[i],
-          (x - rect.left) * dpr, (y - rect.top) * dpr,
-          (x2 - x) * dpr, (y2 - y) * dpr,
-          (x - rect.left) * dpr, (y - rect.top) * dpr,
-          (x2 - x) * dpr, (y2 - y) * dpr
+          (x - pr.left) * sScaleX, (y - pr.top) * sScaleY,         // 源：canvas 位图坐标
+          (x2 - x) * sScaleX, (y2 - y) * sScaleY,                   // 源宽高
+          (x - rect.left) * dpr, (y - rect.top) * dpr,             // 目标：快照位图坐标
+          (x2 - x) * dpr, (y2 - y) * dpr                           // 目标宽高
         );
         drawn = true;
       }
@@ -1775,33 +1781,35 @@
   // ── PDF 捏合缩放 ──────────────────────────────────────────────────────
   // 三槽模型：缩放必须作用到当前活动槽（center），而非 DOM 中第一个 inner（left）。
   // wrap 参数兼容旧调用（btnWrap 等），实际目标槽位始终取 center。
+  // 实现模型：直接改 canvas 的 CSS 宽度（位图不变，布局随宽度原生长大）。
+  // 旧"width 缩为 w/zoom + transform scale(zoom)"两相抵消——页面视觉尺寸不变，
+  // 只有 margin/居中位移造成"内容下移"的假象，且容器自身 margin 不计入
+  // scrollHeight，滚动/焦点补偿全部失效。
   function applyPdfZoom(wrap, zoom, focalX, focalY) {
     var oldZoom = _pdfZoom;
     _pdfZoom = zoom;
     var inner = _slotEl('center');
     if (!inner) return;
+    var canvases = inner.querySelectorAll('.sg-pdf-page');
     if (zoom <= 1.01) {
       inner.style.transform = '';
-      inner.style.width = '';
-      inner.style.marginBottom = '';
+      inner.style.transformOrigin = '';
       inner.style.overflowX = '';
-    } else {
-      // 先清 marginBottom 再测 scrollHeight，否则 scrollHeight 包含旧 marginBottom
-      // 导致 naturalH 逐次膨胀、内容不断下移
-      inner.style.marginBottom = '';
-      var naturalH = inner.scrollHeight;
-      inner.style.transformOrigin = '0 0';
-      inner.style.transform = 'scale(' + zoom + ')';
-      var w = wrap && wrap.clientWidth ? wrap.clientWidth : inner.clientWidth;
-      inner.style.width = Math.round(w / zoom) + 'px';
-      inner.style.marginBottom = Math.round(naturalH * (zoom - 1)) + 'px';
-      inner.style.overflowX = 'auto';
-      // 焦点缩放：保持双指中心下的内容在缩放后视觉位置不变
-      // scrollTop_new = scrollTop_old + focalY * (1/oldZoom - 1/zoom)
-      if (focalX != null && focalY != null) {
-        inner.scrollTop += Math.round(focalY * (1 / oldZoom - 1 / zoom));
-        inner.scrollLeft += Math.round(focalX * (1 / oldZoom - 1 / zoom));
-      }
+      for (var i = 0; i < canvases.length; i++) canvases[i].style.width = '';
+      return;
+    }
+    // 基准宽度 = 容器宽 + 2px（与 .sg-pdf-page 的 calc(100%+2px) 子像素修正对齐）
+    var baseW = (wrap && wrap.clientWidth ? wrap.clientWidth : inner.clientWidth) + 2;
+    for (var j = 0; j < canvases.length; j++) {
+      canvases[j].style.width = Math.round(baseW * zoom) + 'px';
+    }
+    inner.style.overflowX = 'auto';
+    // 焦点缩放（精确解）：内容布局高 ∝ 宽度 ∝ zoom，缩放围绕内容顶 y=0 线性放大。
+    // 手指下的布局点 p=(fy+st) 缩放后仍在手指下：st_new = p×zoom/oldZoom - fy。
+    // 逐帧累积闭式解 st = fy×(zoom/pinchStartZoom - 1)，边界由浏览器 clamp 天然兜底。
+    if (focalX != null && focalY != null) {
+      inner.scrollTop = (focalY + inner.scrollTop) * zoom / oldZoom - focalY;
+      inner.scrollLeft = (focalX + inner.scrollLeft) * zoom / oldZoom - focalX;
     }
   }
 
@@ -1920,6 +1928,9 @@
     if (!el) return;
     var sx = 0, sy = 0, dx = 0, trackH = false, decided = false, numTouches = 1, stale = false;
     var pinching = false, pinchStartDist = 0, pinchStartZoom = 1.0;
+    // 双指平移 JS 滚动：双指 touchstart 已 preventDefault（原生滚动被禁），
+    // 放大状态下查看内容的双指平移由此手动滚动接管
+    var panScrolling = false, panLastX = 0, panLastY = 0;
 
     function touchDist(e) {
       var ax = e.touches[1].clientX - e.touches[0].clientX;
@@ -1940,8 +1951,12 @@
         }
       }
       numTouches = e.touches.length;
-      pinching = false;
+      pinching = false; panScrolling = false;
       if (numTouches >= 2) {
+        // 双指手势从一开始就接管：preventDefault 阻止浏览器启动原生 pan-y 滚动。
+        // 关键：原生滚动一旦 latch 建立，后续 preventDefault 无效且页面收到
+        // touchcancel，JS 手势整体作废——真机"捏合只下移不放大"的根因。
+        if (e.cancelable) e.preventDefault();
         pinchStartDist = touchDist(e);
         pinchStartZoom = _pdfZoom;
         sx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
@@ -1950,7 +1965,7 @@
         sx = e.touches[0].clientX; sy = e.touches[0].clientY;
       }
       dx = 0; trackH = false; decided = false;
-    }, { passive: true });
+    }, { passive: false });
 
     el.addEventListener('touchmove', function (e) {
       if (stale) return;
@@ -1970,14 +1985,19 @@
         return;
       }
       if (e.touches.length >= 2) {
+        // 未判定阶段抢先 preventDefault：双指 move 第一帧就必须拦下原生滚动
+        // （touchstart 单指落下时未阻止，第二指在 move 中补上）。放大态同样拦截：
+        // 捏合/双指平移均由 JS 接管，不放行原生滚动避免 latch 后 touchcancel 作废。
+        if (!pinching && !decided && e.cancelable) e.preventDefault();
         var ratio = touchDist(e) / (pinchStartDist || 1);
-        // 捏合判定与平移判定解耦：间距显著变化（>40% 且 >40px）即进入捏合。
+        // 捏合判定与平移判定解耦：间距轻微变化（>6% 且 >8px）即进入捏合。
         // 不能加 !(decided && trackH) 守卫——两指先后落地时，第二次 touchstart 重置的
         // 双指中心与首次 touchmove 的实际中心有漂移（手指交错落点），会先被平移判定
         // 误标 trackH，导致后续捏合被永久拦截（真实设备上捏合几乎总是先后落指）。
-        // 阈值本身（40%/40px）已能排除横扫误触：横扫两指间距基本恒定（ratio≈1）。
+        // 阈值不能过严：真机自然捏合起始间距变化仅 10~30px（1.05~1.2 倍），
+        // 旧阈值 40%/40px 在判定通过前原生滚动已 latch（CDP 大幅捏合测不出该差异）。
         var distDelta = Math.abs(touchDist(e) - pinchStartDist);
-        if (!pinching && Math.abs(ratio - 1) > 0.40 && distDelta > 40) {
+        if (!pinching && Math.abs(ratio - 1) > 0.06 && distDelta > 8) {
           pinching = true; trackH = false; decided = true;
         }
         if (pinching) {
@@ -1993,14 +2013,33 @@
           applyPdfZoom(el, z, fx, fy);
           return;
         }
-        // 双指平移（非 pinch）→ 历史滑动：保持原 touchend 判定；放大状态下不判定 trackH（交还原生滚动）
+        // 双指平移（非 pinch）：放大状态下 JS 手动滚动 center 槽查看内容
+        //（双指 touchstart 已禁原生滚动）；未放大时仅累计 dx 供历史滑动判定
         var cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         var cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         dx = cx - sx;
+        if (!decided && _pdfZoom > 1.01 && !pinching) {
+          // 放大后双指平移判定：中心位移 >8px 即启动 JS 滚动（与捏合互斥：
+          // 捏合优先判定，间距变化超标时走不到这里）
+          if (Math.abs(dx) > 8 || Math.abs(cy - sy) > 8) {
+            decided = true; trackH = false;
+            panScrolling = true;
+            panLastX = cx; panLastY = cy;
+          }
+        }
         if (!decided && _pdfZoom <= 1.01) {
           var adx = Math.abs(dx), ady = Math.abs(cy - sy);
           // 提高双指平移判定阈值（8→16px），降低误判概率
           if (adx > 16 || ady > 16) { decided = true; trackH = adx > ady * 1.2; }
+        }
+        if (panScrolling && !pinching && e.cancelable) {
+          // e.cancelable=false 说明原生滚动已接管，跳过 JS 滚动防双重平移
+          var pInner = _slotEl('center');
+          if (pInner) {
+            pInner.scrollLeft -= cx - panLastX;
+            pInner.scrollTop -= cy - panLastY;
+          }
+          panLastX = cx; panLastY = cy;
         }
       } else {
         var cx = e.touches[0].clientX, cy = e.touches[0].clientY;
@@ -2039,6 +2078,9 @@
         _drag.cancel(true); // 立即回弹，防来电/手势中断悬挂拖拽层
         return;
       }
+      // 防御：浏览器接管手势时 touchcancel 后可能不再有 touchend，
+      // 不重置会导致 pinch/判定状态悬挂，吞掉下次手势
+      pinching = false; panScrolling = false; trackH = false; decided = false;
     });
 
     el.addEventListener('touchend', function (e) {
@@ -2050,6 +2092,7 @@
         return;
       }
       if (pinching) { pinching = false; return; }
+      panScrolling = false;
       // 还有手指未抬起时不触发，等待全部手指离屏后统一判断
       if (e.touches.length > 0) return;
       if (trackH && Math.abs(dx) >= 60 && _pdfZoom <= 1.01) {
