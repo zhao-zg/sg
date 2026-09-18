@@ -1399,10 +1399,12 @@
         prefixList.push('resource/唱诗人选辑/');
       } else if (pack.type === 'tehui') {
         prefixList.push('resource/特会标语诗歌/tehuibiaoyushige/');
+        prefixList.push('resource/特会标语诗歌/tehuiwhite/');
         prefixList.push('resource/特会标语诗歌/t/');
         prefixList.push('resource/特会标语诗歌/res/');
       } else if (pack.type === 'grad') {
         prefixList.push('resource/毕业诗歌/grad_pdf/');
+        prefixList.push('resource/毕业诗歌/gradwhite/');
         prefixList.push('resource/毕业诗歌/grad_mp3/');
         prefixList.push('resource/毕业诗歌/res/');
       } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
@@ -1903,12 +1905,14 @@
             if (p.type === 'xuanji') { filePrefixes.push('resource/唱诗人选辑/'); return; }
             if (p.type === 'tehui') {
               filePrefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
+              filePrefixes.push('resource/特会标语诗歌/tehuiwhite/');
               filePrefixes.push('resource/特会标语诗歌/t/');
               filePrefixes.push('resource/特会标语诗歌/res/');
               return;
             }
             if (p.type === 'grad') {
               filePrefixes.push('resource/毕业诗歌/grad_pdf/');
+              filePrefixes.push('resource/毕业诗歌/gradwhite/');
               filePrefixes.push('resource/毕业诗歌/grad_mp3/');
               filePrefixes.push('resource/毕业诗歌/res/');
               return;
@@ -3249,10 +3253,12 @@
       prefixes.push('resource/唱诗人选辑/');
     } else if (pack.type === 'tehui') {
       prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
+      prefixes.push('resource/特会标语诗歌/tehuiwhite/');
       prefixes.push('resource/特会标语诗歌/t/');
       prefixes.push('resource/特会标语诗歌/res/');
     } else if (pack.type === 'grad') {
       prefixes.push('resource/毕业诗歌/grad_pdf/');
+      prefixes.push('resource/毕业诗歌/gradwhite/');
       prefixes.push('resource/毕业诗歌/grad_mp3/');
       prefixes.push('resource/毕业诗歌/res/');
     } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {

@@ -2,11 +2,13 @@
 /**
  * scan-xuanji.js — 扫描《唱诗人选辑》资源并生成分类 JSON
  *
- * 资源结构（resource/唱诗人选辑/ 两级目录）：
- *   唱诗人选辑 1 神就是爱/01 神就是爱.pdf
- *   唱诗人选辑 1 神就是爱/01 神就是爱.mp3
- *   ...
- *   唱诗人选辑 12 经营基督美地/12 赞美父神是生命源头.pdf
+ * 资源结构（2026-09 蓝版独立分槽后）：
+ *   唱诗人选辑 N xxx/{NN} {歌名}.mp3        # MP3（分册目录，扫描驱动源）
+ *   xuanjiblue/{册}_{首}.pdf               # 蓝版歌谱（双版歌作主 path）
+ *   xuanjiwhite/w/{册}_{首}.pdf            # 白版歌谱（纯白版歌作主 path；双版歌作 whitePdf）
+ *
+ *   蓝版槽与白版槽同规则命名（{册}_{首}.pdf），与分册目录不再混放；
+ *   分册目录仅存 MP3。蓝版缺口直接往 xuanjiblue/ 丢 1_XX.pdf 即可补齐。
  *
  * 编号规则（已与用户确认）：
  *   「册-首」：如第一册第一首 = "1-01"
@@ -65,10 +67,14 @@ const SRC_DIR      = path.join(ROOT, 'resource', CAT_NAME);
 const OUTPUT_DIR   = path.join(ROOT, 'output', 'songs');
 const DRY_RUN      = process.argv.includes('--dry-run');
 
-// 蓝白双版（2026-09）：xuanjiwhite/w 白版作 whitePdf
-// 文件名规则：{册号}_{册内序号}.pdf（与 copy_xuanji_white.py 生成一致，如 1_09.pdf）
+// 蓝白双版（2026-09）：蓝版与白版分槽存放，分册目录仅存 MP3
+// 文件名规则：{册号}_{册内序号}.pdf（如 1_09.pdf），蓝白同规则
+//   纯白版歌（蓝版槽无对应 PDF）：白版作主 path
+//   双版歌（蓝版槽有对应 PDF）：蓝版主槽 + whitePdf → 白版槽
 const WHITE_SUB = 'xuanjiwhite/w';
 const WHITE_DIR = path.join(SRC_DIR, WHITE_SUB);
+const BLUE_SUB  = 'xuanjiblue';
+const BLUE_DIR  = path.join(SRC_DIR, BLUE_SUB);
 
 // 旁路歌词源：扫描版 PDF（纯图片）无法提取文本时按「册-首」注入
 // 由 tools/merge-xuanji-lyrics.js 生成（mygoodland 抓取 + OCR 两路来源）
@@ -183,13 +189,14 @@ async function main() {
     var bookNo   = parseBookNo(bookName);
     var bookDir  = path.join(SRC_DIR, bookName);
 
-    var pdfFiles = fs.readdirSync(bookDir)
-      .filter(function (f) { return /\.pdf$/i.test(f); })
+    // MP3 为扫描驱动源（2026-09 白版主槽迁移后分册目录可能无 PDF）
+    var mp3Files = fs.readdirSync(bookDir)
+      .filter(function (f) { return /\.mp3$/i.test(f); })
       .sort(function (a, b) { return a.localeCompare(b, 'zh-Hans-CN', { numeric: true }); });
 
-    for (var fi = 0; fi < pdfFiles.length; fi++) {
-      var file = pdfFiles[fi];
-      var m = file.match(/^(\d+)\s+(.+)\.pdf$/i);
+    for (var fi = 0; fi < mp3Files.length; fi++) {
+      var file = mp3Files[fi];
+      var m = file.match(/^(\d+)\s+(.+)\.mp3$/i);
       if (!m) { console.warn('  [跳过] ' + bookName + '/' + file); continue; }
 
       var subNo = parseInt(m[1], 10);
@@ -197,15 +204,25 @@ async function main() {
       totalGlobal += 1;
 
       // 路径约定（与资源包 zip 内路径一致）：
-      //   ../resource/唱诗人选辑/{分册}/{NN} {歌名}.pdf
-      var relPdf = '../resource/' + CAT_NAME + '/' + bookName + '/' + file;
-      // MP3 与 PDF 同名同目录：../resource/唱诗人选辑/{册}/{NN} {歌名}.mp3
-      // 仅当文件真实存在时才写 mp3Path，避免前端/打包引用不存在文件
-      var mp3File = file.replace(/\.pdf$/i, '.mp3');
-      var hasMp3  = fs.existsSync(path.join(bookDir, mp3File));
-      if (!hasMp3) console.warn('  [缺MP3] ' + bookName + '/' + mp3File);
+      //   ../resource/唱诗人选辑/{分册}/{NN} {歌名}.mp3
+      var relMp3 = '../resource/' + CAT_NAME + '/' + bookName + '/' + file;
+      var hasMp3 = fs.existsSync(path.join(bookDir, file));
+      if (!hasMp3) console.warn('  [缺MP3] ' + bookName + '/' + file);
 
-      var rawText = DRY_RUN ? '' : await extractText(path.join(bookDir, file));
+      // PDF 查找（2026-09 蓝版分槽）：蓝版在 xuanjiblue/、白版在 xuanjiwhite/w/，同名规则
+      //   蓝版存在 → 双版歌：蓝版主槽 + whitePdf
+      //   仅白版存在 → 纯白版歌：主 path 指向白版
+      //   两者均无 → 计缺 PDF，path 保留白版惯例路径
+      var whiteFile = bookNo + '_' + String(subNo).padStart(2, '0') + '.pdf';
+      var absWhite = path.join(WHITE_DIR, whiteFile);
+      var hasWhite = fs.existsSync(absWhite);
+      var relWhite = '../resource/' + CAT_NAME + '/' + WHITE_SUB + '/' + whiteFile;
+      var absBlue = path.join(BLUE_DIR, whiteFile);
+      var hasBlue = fs.existsSync(absBlue);
+      var relBlue = '../resource/' + CAT_NAME + '/' + BLUE_SUB + '/' + whiteFile;
+      if (!hasWhite && !hasBlue) console.warn('  [缺PDF] ' + bookName + '/' + whiteFile);
+
+      var rawText = DRY_RUN ? '' : await extractText(path.join(hasBlue ? BLUE_DIR : WHITE_DIR, whiteFile));
       var lyrics  = cleanLyrics(rawText);
       // 乱码噪声过滤：PDF 文本层为自定义字体乱码时会残留 1~几个汉字（如「炽」）
       // 极短且无标点的「歌词」必非真歌词，清空后回落旁路注入或无文本
@@ -245,16 +262,17 @@ async function main() {
         bookNo:   bookNo,        // 册号
         subNo:    subNo,         // 册内号
         title:    title,
-        path:     relPdf,
+        // 双版歌：蓝版主槽；纯白版歌（分册无蓝版）：主 path 回退 w/
+        path:     hasBlue ? relBlue : relWhite,
         hasText:  !!lyrics,
       };
-      if (hasMp3) song.mp3Path = relPdf.replace(/\.pdf$/i, '.mp3');
+      if (hasMp3) song.mp3Path = relMp3;
       if (lyrics) song.lyrics = lyrics;
 
-      // 蓝白双版：xuanjwhite/w/{册}_{序号}.pdf 存在时写 whitePdf
-      var whiteFile = bookNo + '_' + String(subNo).padStart(2, '0') + '.pdf';
-      if (fs.existsSync(path.join(WHITE_DIR, whiteFile))) {
-        song.whitePdf = '../resource/' + CAT_NAME + '/' + WHITE_SUB + '/' + whiteFile;
+      // 双版歌：蓝版槽另有同号 PDF 时写 whitePdf（蓝版主槽 + 白版切换）
+      // 纯白版歌：主 path 已指向白版槽，不再写 whitePdf
+      if (hasWhite && hasBlue) {
+        song.whitePdf = relWhite;
       }
 
       // firstVerse：跳过页眉歌名/调号行，从首个实质歌词行起取第一节前一句
@@ -277,7 +295,9 @@ async function main() {
       console.log('  [' + bookNo + '-' + String(subNo).padStart(2, '0') + '] ' + title +
         replaceTag +
         (extraSrc && !replaceTag ? ' (旁路注入)' : '') +
-        (song.hasText ? '' : ' (无文本)') + (hasMp3 ? '' : ' (无MP3)'));
+        (song.hasText ? '' : ' (无文本)') +
+        (hasBlue && hasWhite ? ' (双版)' : (hasWhite ? ' (白版)' : (hasBlue ? ' (蓝版)' : ' (无PDF)'))) +
+        (hasMp3 ? '' : ' (无MP3)'));
     }
   }
 

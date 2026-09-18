@@ -1097,7 +1097,7 @@
   // ── MP3 路径辅助 ─────────────────────────────────────────────────────────
   function _getSongMp3Path(song) {
     if (!song) return null;
-    // 优先使用 song 自带的 mp3Path（如唱诗人选辑：MP3 与 PDF 同目录同名）
+    // 优先使用 song 自带的 mp3Path（唱诗人选辑等分类由扫描脚本直接生成）
     if (song.mp3Path) return song.mp3Path;
     if (!song.path) return null;
     var m = song.path.match(/^(\.\.\/resource\/)([^/]+)\/(.+)\.pdf$/);

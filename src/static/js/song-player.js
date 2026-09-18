@@ -319,9 +319,10 @@
       var dir = (useGqbz ? letter + '-gqbz' : letter);
       return match[1] + 'MP3/' + dir + '/' + match[3] + '.mp3';
     }
-    // 无映射分类（如唱诗人选辑）：MP3 与 PDF 同目录同名，退化为同目录替换扩展名。
-    // 兜底仅用于分类无映射且资源确实按此规则排布的情况；若该分类实际无 MP3，
-    // 后续 resolveAudio 解析不到会走「本诗歌暂无音频」逻辑，不影响其他分类。
+    // 无映射分类（如唱诗人选辑）：song.mp3Path 已直接给出，此兜底仅处理 mp3Path 缺失
+    // 的旧数据/异常数据。唱诗人选辑 PDF 已按蓝/白分槽（xuanjiblue/、xuanjiwhite/w/），
+    // MP3 仍在分册目录，同目录换扩展名不再成立，仅保留基础兜底防崩溃。
+    // 若解析不到音频，后续 resolveAudio 走「本诗歌暂无音频」逻辑，不影响其他分类。
     return match[1] + catName + '/' + match[3] + '.mp3';
   }
 

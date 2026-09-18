@@ -2,15 +2,16 @@
 /**
  * scan-tehui.js — 扫描《特会标语诗歌》《毕业诗歌》资源并生成分类 JSON
  *
- * 资源结构：
+ * 资源结构（2026-09 白版主槽迁移后）：
  *   resource/特会标语诗歌/
- *     tehuibiaoyushige/{0-1}/{纯数字}.pdf   # 歌谱 PDF（蓝版在主槽，如 011.pdf）
- *     tehuiwhite/w/{纯数字}.pdf             # 白版 PDF（whitePdf 字段）
- *     t/{0-1}/{纯数字}.mp3                  # 音频 MP3（如 011.mp3）n *     res/a106.txt                           # 歌词源文件（序号/标题/歌词）
+ *     tehuibiaoyushige/{0-1}/{纯数字}.pdf   # 蓝版 PDF（仅蓝版歌曲）
+ *     tehuiwhite/w/{纯数字}.pdf             # 白版 PDF（双版歌作 whitePdf；纯白版歌回退作主 path）
+ *     t/{0-1}/{纯数字}.mp3                  # 音频 MP3（如 011.mp3）
+ *     res/a106.txt                           # 歌词源文件（序号/标题/歌词）
  *     res/load-t.txt                         # 包元数据（pinyin/chinese/shortname）
  *   resource/毕业诗歌/（2026-09 拆分自特会标语诗歌）
- *     grad_pdf/{0-1}/{纯数字}.pdf            # 歌谱 PDF（蓝版在主槽）
- *     gradwhite/w/{纯数字}.pdf               # 白版 PDF（whitePdf 字段）
+ *     grad_pdf/{0-1}/{纯数字}.pdf            # 蓝版 PDF（仅蓝版歌曲）
+ *     gradwhite/w/{纯数字}.pdf               # 白版 PDF（双版歌作 whitePdf；纯白版歌回退作主 path）
  *     grad_mp3/{0-1}/{纯数字}.mp3
  *     res/b100.txt                           # 歌词源（序号 B001-B052）
  *
@@ -45,7 +46,8 @@ var CATEGORIES = [
     mp3Sub: 't',
     txtFile: 'a106.txt',
     prefix: 'T',
-    // 蓝白双版（2026-09）：蓝版直接在主槽 pdfSub/{0-1}/；白版在 whiteSub/w/
+    // 蓝白双版（2026-09）：蓝版在主槽 pdfSub/{0-1}/；白版在 whiteSub/w/
+    //   双版歌：主槽蓝版 + whitePdf → w/；纯白版歌：仅 w/ 文件作主 path（无 whitePdf 字段）
     whiteSub: 'tehuiwhite/w',
   },
   {
@@ -55,7 +57,8 @@ var CATEGORIES = [
     mp3Sub: 'grad_mp3',
     txtFile: 'b100.txt',
     prefix: 'B',
-    // 蓝白双版（2026-09）：蓝版直接在主槽 pdfSub/{0-1}/；白版在 whiteSub/w/
+    // 蓝白双版（2026-09）：蓝版在主槽 pdfSub/{0-1}/；白版在 whiteSub/w/
+    //   双版歌：主槽蓝版 + whitePdf → w/；纯白版歌：仅 w/ 文件作主 path（无 whitePdf 字段）
     whiteSub: 'gradwhite/w',
   },
 ];
@@ -144,6 +147,10 @@ async function main() {
     console.log('[' + cat.name + '] ' + cat.txtFile + ' 解析到 ' + songs.length + ' 首');
 
     // 检查 PDF 和 MP3 文件是否存在，构建 song 对象
+    // 路径规则（2026-09 白版主槽迁移后）：
+    //   主槽蓝版存在 → path 指向主槽；w/ 白版也存在 → 另写 whitePdf（双版切换）
+    //   主槽缺失而 w/ 存在 → path 回退指向 w/ 白版（纯白版歌，无 whitePdf 字段）
+    //   两者均无 → path 保持主槽惯例路径（计缺 PDF）
     var songsOut = [];
     var missingPdf = 0, missingMp3 = 0;
 
@@ -154,22 +161,26 @@ async function main() {
       var absMp3 = path.join(MP3_DIR, s._subdir, s.noStr + '.mp3');
       var hasPdf = fs.existsSync(absPdf);
       var hasMp3 = fs.existsSync(absMp3);
-      if (!hasPdf) missingPdf++;
-      if (!hasMp3) missingMp3++;
 
-      // 蓝白双版：蓝版已在主槽 pdfSub；w/ 白版作 whitePdf
       var absWhite = WHITE_DIR ? path.join(WHITE_DIR, s.noStr + '.pdf') : null;
       var hasWhite = absWhite && fs.existsSync(absWhite);
+      if (!hasPdf && !hasWhite) missingPdf++;
+      if (!hasMp3) missingMp3++;
+
+      var relWhite = hasWhite
+        ? '../resource/' + cat.name + '/' + cat.whiteSub + '/' + s.noStr + '.pdf'
+        : null;
 
       var song = {
         no:       s.no,
         noStr:    s.noStr,
         title:    s.title,
-        path:     relPdf,
+        path:     (!hasPdf && hasWhite) ? relWhite : relPdf,
         hasText:  !!s.lyrics,
       };
-      if (hasWhite) {
-        song.whitePdf = '../resource/' + cat.name + '/' + cat.whiteSub + '/' + s.noStr + '.pdf';
+      // 双版歌：蓝版主槽 + 白版切换；纯白版歌主 path 已指向 w/，不再写 whitePdf
+      if (hasPdf && hasWhite) {
+        song.whitePdf = relWhite;
       }
       if (hasMp3) song.mp3Path = relMp3;
       if (s.lyrics) song.lyrics = s.lyrics;
