@@ -17,7 +17,13 @@ split_white_pdfs.py
 
 import re
 import sys
+import io
 from pathlib import Path
+
+# Windows GBK 控制台兼容：强制 UTF-8 输出，避免 ✓/✗ 等字符编码报错
+if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
 
 ROOT = Path(__file__).parent.parent
 RAW_DIR   = ROOT / 'resource' / 'raw'
@@ -59,16 +65,19 @@ def parse_raw_files():
         # 按 "序号：" 切分为各首条目
         blocks = re.split(r'\n(?=序号：)', text)
         for block in blocks:
-            no_m    = re.search(r'序号：([A-Z])(\d+)', block)
+            no_m    = re.search(r'序号：([A-Z])(-?\d+)', block)
             white_m = re.search(r'白版：(\d+)', block)
             if not no_m or not white_m:
                 continue
             prefix     = no_m.group(1)
-            no         = int(no_m.group(2).lstrip('0') or '0')
+            no_raw     = int(no_m.group(2))          # 附歌为负数，如 -1
+            no         = abs(no_raw)
             white_page = int(white_m.group(1))
             letter     = PREFIX_MAP.get(prefix)
-            if letter and white_page > 0 and no > 0:
-                tasks.append((letter, no, white_page))
+            # 附歌输出文件名带负号：Q-1 → white/split/q/-001.pdf
+            name       = ('-' + str(no).zfill(3)) if no_raw < 0 else str(no).zfill(3)
+            if letter and white_page > 0:
+                tasks.append((letter, name, white_page))
     return tasks
 
 
@@ -103,9 +112,8 @@ def main():
         page_count = doc.page_count
 
         done = skip = 0
-        for no, white_page in sorted(entries):
-            no_str   = str(no).zfill(3)
-            out_path = out_dir / f'{no_str}.pdf'
+        for name, white_page in sorted(entries):
+            out_path = out_dir / f'{name}.pdf'
 
             if out_path.exists():
                 skip += 1
@@ -113,7 +121,7 @@ def main():
 
             page_idx = white_page - 1  # 0-indexed
             if page_idx < 0 or page_idx >= page_count:
-                print(f'  ⚠ 页码越界：{letter}.pdf 第{white_page}页（共{page_count}页），跳过 no={no}')
+                print(f'  ⚠ 页码越界：{letter}.pdf 第{white_page}页（共{page_count}页），跳过 name={name}')
                 continue
 
             out_doc = fitz.open()

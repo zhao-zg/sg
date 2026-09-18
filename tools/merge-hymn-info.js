@@ -35,7 +35,7 @@ function parseAFile(filePath) {
   blocks.forEach(function(block) {
     block = block.trim();
     if (!block) return;
-    var noMatch  = block.match(/序号：([A-Z]\d+)/);
+    var noMatch  = block.match(/序号：([A-Z]-?\d+)/);
     var titleMatch = block.match(/标题：(.+)/);
     var whiteMatch = block.match(/白版：(\d+)/);
     var authorMatch = block.match(/作者：(.+)/);
@@ -46,10 +46,10 @@ function parseAFile(filePath) {
     var thoughtMatch = block.match(new RegExp('思路：([\\s\\S]*?)(?=' + KW + '|$)'));
     var bgMatch      = block.match(new RegExp('背景：([\\s\\S]*?)(?=' + KW + '|$)'));
     if (!noMatch) return;
-    var noStr = noMatch[1];               // e.g. "D001" / "B0001" / "E0001"
+    var noStr = noMatch[1];               // e.g. "D001" / "B0001" / "E0001" / "Q-1"（附歌）
     var prefix = noStr[0];                // "D"/"B"/"C"/"X"/"Q"/"E"
-    var numStr = noStr.slice(1).replace(/^0+/, '') || '0'; // 去前导零
-    var no = parseInt(numStr, 10);
+    var numStr = noStr.slice(1).replace(/^0+(?=\d)/, ''); // 去前导零（保留负号）
+    var no = parseInt(numStr, 10);        // 附歌为负数，如 "-1"
 
     var title      = titleMatch  ? titleMatch[1].trim()  : '';
     var lyrics     = lyricsMatch ? lyricsMatch[1].trim() : '';
@@ -276,7 +276,8 @@ function main() {
     }
     var catData = JSON.parse(fs.readFileSync(catFile, 'utf8'));
     catData.songs.forEach(function(song) {
-      var key = prefix + ':' + Math.abs(song.no); // 负数（附歌）也用正整数key
+      // 附歌（负数编号）用原始负数键查表，与源数据 Q-1 对齐；正歌仍用正整数键
+      var key = prefix + ':' + song.no;
       // 删除旧的 PDF 提取文本（嘈杂，已被结构化字段替代）
       delete song.rawText;
       delete song.hasText;
@@ -294,8 +295,11 @@ function main() {
         if (meta.scripture)  song.scripture  = meta.scripture;
         if (meta.whitePage)  {
           // 白版已切割为逐页 PDF：../resource/white/split/{letter}/{NNN}.pdf
+          // 附歌（负数编号）文件名以负号开头，如 white/split/q/-001.pdf
           var letter = info.white.replace('.pdf', '');
-          var noStr  = String(Math.abs(song.no)).padStart(3, '0');
+          var noStr  = String(song.no);
+          if (song.no < 0) noStr = '-' + String(-song.no).padStart(3, '0');
+          else noStr = noStr.padStart(3, '0');
           song.whitePdf = '../resource/white/split/' + letter + '/' + noStr + '.pdf';
           delete song.whitePage; // 单页 PDF 不再需要页码字段
         } else {
