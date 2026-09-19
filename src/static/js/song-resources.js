@@ -37,7 +37,7 @@
   var DB_NAME    = 'sg-resources';
   var DB_VERSION = 2;
   var STORE_FILES = 'files';   // key: relPath (string), value: ArrayBuffer
-  var STORE_PACKS = 'packs';   // key: packId,  value: { packId, installedAt }
+  var STORE_PACKS = 'packs';   // key: packId,  value: { packId, installedAt, version }
   var STORE_TEMP  = 'download-temp'; // key: packId, value: { received, buf } — 断点续传临时数据
 
   var BOOK_NAMES = {
@@ -167,6 +167,25 @@
           (req.result || []).forEach(function (k) {
             if (String(k).startsWith(prefix)) os.delete(k);
           });
+        };
+      });
+    });
+  }
+
+  /** 统计 store 中匹配前缀的 key 数量 */
+  function idbCountByPrefix(store, prefix) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx  = db.transaction(store, 'readonly');
+        var req = tx.objectStore(store).getAllKeys();
+        tx.oncomplete = function () {};
+        tx.onerror    = function () { reject(tx.error); };
+        req.onsuccess = function () {
+          var n = 0;
+          (req.result || []).forEach(function (k) {
+            if (String(k).startsWith(prefix)) n++;
+          });
+          resolve(n);
         };
       });
     });
@@ -578,7 +597,7 @@
             return;
           }
           if (onProgress) onProgress(0.97, 0, 'write');
-          idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+          idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null })
             .then(function () { return idbDelPartial(pack.id); })
             .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); })
             .catch(reject);
@@ -954,7 +973,7 @@
 
         if (needed.length === 0) {
           // 全部已提取，只需写 STORE_PACKS 记录
-          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null })
             .then(function () { return idbDelPartial(pack.id); })
             .then(function () { if (onProgress) onProgress(1, 0, 'done'); });
         }
@@ -1128,7 +1147,7 @@
                   return Promise.reject(writeErr);
                 }
                 if (onProgress) onProgress(0.97, 0, 'write');
-                return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now() })
+                return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null })
                   .then(function () { return idbDelPartial(pack.id); })
                   .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); });
               }
@@ -1383,38 +1402,8 @@
     return getManifest().then(function (manifest) {
       var pack = (manifest.packs || []).find(function (p) { return p.id === packId; });
       if (!pack) return;
-      // 计算需要删除的文件前缀列表（同 filePrefixes 逻辑保持一致）
-      var prefixList = [];
-      if (pack.type === 'mp3') {
-        prefixList.push('resource/MP3/' + pack.bookLetter + '/');
-      } else if (pack.type === 'mp3-gqbz') {
-        prefixList.push('resource/MP3/' + pack.bookLetter + '-gqbz/');
-      } else if (pack.type === 'pdf-white') {
-        prefixList.push('resource/white/');
-      } else if (pack.type === 'combined') {
-        var _pinyin = pack.pinyin || pack.id;
-        prefixList.push('resource/MP3/' + pack.bookLetter + '/');
-        prefixList.push('resource/' + _pinyin + '/');
-      } else if (pack.type === 'xuanji') {
-        prefixList.push('resource/唱诗人选辑/');
-      } else if (pack.type === 'tehui') {
-        prefixList.push('resource/特会标语诗歌/tehuibiaoyushige/');
-        prefixList.push('resource/特会标语诗歌/tehuiwhite/');
-        prefixList.push('resource/特会标语诗歌/t/');
-        prefixList.push('resource/特会标语诗歌/res/');
-      } else if (pack.type === 'grad') {
-        prefixList.push('resource/毕业诗歌/grad_pdf/');
-        prefixList.push('resource/毕业诗歌/gradwhite/');
-        prefixList.push('resource/毕业诗歌/grad_mp3/');
-        prefixList.push('resource/毕业诗歌/res/');
-      } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
-        ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
-          prefixList.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
-        });
-      } else {
-        var bookPath = pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter;
-        prefixList.push('resource/' + bookPath + '/');
-      }
+      // 计算需要删除的文件前缀列表（与 ObjectURL 回收/更新检测计数共用同一逻辑）
+      var prefixList = _packFilePrefixes(pack);
       // 串行删除各前缀下的文件，再移除 STORE_PACKS 记录
       return prefixList.reduce(function (p, prefix) {
         return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
@@ -1678,18 +1667,58 @@
       return;
     }
     Promise.all(packs.map(function (p) {
-      return Promise.all([isPackInstalled(p.id), idbLoadPartial(p.id)])
-        .then(function (res) { return { pack: p, ok: res[0], partial: res[1] }; });
+      // 读取完整安装记录（含 version），用于更新检测
+      return Promise.all([idbGet(STORE_PACKS, p.id), idbLoadPartial(p.id)])
+        .then(function (res) { return { pack: p, rec: res[0], ok: !!res[0], partial: res[1] }; });
     })).then(function (states) {
       var statusEl  = dlg.mask.querySelector('#sgResStatus-' + rowKey);
       var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
       if (!statusEl || !actionsEl) return;
+      // 老记录迁移：0.5.11 之前写入的安装记录无 version 字段。若本地已解压文件数
+      // 与清单 fileCount 一致，视为内容已是最新，静默回填 version（不弹更新、不重下）；
+      // 不一致（如旧包 204 文件 vs 新包 213 文件）才提示可更新。回填只发生一次。
+      Promise.all(states.map(function (s) {
+        if (!s.ok || !s.pack.version || (s.rec && s.rec.version)) return Promise.resolve(null);
+        var prefixes = _packFilePrefixes(s.pack);
+        return Promise.all(prefixes.map(function (pfx) { return idbCountByPrefix(STORE_FILES, pfx); }))
+          .then(function (counts) {
+            var n = counts.reduce(function (a, b) { return a + b; }, 0);
+            if (n >= (s.pack.fileCount || 0)) {
+              var newRec = { packId: s.pack.id, installedAt: (s.rec && s.rec.installedAt) || Date.now(), version: s.pack.version };
+              return idbPut(STORE_PACKS, s.pack.id, newRec).then(function () { s.rec = newRec; }).catch(function () {});
+            }
+            return null;
+          }).catch(function () { return null; });
+      })).then(function () {
+        _renderPackRowStates(dlg, rowKey, statusEl, actionsEl, states);
+      });
+    });
+  }
+
+  // _renderPackRow 第二阶段：迁移完成后按状态渲染（states 元素含 pack/rec/ok/partial）
+  function _renderPackRowStates(dlg, rowKey, statusEl, actionsEl, states) {
       var installedCount = states.filter(function (s) { return s.ok; }).length;
       var total = states.length;
-      var totalMB = packs.reduce(function (s, p) { return s + (p.sizeBytes || 0); }, 0);
+      var totalMB = states.reduce(function (s, st) { return s + (st.pack.sizeBytes || 0); }, 0);
       var sizeTxt = totalMB ? '约 ' + (totalMB / 1024 / 1024).toFixed(0) + ' MB' : '';
       if (installedCount === total) {
         var _s = 'min-height:24px;padding:2px 8px;font-size:11px';
+        // 更新检测：清单包 version 与已安装记录 version 对比。
+        // rec.version 与清单不一致（或迁移后仍无 version，说明本地文件数对不上）→ 可更新。
+        // pack.version 为空（旧清单）时无法判断，保持"已下载"不变。
+        var needsUpdate = states.some(function (s) {
+          return s.pack.version && (!s.rec || !s.rec.version || s.rec.version !== s.pack.version);
+        });
+        if (needsUpdate) {
+          statusEl.textContent = '可更新' + (sizeTxt ? '（' + sizeTxt + '）' : '');
+          statusEl.style.color = '#e67e22';
+          actionsEl.innerHTML  =
+            '<div style="display:inline-flex;gap:4px">' +
+            '<button class="action-btn primary" data-action="update" data-rowkey="' + rowKey + '" style="' + _s + '">更新</button>' +
+            '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s + '">删除</button>' +
+            '</div>';
+          return;
+        }
         statusEl.textContent = '已下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
         statusEl.style.color = 'var(--brand)';
         actionsEl.innerHTML  = '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s + '">删除</button>';
@@ -1731,7 +1760,6 @@
           '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s3 + '">删除</button>' +
           '</div>';
       }
-    });
   }
 
   /**
@@ -2435,6 +2463,7 @@
       var rowKey = btn.getAttribute('data-rowkey');
       if (!rowKey) return;
       if (action === 'download')        _startPackOp(rowKey, dlg, false);
+      if (action === 'update')          _startPackOp(rowKey, dlg, false, true);
       if (action === 'delete')          _startPackOp(rowKey, dlg, true);
       if (action === 'pause-download')  _pauseDownload(rowKey);
       if (action === 'resume-download') _resumeDownload(rowKey, dlg);
@@ -2458,15 +2487,16 @@
     });
   }
 
-  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white" | "combined-{pinyin}" | "xuanji-{letter}" | "tehui-{letter}"
+  // rowKey 格式："mp3-d" | "pdf-all" | "pdf-white" | "combined-{pinyin}" | "xuanji-{letter}" | "tehui-{letter}" | "grad-{letter}"
   function _resolvePacksForRow(rowKey, allPacks) {
-    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white'] | ['combined','xxx'] | ['xuanji','xuanji'] | ['tehui','tehui']
-    var type   = parts[0];                  // 'mp3' | 'pdf' | 'combined' | 'xuanji' | 'tehui'
-    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white' | 'tehuibiaoyushige' | 'xuanji' | 'tehui'
+    var parts = rowKey.split('-');           // ['mp3','d'] | ['pdf','all'] | ['pdf','white'] | ['combined','xxx'] | ['xuanji','xuanji'] | ['tehui','tehui'] | ['grad','biye']
+    var type   = parts[0];                  // 'mp3' | 'pdf' | 'combined' | 'xuanji' | 'tehui' | 'grad'
+    var letter = parts.slice(1).join('-');  // 'd' | 'all' | 'white' | 'tehuibiaoyushige' | 'xuanji' | 'tehui' | 'biye'
     return allPacks.filter(function (p) {
       if (type === 'combined')  return p.type === 'combined'  && (p.pinyin || p.id) === letter;
       if (type === 'xuanji')    return p.type === 'xuanji'    && p.bookLetter === letter;
       if (type === 'tehui')     return p.type === 'tehui'     && p.bookLetter === letter;
+      if (type === 'grad')      return p.type === 'grad'      && p.bookLetter === letter;
       if (type === 'mp3')       return (p.type === 'mp3' || p.type === 'mp3-gqbz') && p.bookLetter === letter;
       if (letter === 'white')   return p.type === 'pdf-white';
       if (letter === 'all')     return p.type === 'pdf'       && p.bookLetter === 'all';
@@ -2474,7 +2504,54 @@
     });
   }
 
-  function _startPackOp(rowKey, dlg, isDelete) {
+  /** 统一计算某包对应的已解压文件 key 前缀列表（deletePack / ObjectURL 回收 / 计数共用） */
+  function _packFilePrefixes(pack) {
+    var prefixes = [];
+    if (pack.type === 'mp3') {
+      prefixes.push('resource/MP3/' + pack.bookLetter + '/');
+    } else if (pack.type === 'mp3-gqbz') {
+      prefixes.push('resource/MP3/' + pack.bookLetter + '-gqbz/');
+    } else if (pack.type === 'pdf-white') {
+      prefixes.push('resource/white/');
+    } else if (pack.type === 'xuanji') {
+      prefixes.push('resource/唱诗人选辑/');
+    } else if (pack.type === 'tehui') {
+      prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
+      prefixes.push('resource/特会标语诗歌/tehuiwhite/');
+      prefixes.push('resource/特会标语诗歌/t/');
+      prefixes.push('resource/特会标语诗歌/res/');
+    } else if (pack.type === 'grad') {
+      prefixes.push('resource/毕业诗歌/grad_pdf/');
+      prefixes.push('resource/毕业诗歌/gradwhite/');
+      prefixes.push('resource/毕业诗歌/grad_mp3/');
+      prefixes.push('resource/毕业诗歌/res/');
+    } else if (pack.type === 'combined') {
+      // combined 包同时包含 MP3 和 PDF（pinyin 路径）两类文件
+      prefixes.push('resource/MP3/' + pack.bookLetter + '/');
+      prefixes.push('resource/' + (pack.pinyin || pack.id) + '/');
+    } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
+      ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
+        prefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
+      });
+    } else {
+      prefixes.push('resource/' + (pack.book || pack.bookLetter) + '/');
+    }
+    return prefixes;
+  }
+
+  /** 删除/更新包后：按文件前缀回收已解压文件的 ObjectURL */
+  function _revokePackObjectUrls(packs) {
+    packs.forEach(function (p) {
+      var prefixes = _packFilePrefixes(p);
+      Object.keys(_objectUrls).forEach(function (k) {
+        if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
+          URL.revokeObjectURL(_objectUrls[k]); delete _objectUrls[k];
+        }
+      });
+    });
+  }
+
+  function _startPackOp(rowKey, dlg, isDelete, isUpdate) {
     getManifest().then(function (manifest) {
       var packs     = _resolvePacksForRow(rowKey, manifest.packs || []);
       var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
@@ -2490,42 +2567,31 @@
           _updateFloatingIndicator();
         }
         Promise.all(packs.map(function (p) { return deletePack(p.id); })).then(function () {
-          // 回收 ObjectURL
-          packs.forEach(function (p) {
-            var prefixes = [];
-            if (p.type === 'mp3') {
-              prefixes.push('resource/MP3/' + p.bookLetter + '/');
-            } else if (p.type === 'mp3-gqbz') {
-              prefixes.push('resource/MP3/' + p.bookLetter + '-gqbz/');
-            } else if (p.type === 'pdf-white') {
-              prefixes.push('resource/white/');
-            } else if (p.type === 'xuanji') {
-              prefixes.push('resource/唱诗人选辑/');
-            } else if (p.type === 'tehui') {
-              prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
-              prefixes.push('resource/特会标语诗歌/t/');
-              prefixes.push('resource/特会标语诗歌/res/');
-            } else if (p.type === 'grad') {
-              prefixes.push('resource/毕业诗歌/grad_pdf/');
-              prefixes.push('resource/毕业诗歌/grad_mp3/');
-              prefixes.push('resource/毕业诗歌/res/');
-            } else if (p.type === 'combined') {
-              // combined 包同时包含 MP3 和 PDF（pinyin 路径）两类文件
-              prefixes.push('resource/MP3/' + p.bookLetter + '/');
-              prefixes.push('resource/' + (p.pinyin || p.id) + '/');
-            } else {
-              prefixes.push('resource/' + (p.book || p.bookLetter) + '/');
-            }
-            Object.keys(_objectUrls).forEach(function (k) {
-              if (prefixes.some(function (pfx) { return k.startsWith(pfx); })) {
-                URL.revokeObjectURL(_objectUrls[k]); delete _objectUrls[k];
-              }
-            });
-          });
+          _revokePackObjectUrls(packs);
           _renderPackRow(dlg, rowKey, packs);
         }).catch(function (err) {
           console.error('[SongResources] 删除失败:', err);
           if (actionsEl) actionsEl.innerHTML = '<span style="color:#e53e3e;font-size:12px">删除失败</span>';
+        });
+        return;
+      }
+
+      // 更新：先中止活跃下载并删除旧包（deletePack 会连带清理断点 checkpoint，
+      // 避免新 zip 复用旧断点数据），清完后再走正常下载流程
+      if (isUpdate) {
+        var activeU = _activeDownloads[rowKey];
+        if (activeU) {
+          if (activeU.abortController) activeU.abortController.abort();
+          delete _activeDownloads[rowKey];
+          _updateFloatingIndicator();
+        }
+        if (actionsEl) actionsEl.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">准备更新…</span>';
+        Promise.all(packs.map(function (p) { return deletePack(p.id); })).then(function () {
+          _revokePackObjectUrls(packs);
+          _startPackOp(rowKey, dlg, false, false);
+        }).catch(function (err) {
+          console.error('[SongResources] 更新前清理旧包失败:', err);
+          if (actionsEl) actionsEl.innerHTML = '<span style="color:#e53e3e;font-size:12px">更新失败</span>';
         });
         return;
       }
@@ -3078,7 +3144,7 @@
                   return k.indexOf('resource/MP3/' + p.bookLetter + '/') === 0 ||
                          k.indexOf('resource/' + _pinyin + '/') === 0;
                 })) {
-                  inferred[p.id] = { packId: p.id, installedAt: now };
+                  inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
                 }
                 return;
               }
@@ -3091,7 +3157,7 @@
               else if (p.type === 'grad')     prefix = 'resource/毕业诗歌/';
               else prefix = 'resource/' + (p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter) + '/';
               if (importedKeys.some(function (k) { return k.indexOf(prefix) === 0; })) {
-                inferred[p.id] = { packId: p.id, installedAt: now };
+                inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
               }
             });
             var promises = Object.keys(inferred).map(function (packId) {

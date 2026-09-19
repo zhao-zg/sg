@@ -15,6 +15,7 @@
 
 const fs   = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 // ── 需要 archiver（npm install archiver）────────────────────────────────────
 let archiver;
@@ -48,6 +49,26 @@ const LETTER_MAP = {
 
 function fmtMB(bytes) {
   return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+/**
+ * 计算某分类资源目录的版本指纹（md5 前 8 位）。
+ * 指纹由「每个文件的相对路径 + 字节大小 + 内容 md5」汇总而成；
+ * 任何文件新增/删除/修改都会改变指纹，客户端据此检测资源包更新。
+ */
+function dirFingerprint(dir) {
+  var files = collectFiles(dir).filter(function (f) {
+    var rel = f.relPath.replace(/\\/g, '/');
+    if (rel.split('/')[0] === '.temp') return false;
+    if (/\/Thumbs\.db$/i.test(rel)) return false;
+    return true;
+  }).sort(function (a, b) { return a.relPath < b.relPath ? -1 : 1; });
+  var hash = crypto.createHash('md5');
+  files.forEach(function (f) {
+    hash.update(f.relPath.replace(/\\/g, '/') + ':' + f.size + ':');
+    hash.update(fs.readFileSync(f.absPath));
+  });
+  return hash.digest('hex').slice(0, 8);
 }
 
 /** 递归收集目录下所有文件，返回 [{absPath, relPath, size}] */
@@ -130,6 +151,7 @@ async function packMp3(letter) {
     book: bookName,
     bookLetter: letter,
     file: zipName,
+    version: dirFingerprint(mp3Dir),
     fileCount: files.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
@@ -163,6 +185,7 @@ async function packMp3Gqbz(letter) {
     book: bookName,
     bookLetter: letter,
     file: zipName,
+    version: dirFingerprint(gqbzDir),
     fileCount: files.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
@@ -206,12 +229,20 @@ async function packColoredPdf() {
   process.stdout.write('  合并打包蓝版 PDF (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
   var info = await buildZip(zipPath, allFiles);
   console.log(' → ' + fmtMB(info.sizeBytes));
+  // 蓝版合集版本指纹：汇总六个分类目录
+  var _allFp = crypto.createHash('md5');
+  cats.forEach(function (catName) {
+    var catDir = path.join(RESOURCE, catName);
+    if (!fs.existsSync(catDir)) return;
+    _allFp.update(catName + ':' + dirFingerprint(catDir));
+  });
   return [{
     id: 'pdf-all',
     type: 'pdf',
     book: '全本PDF（蓝版）',
     bookLetter: 'all',
     file: zipName,
+    version: _allFp.digest('hex').slice(0, 8),
     fileCount: allFiles.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
@@ -241,6 +272,7 @@ async function packWhitePdf() {
     book: '白版合集',
     bookLetter: 'white',
     file: zipName,
+    version: dirFingerprint(whiteDir),
     fileCount: files.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
@@ -350,6 +382,7 @@ async function scanAndPackCombined() {
       bookLetter: shortname,
       pinyin:     pinyin,
       file:       zipName,
+      version:    dirFingerprint(folderPath),
       fileCount:  allFiles.length,
       sizeBytes:  info.sizeBytes,
       storage:    'r2',
@@ -396,6 +429,7 @@ async function packXuanji() {
     book: '唱诗人选辑',
     bookLetter: 'xuanji',
     file: zipName,
+    version: dirFingerprint(xuanjiDir),
     fileCount: allFiles.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
@@ -445,6 +479,7 @@ async function packTehui() {
     book: '特会标语诗歌',
     bookLetter: 'tehui',
     file: zipName,
+    version: dirFingerprint(path.join(RESOURCE, '特会标语诗歌')),
     fileCount: allFiles.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
@@ -466,6 +501,7 @@ async function packGrad() {
     book: '毕业诗歌',
     bookLetter: 'biye',
     file: zipName,
+    version: dirFingerprint(path.join(RESOURCE, '毕业诗歌')),
     fileCount: allFiles.length,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
