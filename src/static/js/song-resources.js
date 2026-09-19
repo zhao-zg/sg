@@ -1279,6 +1279,36 @@
   }
 
   /**
+   * 计算某包对应的 songs JSON 在 IDB 中的 key 列表。
+   * 资源包解压时 songs/{分类名}.json 自动写入 IDB，删除包时需一并清理。
+   */
+  function _packSongsJsonKeys(pack) {
+    var keys = [];
+    if (pack.type === 'mp3' || pack.type === 'mp3-gqbz') {
+      // 人声/伴奏版都携带同名分类 JSON
+      if (pack.book) keys.push('songs/' + pack.book + '.json');
+    } else if (pack.type === 'pdf') {
+      // 蓝版合集包含全部 6 个分类
+      if (pack.bookLetter === 'all') {
+        ['大本','补充本','新歌颂咏','青年诗歌','儿童诗歌','唱诗人'].forEach(function (n) {
+          keys.push('songs/' + n + '.json');
+        });
+      }
+    } else if (pack.type === 'pdf-white') {
+      // 白版合集无歌曲数据 JSON（纯 PDF 页面）
+    } else if (pack.type === 'xuanji') {
+      keys.push('songs/唱诗人选辑.json');
+    } else if (pack.type === 'tehui') {
+      keys.push('songs/特会标语诗歌.json');
+    } else if (pack.type === 'grad') {
+      keys.push('songs/毕业诗歌.json');
+    } else if (pack.type === 'combined') {
+      if (pack.book) keys.push('songs/' + pack.book + '.json');
+    }
+    return keys;
+  }
+
+  /**
    * 废弃某包的所有已下载文件与断点 checkpoint，强制下次整包重新下载。
    * 返回 Promise。仅在校验失败时调用，避免污染正常断点续传的续传能力。
    */
@@ -1287,10 +1317,11 @@
     return prefixes.reduce(function (p, prefix) {
       return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
     }, Promise.resolve()).then(function () {
-      // 若 combined 包已生成 songs JSON，一并删除
-      if (pack.type === 'combined' && pack.book) {
-        return idbDeleteByPrefix(STORE_FILES, 'songs/' + pack.book + '.json');
-      }
+      // 删除该包携带的 songs JSON（所有包类型均可能携带）
+      var songsKeys = _packSongsJsonKeys(pack);
+      return songsKeys.reduce(function (p, key) {
+        return p.then(function () { return idbDeleteByPrefix(STORE_FILES, key); });
+      }, Promise.resolve());
     }).then(function () {
       return idbDelPartial(pack.id);
     }).then(function () {
@@ -1409,10 +1440,11 @@
         return p.then(function () { return idbDeleteByPrefix(STORE_FILES, prefix); });
       }, Promise.resolve())
         .then(function () {
-          // combined 包：同时删除生成的 songs JSON
-          if (pack.type === 'combined' && pack.book) {
-            return idbDeleteByPrefix(STORE_FILES, 'songs/' + pack.book + '.json');
-          }
+          // 删除该包携带的 songs JSON（所有包类型均可能携带）
+          var songsKeys = _packSongsJsonKeys(pack);
+          return songsKeys.reduce(function (p, key) {
+            return p.then(function () { return idbDeleteByPrefix(STORE_FILES, key); });
+          }, Promise.resolve());
         })
         .then(function () {
           // 清理该包的断点续传临时数据（download-temp），避免删除后仍显示"续传暂停"
@@ -1479,26 +1511,32 @@
 
   function _generateAndStoreSongsJson(pack) {
     var pinyin = pack.pinyin || pack.id;
-    // 兼容 load-t.txt（诗歌）和 load-p.txt（器乐）等命名
-    var _loadKeys = ['load-t.txt', 'load-p.txt'];
-    function _tryNextLoadKey(idx) {
-      if (idx >= _loadKeys.length) return Promise.resolve(null);
-      return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/' + _loadKeys[idx])
-        .then(function (buf) { return buf || _tryNextLoadKey(idx + 1); });
-    }
-    return _tryNextLoadKey(0).then(function (buf) {
-      if (!buf) return;
-      var loadTxt = new TextDecoder('utf-8').decode(buf);
-      var meta    = _parseLoadTxt(loadTxt);
-      if (!meta.msg) return;
-      return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/' + meta.msg).then(function (songBuf) {
-        if (!songBuf) return;
-        var text    = new TextDecoder('utf-8').decode(songBuf);
-        meta.pinyin = pinyin;
-        var songs   = _parseSongsFromTxt(text, meta);
-        var json    = JSON.stringify(songs);
-        var encoded = new TextEncoder().encode(json);
-        return idbPut(STORE_FILES, 'songs/' + pack.book + '.json', encoded.buffer);
+    // 若 zip 解压时已将 songs/{book}.json 写入 IDB（v0.5.12+ 资源包内置 JSON），
+    // 无需再从 load-t.txt 生成——内置 JSON 由 merge-hymn-info.js 生成，数据更完整。
+    var songsKey = 'songs/' + pack.book + '.json';
+    return idbGet(STORE_FILES, songsKey).then(function (existing) {
+      if (existing) return; // 已有内置 JSON，跳过 load-t.txt 生成
+      // 兼容 load-t.txt（诗歌）和 load-p.txt（器乐）等命名（旧包降级路径）
+      var _loadKeys = ['load-t.txt', 'load-p.txt'];
+      function _tryNextLoadKey(idx) {
+        if (idx >= _loadKeys.length) return Promise.resolve(null);
+        return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/' + _loadKeys[idx])
+          .then(function (buf) { return buf || _tryNextLoadKey(idx + 1); });
+      }
+      return _tryNextLoadKey(0).then(function (buf) {
+        if (!buf) return;
+        var loadTxt = new TextDecoder('utf-8').decode(buf);
+        var meta    = _parseLoadTxt(loadTxt);
+        if (!meta.msg) return;
+        return idbGet(STORE_FILES, 'resource/' + pinyin + '/res/' + meta.msg).then(function (songBuf) {
+          if (!songBuf) return;
+          var text    = new TextDecoder('utf-8').decode(songBuf);
+          meta.pinyin = pinyin;
+          var songs   = _parseSongsFromTxt(text, meta);
+          var json    = JSON.stringify(songs);
+          var encoded = new TextEncoder().encode(json);
+          return idbPut(STORE_FILES, songsKey, encoded.buffer);
+        });
       });
     }).catch(function (e) {
       console.warn('[SongResources] 生成歌词JSON失败:', pack.id, e);

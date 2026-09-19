@@ -29,6 +29,7 @@ catch (e) {
 
 const ROOT         = path.resolve(__dirname, '..');
 const RESOURCE     = path.join(ROOT, 'resource');
+const SONGS_DIR    = path.join(ROOT, 'src', 'static', 'songs'); // 歌曲数据 JSON 源目录
 const CDN_DIST     = path.join(ROOT, 'cdn-dist');
 const R2_PACKS_DIR = path.join(CDN_DIST, 'r2-packs'); // → 全部上传 Cloudflare R2
 
@@ -56,7 +57,13 @@ function fmtMB(bytes) {
  * 指纹由「每个文件的相对路径 + 字节大小 + 内容 md5」汇总而成；
  * 任何文件新增/删除/修改都会改变指纹，客户端据此检测资源包更新。
  */
-function dirFingerprint(dir) {
+/**
+ * 计算某分类资源目录的版本指纹（md5 前 8 位）。
+ * 指纹由「每个文件的相对路径 + 字节大小 + 内容 md5」汇总而成；
+ * 若传入 catNames，则将 src/static/songs/ 下对应的歌曲数据 JSON 也纳入指纹——
+ * 这样歌词/作者/背景等元数据变更也能触发资源包版本更新。
+ */
+function dirFingerprint(dir, catNames) {
   var files = collectFiles(dir).filter(function (f) {
     var rel = f.relPath.replace(/\\/g, '/');
     if (rel.split('/')[0] === '.temp') return false;
@@ -68,7 +75,38 @@ function dirFingerprint(dir) {
     hash.update(f.relPath.replace(/\\/g, '/') + ':' + f.size + ':');
     hash.update(fs.readFileSync(f.absPath));
   });
+  // 歌曲数据 JSON 纳入指纹：元数据变更也能触发资源包更新
+  if (catNames) {
+    catNames.forEach(function (cat) {
+      var jsonPath = path.join(SONGS_DIR, cat + '.json');
+      if (fs.existsSync(jsonPath)) {
+        var stat = fs.statSync(jsonPath);
+        hash.update('songs/' + cat + '.json:' + stat.size + ':');
+        hash.update(fs.readFileSync(jsonPath));
+      }
+    });
+  }
   return hash.digest('hex').slice(0, 8);
+}
+
+/**
+ * 将 src/static/songs/ 下的歌曲数据 JSON 追加到 zip 文件列表。
+ * zipEntry 为 songs/{分类名}.json，与客户端 IDB STORE_FILES 的 key 一致。
+ * 客户端 zip 解压时自动按 zipEntry name 存入 IDB，loadCat 已有 IDB 优先读取逻辑。
+ */
+function addSongsJson(files, catNames) {
+  catNames.forEach(function (cat) {
+    var jsonPath = path.join(SONGS_DIR, cat + '.json');
+    if (fs.existsSync(jsonPath)) {
+      var stat = fs.statSync(jsonPath);
+      files.push({
+        absPath: jsonPath,
+        zipEntry: 'songs/' + cat + '.json',
+        size: stat.size,
+      });
+    }
+  });
+  return files;
 }
 
 /** 递归收集目录下所有文件，返回 [{absPath, relPath, size}] */
@@ -139,6 +177,8 @@ async function packMp3(letter) {
   files.forEach(function (f) {
     f.zipEntry = 'resource/MP3/' + letter + '/' + f.relPath;
   });
+  var resourceCount = files.length; // 资源文件数（不含 songs JSON）
+  addSongsJson(files, [bookName]);   // 追加歌曲数据 JSON
   var zipName = 'mp3-' + letter + '.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
   var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
@@ -151,8 +191,8 @@ async function packMp3(letter) {
     book: bookName,
     bookLetter: letter,
     file: zipName,
-    version: dirFingerprint(mp3Dir),
-    fileCount: files.length,
+    version: dirFingerprint(mp3Dir, [bookName]),
+    fileCount: resourceCount,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];
@@ -173,6 +213,8 @@ async function packMp3Gqbz(letter) {
   files.forEach(function (f) {
     f.zipEntry = 'resource/MP3/' + letter + '-gqbz/' + f.relPath;
   });
+  var resourceCount = files.length;
+  addSongsJson(files, [bookName]);   // 伴奏版也携带歌曲数据 JSON（同分类）
   var zipName = 'mp3-' + letter + '-gqbz.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
   var estSize = files.reduce(function (s, f) { return s + f.size; }, 0);
@@ -185,8 +227,8 @@ async function packMp3Gqbz(letter) {
     book: bookName,
     bookLetter: letter,
     file: zipName,
-    version: dirFingerprint(gqbzDir),
-    fileCount: files.length,
+    version: dirFingerprint(gqbzDir, [bookName]),
+    fileCount: resourceCount,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];
@@ -223,18 +265,20 @@ async function packColoredPdf() {
     console.log('  [PDF/蓝版] 无文件，跳过');
     return [];
   }
+  var resourceCount = allFiles.length;
+  addSongsJson(allFiles, cats);     // 蓝版合集包含全部 6 个分类的 songs JSON
   var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'pdf-all.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
   process.stdout.write('  合并打包蓝版 PDF (' + allFiles.length + ' 文件, ~' + fmtMB(estSize) + ')...');
   var info = await buildZip(zipPath, allFiles);
   console.log(' → ' + fmtMB(info.sizeBytes));
-  // 蓝版合集版本指纹：汇总六个分类目录
+  // 蓝版合集版本指纹：汇总六个分类目录（各含对应 songs JSON 指纹）
   var _allFp = crypto.createHash('md5');
   cats.forEach(function (catName) {
     var catDir = path.join(RESOURCE, catName);
     if (!fs.existsSync(catDir)) return;
-    _allFp.update(catName + ':' + dirFingerprint(catDir));
+    _allFp.update(catName + ':' + dirFingerprint(catDir, [catName]));
   });
   return [{
     id: 'pdf-all',
@@ -243,7 +287,7 @@ async function packColoredPdf() {
     bookLetter: 'all',
     file: zipName,
     version: _allFp.digest('hex').slice(0, 8),
-    fileCount: allFiles.length,
+    fileCount: resourceCount,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];
@@ -368,6 +412,9 @@ async function scanAndPackCombined() {
       continue;
     }
 
+    var resourceCount = allFiles.length;
+    addSongsJson(allFiles, [chinese]);     // combined 包按中文名匹配 songs JSON
+
     var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
     var zipName = pinyin + '-pack.zip';
     var zipPath = path.join(R2_PACKS_DIR, zipName);
@@ -382,8 +429,8 @@ async function scanAndPackCombined() {
       bookLetter: shortname,
       pinyin:     pinyin,
       file:       zipName,
-      version:    dirFingerprint(folderPath),
-      fileCount:  allFiles.length,
+      version:    dirFingerprint(folderPath, [chinese]),
+      fileCount:  resourceCount,
       sizeBytes:  info.sizeBytes,
       storage:    'r2',
     });
@@ -417,6 +464,8 @@ async function packXuanji() {
   allFiles.forEach(function (f) {
     f.zipEntry = 'resource/唱诗人选辑/' + f.relPath.replace(/\\/g, '/');
   });
+  var resourceCount = allFiles.length;
+  addSongsJson(allFiles, ['唱诗人选辑']);
   var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'xuanji-xuanji.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
@@ -429,8 +478,8 @@ async function packXuanji() {
     book: '唱诗人选辑',
     bookLetter: 'xuanji',
     file: zipName,
-    version: dirFingerprint(xuanjiDir),
-    fileCount: allFiles.length,
+    version: dirFingerprint(xuanjiDir, ['唱诗人选辑']),
+    fileCount: resourceCount,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];
@@ -467,6 +516,8 @@ function _packSloganStyle(catName) {
 async function packTehui() {
   var allFiles = _packSloganStyle('特会标语诗歌');
   if (!allFiles) return [];
+  var resourceCount = allFiles.length;
+  addSongsJson(allFiles, ['特会标语诗歌']);
   var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'tehui-tehui.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
@@ -479,8 +530,8 @@ async function packTehui() {
     book: '特会标语诗歌',
     bookLetter: 'tehui',
     file: zipName,
-    version: dirFingerprint(path.join(RESOURCE, '特会标语诗歌')),
-    fileCount: allFiles.length,
+    version: dirFingerprint(path.join(RESOURCE, '特会标语诗歌'), ['特会标语诗歌']),
+    fileCount: resourceCount,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];
@@ -489,6 +540,8 @@ async function packTehui() {
 async function packGrad() {
   var allFiles = _packSloganStyle('毕业诗歌');
   if (!allFiles) return [];
+  var resourceCount = allFiles.length;
+  addSongsJson(allFiles, ['毕业诗歌']);
   var estSize = allFiles.reduce(function (s, f) { return s + f.size; }, 0);
   var zipName = 'biye-biye.zip';
   var zipPath = path.join(R2_PACKS_DIR, zipName);
@@ -501,8 +554,8 @@ async function packGrad() {
     book: '毕业诗歌',
     bookLetter: 'biye',
     file: zipName,
-    version: dirFingerprint(path.join(RESOURCE, '毕业诗歌')),
-    fileCount: allFiles.length,
+    version: dirFingerprint(path.join(RESOURCE, '毕业诗歌'), ['毕业诗歌']),
+    fileCount: resourceCount,
     sizeBytes: info.sizeBytes,
     storage: 'r2',
   }];

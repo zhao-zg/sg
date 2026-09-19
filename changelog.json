@@ -250,5 +250,16 @@
     "fix": [
       "修复特会标语诗歌 T001《撒加利亚书(一)》未入库的问题：歌词文件开头零宽字符导致扫描遗漏，现全表 102 首齐全（PDF 102/MP3 100）"
     ]
+  },
+  "0.5.13": {
+    "date": "2026-09-19",
+    "new": [
+      "资源包内置歌曲数据：全部资源包（MP3/PDF/综合/选辑/特会/毕业）打包时携带 songs/{分类名}.json，安装解压后自动写入 IndexedDB，客户端 loadCat 优先从 IDB 读取实现资源包与歌词/作者/背景等元数据同步更新",
+      "版本指纹纳入 songs JSON 内容：元数据变更自动触发资源包 version 更新，用户可一键更新获取最新歌词"
+    ],
+    "fix": [
+      "修复删除非 combined 类型资源包时未清理对应 songs JSON 的问题（新增 _packSongsJsonKeys 统一管理）",
+      "combined 包 _generateAndStoreSongsJson 降级为兼容旧包路径：zip 内已有内置 JSON 时跳过 load-t.txt 解析"
+    ]
   }
 }
