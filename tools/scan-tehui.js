@@ -74,6 +74,9 @@ var CATEGORIES = [
  */
 function parseLyricTxt(text) {
   text = text.replace(/\r/g, '');
+  // 清洗零宽字符（U+200B/U+200C/U+200D/U+FEFF）：文件开头被注入水印字符会使
+  // T001 的「序号：」不在行首，^ 行首正则匹配不到导致整首被丢弃（2026-09-19 修复）
+  text = text.replace(/[\u200B-\u200D\uFEFF]/g, '');
   var songs = [];
   // 按"序号："切割每首
   var blocks = text.split(/(?=^序号[：:])/m);
