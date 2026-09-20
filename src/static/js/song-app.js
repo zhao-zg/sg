@@ -66,6 +66,8 @@
    *  仅当视口内已有真实 canvas 内容时才生效（空屏/骨架无意义）。
    *  返回 true = 冻结层已建立，导航后需在合适时机揭层。 */
   function _createFreezeLayer() {
+    // 幂等：预建层已存在（如 openPdf 入口同步预建）则复用，避免 _centerCarousel 内重复快照
+    if (_freezeLayer) return true;
     var wrap = document.getElementById('sgCanvasWrap');
     if (!wrap) return false;
     var inner = _slotEl('center');
@@ -120,7 +122,9 @@
     _freezeLayer = layer;
     _freezeToken++;
     var ft = _freezeToken;
-    // 兜底：加载异常时最迟强制揭层，防永久遮挡交互
+    // 兜底：加载异常时最迟强制揭层，防永久遮挡交互。
+    // 注：错误提示不在此处显示——超时也可能是慢网加载中，误报「失败」；
+    // 明确的文档获取失败由 _renderToSlot 失败路径立即揭层并提示（坑B修复）。
     setTimeout(function () { if (ft === _freezeToken) _removeFreezeLayer(); }, _FREEZE_MAX_MS);
     return true;
   }
@@ -130,6 +134,14 @@
     if (!_freezeLayer) return;
     if (_freezeLayer.parentNode) _freezeLayer.parentNode.removeChild(_freezeLayer);
     _freezeLayer = null;
+  }
+
+  /** 在 center 槽显示加载失败提示（文档获取失败/资源损坏时）。
+   *  仅在槽仍渲染目标路径时写入（stale 守卫由调用方保证），避免覆盖已接管的新内容。 */
+  function _showSlotLoadError(inner) {
+    if (!inner) return;
+    inner.innerHTML =
+      '<div class="sg-loading error">文档加载失败，请重试</div>';
   }
 
   function _revealApp() {
@@ -900,10 +912,17 @@
     var song = (typeof songOrPath === 'string') ? { path: songOrPath, whitePdf: null } : songOrPath;
     if (label && !song.label) song.label = label;
 
-    // ── 先检查本地资源是否可用，无资源则弹框拦截，不进入阅读页 ──────────
+    // 坑A修复（冻结层帧序）：在点击处理器的同步上下文先建冻结层——此刻承载列表的
+    // 弹层（目录/搜索/更多菜单）还盖在画布上方，快照照常可做。若等资源解析异步回调
+    // 后才建层，弹层已瞬时消失，中间有几帧「旧页裸奔 → 蒙层突然盖上」的跳变。
+    // 目标歌已双命中时 _centerCarousel 的 needFreeze=false 不建层，此预建层由
+    // _renderToSlot 页缓存命中路径揭除（或超时兜底），无副作用。
     if (window.SongResources && window.SongResources.resolvePdf) {
+      _createFreezeLayer();
       window.SongResources.resolvePdf(song.path).then(function (localUrl) {
         if (!localUrl) {
+          // 拦截不跳转：预建的冻结层立即揭除，弹层保持原状由用户继续操作
+          _removeFreezeLayer();
           var _bm = song.path.match(/^\.\.\/resource\/([^/]+)\//);
           var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
           if (_letter && window.SongResources.promptDownload) {
@@ -911,9 +930,12 @@
           } else {
             window.SongResources.showDialog();
           }
-          return; // 拦截，不进入阅读页
+          return;
         }
         _doOpenPdf(song, label);
+      }).catch(function () {
+        _removeFreezeLayer();
+        _doOpenPdf(song, label); // resolvePdf 异常按纯网络模式放行，与无模块时行为一致
       });
       return;
     }
@@ -946,7 +968,7 @@
     updateNavButtons();
     _updateWhiteBtn(song);
     revealBars();
-    _centerCarousel(); // 三槽重建：以当前歌为中心渲染三槽
+    _centerCarousel(); // 三槽重建：以当前歌为中心渲染三槽；openPdf 已预建冻结层，此处 needFreeze 判定幂等
     if (window.SongPlayer) {
       window.SongPlayer.load(currentSong, false, navigateSong, _catSongList);
     }
@@ -2641,7 +2663,17 @@
     }
     // 复用 _ensurePdfDoc 获取 doc（不重复 getDocument，与预加载/拖拽共享在飞去重）
     _ensurePdfDoc(pdfPath, function (pdf) {
-      if (!pdf || stale()) { return; } // 放弃且不动 DOM：新渲染已接管该槽
+      if (!pdf) {
+        // 坑B修复：文档获取失败（资源损坏/加载异常）不能只靠超时兜底揭层——
+        // 立即揭层并在槽内显示错误提示；stale 时放弃（新渲染已接管该槽，由新渲染负责）
+        if (!stale()) {
+          if (slot === 'center') _removeFreezeLayer();
+          _showSlotLoadError(inner);
+          _slotRenderDone[slot] = 0;
+        }
+        return;
+      }
+      if (stale()) { return; } // 放弃且不动 DOM：新渲染已接管该槽
       // 续渲路径：doc 就绪后 inner 已有部分真实页（快速连滑自愈）→ 从已有页数+1 续渲缺失页。
       // 复用 renderAllPages 的 startPage 断点续渲能力，保留已渲染 canvas。
       var existing = resume ? inner.querySelectorAll('.sg-pdf-page').length : 0;
