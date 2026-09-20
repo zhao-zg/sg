@@ -261,5 +261,11 @@
       "修复删除非 combined 类型资源包时未清理对应 songs JSON 的问题（新增 _packSongsJsonKeys 统一管理）",
       "combined 包 _generateAndStoreSongsJson 降级为兼容旧包路径：zip 内已有内置 JSON 时跳过 load-t.txt 解析"
     ]
+  },
+  "0.5.14": {
+    "date": "2026-09-20",
+    "new": [
+      "桌面端支持触控板双指横滑切换浏览历史：App 内滚动布局会吞掉浏览器滑动历史导航，现将横向 wheel 事件接入 App 内历史（右滑回退/左滑前进），与移动端双指手势同语义；放大态和纵向滚动不受影响"
+    ]
   }
 }

@@ -2105,6 +2105,28 @@
       trackH = false; decided = false;
     });
 
+    // ── 触控板双指横滑（桌面端）────────────────────────────────────────────
+    // 浏览器的滑动历史导航在 App 内被滚动布局禁用（html overflow:hidden +
+    // 各滚动容器 overscroll-behavior:contain），双指横滑产生的 wheel 事件
+    // 被页面吞掉后无任何反应。按移动端双指触摸滑动同一语义接入 App 内浏览
+    // 历史：向右滚（deltaX>0，自然滚动下手指左滑）=前进，向左滚=回退。
+    var wheelAccum = 0, wheelResetTimer = null, wheelLocked = false;
+    el.addEventListener('wheel', function (e) {
+      if (_pdfZoom > 1.01) return; // 放大态：横向滚轮用于平移查看内容，交还原生滚动
+      var adx = Math.abs(e.deltaX || 0), ady = Math.abs(e.deltaY || 0);
+      if (adx === 0 || adx <= ady * 1.2) return; // 纵向/纵向为主：交还原生滚动
+      if (e.cancelable) e.preventDefault();
+      clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(function () { wheelAccum = 0; wheelLocked = false; }, 240);
+      if (wheelLocked) return; // 一次连续横滑只触发一次，停顿 240ms 后重新武装
+      wheelAccum += e.deltaX;
+      if (Math.abs(wheelAccum) >= 60) {
+        var step = wheelAccum > 0 ? 1 : -1;
+        wheelAccum = 0; wheelLocked = true;
+        navigateHistory(step);
+      }
+    }, { passive: false });
+
     // 双击重置缩放
     var lastTap = 0;
     el.addEventListener('click', function () {
