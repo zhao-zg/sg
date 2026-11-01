@@ -753,6 +753,7 @@
         author: song.author || '',
         thought: song.thought || '', background: song.background || '',
         scripture: song.scripture || '',
+        mp3Path: song.mp3Path || null,
         catName: cat.name
       });
     });
@@ -944,6 +945,12 @@
   }
 
   function _doOpenPdf(song, label) {
+    // mp3Path 兜底：足迹跳转、冷启动恢复点等入口构造的对象可能缺 mp3Path
+    //（选辑类 PDF 与 MP3 分槽存放，换扩展名推导必错），从分类缓存反查补齐
+    if (song && !song.mp3Path) {
+      var fsHit = findSongInCache(song.path);
+      if (fsHit && fsHit.song && fsHit.song.mp3Path) song.mp3Path = fsHit.song.mp3Path;
+    }
     currentSong = song; isWhiteMode = false;
     // 若歌曲携带了 catName 且该分类已缓存（搜索跳转时分类必已全量加载），
     // 重建扁平列表，保证左右滑动在跨分类跳转后依然可用
@@ -1504,7 +1511,7 @@
         label: fNo + (t ? ' ' + t : ''),
         lyrics: song.lyrics || '', author: song.author || '',
         thought: song.thought || '', background: song.background || '',
-        scripture: song.scripture || '', catName: cat.name
+        scripture: song.scripture || '', mp3Path: song.mp3Path || null, catName: cat.name
       });
     });
   }
@@ -3347,7 +3354,8 @@
         { path: path, whitePdf: item.getAttribute('data-white-pdf') || null, whitePage: parseInt(item.getAttribute('data-white-page'), 10) || 0,
           lyrics: fs.lyrics || '',
           author: fs.author || '', authorBio: fs.authorBio || '', thought: fs.thought || '',
-          background: fs.background || '', scripture: fs.scripture || '', scriptureTexts: fs.scriptureTexts || '', catName: found ? found.catName : '' },
+          background: fs.background || '', scripture: fs.scripture || '', scriptureTexts: fs.scriptureTexts || '',
+          mp3Path: fs.mp3Path || null, catName: found ? found.catName : '' },
         item.getAttribute('data-label')
       );
     });
