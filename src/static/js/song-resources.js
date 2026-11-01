@@ -1646,6 +1646,7 @@
   // 导致「已下载」被错误回退为「未下载/资源不全」。
   var _evictionChecked = {}; // 避免重复检查同一个 packId
   function _detectEviction(fileKey) {
+    if (_isRestoreGuarded()) return; // 恢复保护窗口内不判定驱逐（避免误清刚恢复的记录）
     if (!_manifestCache || !_manifestCache.packs) return;
     var packs = _manifestCache.packs;
     packs.forEach(function (pack) {
@@ -2104,7 +2105,9 @@
         pickerPromise.then(function (fileHandle) {
           if (msgEl) msgEl.textContent = '正在准备数据…';
           return fileHandle.createWritable().then(function (writer) {
-            return _buildExportZip(function (chunk) { writer.write(chunk); }, onProg, selectedIds, filePrefixes)
+            // fflate.Zip 输出缓冲会被内部复用，必须复制后交给 writer，
+            // 否则写入盘的是最终状态被覆盖后的坏数据（实测复现）
+            return _buildExportZip(function (chunk) { writer.write(chunk.slice()); }, onProg, selectedIds, filePrefixes)
               .then(function () { return writer.close(); });
           }).then(function () {
             onDone('✅ 备份已保存：' + filename);
@@ -2191,10 +2194,32 @@
       Filesystem.readFile({ path: info.path, directory: info.directory })
         .then(function (res) {
           if (msgEl) msgEl.textContent = '正在解码备份数据…';
-          var b64 = res.data;
-          var bStr = atob(b64);
+          var b64 = res.data || '';
+          // base64 完整性校验：Android 桥接对大文件 readFile 可能截断返回，
+          // 截断的 base64 解出的损坏 ZIP 表现为"恢复到一半乱码"，先拦下给明确提示
+          var failBadFile = function (why) {
+            console.error('[SongResources] 备份文件损坏:', why);
+            if (msgEl) msgEl.textContent = '❌ 备份文件损坏或被截断，无法恢复，请重新备份';
+            if (closeEl) {
+              closeEl.textContent = '手动选择文件';
+              closeEl.style.display = '';
+              closeEl.addEventListener('click', function () { dlg.close(); _openFilePicker(); });
+            }
+          };
+          // 1) base64 内容校验：去掉可能的 data URI 前缀与空白字符
+          if (b64.indexOf('base64,') !== -1) b64 = b64.slice(b64.indexOf('base64,') + 7);
+          b64 = b64.replace(/[\s\r\n]+/g, '');
+          if (b64.length < 64 || b64.length % 4 !== 0) { failBadFile('base64 长度异常 ' + b64.length); return; }
+          var bStr;
+          try { bStr = atob(b64); } catch (e) { failBadFile('base64 解码失败'); return; }
           var bytes = new Uint8Array(bStr.length);
           for (var i = 0; i < bStr.length; i++) bytes[i] = bStr.charCodeAt(i);
+          // 2) ZIP 魔数校验：合法 ZIP 以 PK\x03\x04 开头
+          if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4B ||
+              bytes[2] !== 0x03 || bytes[3] !== 0x04) {
+            failBadFile('缺少 ZIP 文件头');
+            return;
+          }
           var file = new File([bytes], info.filename || 'backup.zip', { type: 'application/zip' });
           _runImport(dlg, msgEl, progEl, closeEl, file);
         })
@@ -3140,7 +3165,10 @@
    */
   function exportBackup(onProgress, selectedPackIds, filePrefixes) {
     var chunks = [];
-    return _buildExportZip(function (chunk) { chunks.push(chunk); }, onProgress, selectedPackIds, filePrefixes).then(function () {
+    // 关键：fflate.Zip 的输出回调复用内部缓冲，chunk 视图在下一轮输出后被覆盖。
+    // 必须立即复制（实测：直接持引用会产出全部内容损坏的备份 zip，
+    // 恢复后文件乱码/不可用）。此路径内存峰值仍为 ZIP 总大小。
+    return _buildExportZip(function (chunk) { chunks.push(chunk.slice()); }, onProgress, selectedPackIds, filePrefixes).then(function () {
       var blob = new Blob(chunks, { type: 'application/zip' });
       chunks = null;
       return blob;
@@ -3166,9 +3194,17 @@
         var fileSize      = file.size;
         var bytesRead     = 0;
 
+        // 恢复保护窗口：从导入开始到全部 pack 记录写入完成，期间禁用
+        // verifyIntegrity / _detectEviction（避免半途状态误判驱逐清记录）
+        _restoreGuardUntil = Date.now() + 2 * 3600 * 1000; // 上限 2h，由下方完成/失败路径收口
+
         function tryResolve() {
           if (!streamDone || pendingWrites > 0) return;
-          if (writeErr) { reject(writeErr); return; }
+          if (writeErr) {
+            _restoreGuardUntil = 0; // 恢复失败，解除保护
+            reject(writeErr);
+            return;
+          }
 
           // 从清单推断已导入的 pack
           getManifest().then(function (manifest) {
@@ -3176,32 +3212,20 @@
             var inferred = {};
             var now      = Date.now();
             packs.forEach(function (p) {
-              if (p.type === 'combined') {
-                var _pinyin = p.pinyin || p.id;
-                if (importedKeys.some(function (k) {
-                  return k.indexOf('resource/MP3/' + p.bookLetter + '/') === 0 ||
-                         k.indexOf('resource/' + _pinyin + '/') === 0;
-                })) {
-                  inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
-                }
-                return;
-              }
-              var prefix;
-              if (p.type === 'mp3')           prefix = 'resource/MP3/' + p.bookLetter + '/';
-              else if (p.type === 'mp3-gqbz') prefix = 'resource/MP3/' + p.bookLetter + '-gqbz/';
-              else if (p.type === 'pdf-white') prefix = 'resource/white/';
-              else if (p.type === 'xuanji')   prefix = 'resource/唱诗人选辑/';
-              else if (p.type === 'tehui')    prefix = 'resource/特会标语诗歌/';
-              else if (p.type === 'grad')     prefix = 'resource/毕业诗歌/';
-              else prefix = 'resource/' + (p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter) + '/';
-              if (importedKeys.some(function (k) { return k.indexOf(prefix) === 0; })) {
-                inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
-              }
+              // 统一复用 _packFilePrefixes：与导出侧/完整性校验同一份前缀映射，
+              // 覆盖 combined、pdf-all（bookLetter='all'）展开为各本中文目录、
+              // tehui/grad 只认实际子目录等所有包类型，避免父目录残留文件误推断
+              var _prefixes = _packFilePrefixes(p);
+              if (!importedKeys.some(function (k) {
+                return _prefixes.some(function (sp) { return k.indexOf(sp) === 0; });
+              })) return;
+              inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
             });
             var promises = Object.keys(inferred).map(function (packId) {
               return idbPut(STORE_PACKS, packId, inferred[packId]);
             });
             return Promise.all(promises).then(function () {
+              _restoreGuardUntil = Date.now() + 10 * 1000; // 全部记录已写入，保留 10s 防抖后解除
               Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
               _objectUrls = {};
               if (onProgress) onProgress(1);
@@ -3209,6 +3233,7 @@
             });
           }).catch(function () {
             // 获取清单失败：文件已写入，仅 pack 元数据丢失
+            _restoreGuardUntil = Date.now() + 10 * 1000;
             Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
             _objectUrls = {};
             if (onProgress) onProgress(1);
@@ -3375,7 +3400,12 @@
     return prefixes;
   }
 
+  function _isRestoreGuarded() {
+    return Date.now() < _restoreGuardUntil;
+  }
+
   function verifyIntegrity() {
+    if (_isRestoreGuarded()) return Promise.resolve({ checked: 0, evicted: 0, skipped: 'restore' });
     return Promise.all([
       openDb().then(function (db) {
         return new Promise(function (resolve, reject) {
