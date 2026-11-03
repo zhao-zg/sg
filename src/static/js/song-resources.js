@@ -271,6 +271,9 @@
   var _needsReload = false;  // 下载或恢复资源后，关闭对话框时需要刷新页面
   // 当前打开的资源管理弹框引用（下载完成后刷新行）
   var _resourcesDlg = null;
+  // 恢复保护窗口截止时间戳：恢复进行中及完成后短时间内，禁用 verifyIntegrity/_detectEviction，
+  // 防止把「先写文件、后写记录」的半途状态误判为系统驱逐而清除 pack 记录（0 = 未启用）
+  var _restoreGuardUntil = 0;
 
   /**
    * 获取当前网络类型标识（用于缓存失效检测）
