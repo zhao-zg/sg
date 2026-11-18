@@ -1964,44 +1964,13 @@
           dlgSel.close();
           // 按所选资源 id 生成最终文件名
           filename = 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip';
-          // 计算文件前缀（PDF 文件存储路径为 resource/中文本名/...，需用 BOOK_NAMES 映射）
+          // 计算文件前缀（PDF 文件存储路径为 resource/中文本名/...）
+          // 统一复用 _packFilePrefixes，避免与下载/删除/完整性校验的前缀映射分叉
           var filePrefixes = [];
           selectedIds.forEach(function (id) {
             var p = allPacks.find(function (x) { return x.id === id; });
             if (!p) { filePrefixes.push(id + '/'); return; }
-            if (p.type === 'mp3') { filePrefixes.push('resource/MP3/' + p.bookLetter + '/'); return; }
-            if (p.type === 'mp3-gqbz') { filePrefixes.push('resource/MP3/' + p.bookLetter + '-gqbz/'); return; }
-            if (p.type === 'pdf-white') { filePrefixes.push('resource/white/'); return; }
-            if (p.type === 'xuanji') { filePrefixes.push('resource/唱诗人选辑/'); return; }
-            if (p.type === 'tehui') {
-              filePrefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
-              filePrefixes.push('resource/特会标语诗歌/tehuiwhite/');
-              filePrefixes.push('resource/特会标语诗歌/t/');
-              filePrefixes.push('resource/特会标语诗歌/res/');
-              return;
-            }
-            if (p.type === 'grad') {
-              filePrefixes.push('resource/毕业诗歌/grad_pdf/');
-              filePrefixes.push('resource/毕业诗歌/gradwhite/');
-              filePrefixes.push('resource/毕业诗歌/grad_mp3/');
-              filePrefixes.push('resource/毕业诗歌/res/');
-              return;
-            }
-            if (p.type === 'combined') {
-              var _pinyin = p.pinyin || p.id;
-              filePrefixes.push('resource/MP3/' + p.bookLetter + '/');
-              filePrefixes.push('resource/' + _pinyin + '/');
-              return;
-            }
-            // 蓝版 PDF：bookLetter 'all' = 合集，需展开为各本路径
-            if (p.bookLetter === 'all' || p.type === 'pdf-all') {
-              ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
-                filePrefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
-              });
-            } else {
-              var bookPath = p.book || BOOK_NAMES[p.bookLetter] || p.bookLetter;
-              filePrefixes.push('resource/' + bookPath + '/');
-            }
+            filePrefixes = filePrefixes.concat(_packFilePrefixes(p));
           });
           _doExport(selectedIds, filePrefixes, pickerPromise);
         });
@@ -2260,9 +2229,31 @@
         var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
         var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
         if (closeEl) closeEl.addEventListener('click', dlg.close);
-        _runImport(dlg, msgEl, progEl, closeEl, file);
+        _validateAndImport(dlg, msgEl, progEl, closeEl, file);
       });
       input.click();
+    }
+
+    /** 文件选择器路径的前置校验：读头部 4 字节确认是合法 ZIP，避免损坏文件
+     *  进入解压流程后抛出无法理解的模糊错误 */
+    function _validateAndImport(dlg, msgEl, progEl, closeEl, file) {
+      var rejectFile = function (why) {
+        console.error('[SongResources] 备份文件校验失败:', why);
+        if (msgEl) msgEl.textContent = '❌ 这不是有效的备份文件（' + why + '），请选择本 App 导出的 .zip 备份';
+        if (closeEl) closeEl.style.display = '';
+      };
+      if (!file || !file.size) { rejectFile('文件为空'); return; }
+      if (file.size < 22) { rejectFile('文件过小'); return; }
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        var head = new Uint8Array(e.target.result);
+        var ok = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4B &&
+                 (head[2] === 0x03 || head[2] === 0x05 || head[2] === 0x07);
+        if (!ok) { rejectFile('缺少 ZIP 文件头'); return; }
+        _runImport(dlg, msgEl, progEl, closeEl, file);
+      };
+      reader.onerror = function () { rejectFile('文件读取失败'); };
+      reader.readAsArrayBuffer(file.slice(0, 4));
     }
 
     function _runImport(dlg, msgEl, progEl, closeEl, file) {
@@ -2600,7 +2591,7 @@
         prefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
       });
     } else {
-      prefixes.push('resource/' + (pack.book || pack.bookLetter) + '/');
+      prefixes.push('resource/' + (pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter) + '/');
     }
     return prefixes;
   }
@@ -3082,7 +3073,12 @@
    * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
    */
   function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes, onChunkAsync) {
-    return ensureUnzipper().then(function () {
+    var manifestPacks = [];
+    return getManifest().then(function (m) {
+      manifestPacks = (m && m.packs) || [];
+    }).catch(function () { /* 清单不可用时退化为只导出物理文件 */ }).then(function () {
+      return ensureUnzipper();
+    }).then(function () {
       return openDb();
     }).then(function (db) {
       return new Promise(function (resolve, reject) {
@@ -3092,12 +3088,21 @@
         var pending  = 2;
         function done() { if (--pending === 0) resolve({ fileKeys: fileKeys, packMeta: packMeta }); }
 
+        // 选中包对应的 songs/*.json（曲目/歌词数据）也需随备份带走，
+        // 否则换机恢复后本地没有 songs JSON，歌词等信息会缺失。
+        var allowedSongKeys = {};
+        manifestPacks.forEach(function (p) {
+          if (selectedPackIds && selectedPackIds.length && selectedPackIds.indexOf(p.id) === -1) return;
+          _packSongsJsonKeys(p).forEach(function (k) { allowedSongKeys[k] = true; });
+        });
+
         var fkReq = tx.objectStore(STORE_FILES).getAllKeys();
         fkReq.onsuccess = function () {
           var all = fkReq.result || [];
-          // 若指定了文件前缀，只保留匹配前缀的文件
+          // 若指定了文件前缀，只保留匹配前缀的文件（songs JSON 单独放行）
           if (filePrefixes && filePrefixes.length > 0) {
             all = all.filter(function (k) {
+              if (k.indexOf('songs/') === 0) return !!allowedSongKeys[k];
               return filePrefixes.some(function (prefix) { return k.indexOf(prefix) === 0; });
             });
           }
@@ -3137,8 +3142,30 @@
           }
         });
 
+        // 备份元数据：把包记录直接写进 ZIP，恢复端无需依赖清单下载
+        // 成功 + 前缀反推（换机/离线恢复时清单可能拿不到，导致全显示未下载）
+        var metaEntry = null;
+        (function () {
+          var meta = {
+            v: 1,
+            exportedAt: Date.now(),
+            packs: data.packMeta || {},
+          };
+          var bytes = new TextEncoder().encode(JSON.stringify(meta));
+          metaEntry = { bytes: bytes };
+        })();
+
         function nextFile() {
-          if (i >= total) { zip.end(); return; }
+          if (i >= total) {
+            if (metaEntry) {
+              var me = new win.fflate.ZipPassThrough('__sg_meta__.json');
+              zip.add(me);
+              me.push(metaEntry.bytes, true);
+              metaEntry = null;
+            }
+            zip.end();
+            return;
+          }
           var key = data.fileKeys[i++];
           idbGet(STORE_FILES, key).then(function (buf) {
             if (buf) {
@@ -3196,6 +3223,7 @@
         var writeErr      = null;
         var fileSize      = file.size;
         var bytesRead     = 0;
+        var backupMeta    = null; // ZIP 内 __sg_meta__.json（导出端写入的包记录）
 
         // 恢复保护窗口：从导入开始到全部 pack 记录写入完成，期间禁用
         // verifyIntegrity / _detectEviction（避免半途状态误判驱逐清记录）
@@ -3206,6 +3234,36 @@
           if (writeErr) {
             _restoreGuardUntil = 0; // 恢复失败，解除保护
             reject(writeErr);
+            return;
+          }
+
+          // 优先使用备份内自带的包记录（新版导出写入 __sg_meta__.json），
+          // 其次才从清单前缀反推（兼容旧备份 / 无元数据的第三方 ZIP）
+          var finishWithPacks = function (inferred) {
+            var promises = Object.keys(inferred).map(function (packId) {
+              return idbPut(STORE_PACKS, packId, inferred[packId]);
+            });
+            return Promise.all(promises).then(function () {
+              _restoreGuardUntil = Date.now() + 10 * 1000; // 全部记录已写入，保留 10s 防抖后解除
+              Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
+              _objectUrls = {};
+              if (onProgress) onProgress(1);
+              resolve({ fileCount: fileCount, packCount: Object.keys(inferred).length });
+            });
+          };
+
+          if (backupMeta && backupMeta.packs && Object.keys(backupMeta.packs).length > 0) {
+            var metaNow = Date.now();
+            var metaInferred = {};
+            Object.keys(backupMeta.packs).forEach(function (pid) {
+              var rec = backupMeta.packs[pid] || {};
+              metaInferred[pid] = {
+                packId: pid,
+                installedAt: rec.installedAt || metaNow,
+                version: rec.version || null,
+              };
+            });
+            finishWithPacks(metaInferred).catch(function (e) { reject(e); });
             return;
           }
 
@@ -3224,16 +3282,7 @@
               })) return;
               inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
             });
-            var promises = Object.keys(inferred).map(function (packId) {
-              return idbPut(STORE_PACKS, packId, inferred[packId]);
-            });
-            return Promise.all(promises).then(function () {
-              _restoreGuardUntil = Date.now() + 10 * 1000; // 全部记录已写入，保留 10s 防抖后解除
-              Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
-              _objectUrls = {};
-              if (onProgress) onProgress(1);
-              resolve({ fileCount: fileCount, packCount: Object.keys(inferred).length });
-            });
+            return finishWithPacks(inferred);
           }).catch(function () {
             // 获取清单失败：文件已写入，仅 pack 元数据丢失
             _restoreGuardUntil = Date.now() + 10 * 1000;
@@ -3254,6 +3303,10 @@
             var _fixed = decodeURIComponent(escape(name));
             if (_fixed && _fixed !== name) name = _fixed;
           } catch (e) { /* 已是有效 UTF-8，忽略 */ }
+          // 目录条目（name 以 / 结尾，常见于 JSZip 等工具生成的 ZIP）不写 IDB，
+          // 否则会留下 0 字节的垃圾 key
+          var isDir = (!name || /\/$/.test(name));
+          var isMeta = (name === '__sg_meta__.json');
           var fChunks = [];
 
           f.ondata = function (err, data, final) {
@@ -3265,6 +3318,18 @@
               var off = 0;
               fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
               fChunks = null;
+
+              if (isDir) return; // 目录条目跳过
+
+              if (isMeta) {
+                try {
+                  backupMeta = JSON.parse(new TextDecoder().decode(merged));
+                } catch (e) {
+                  console.warn('[SongResources] 备份元数据解析失败，改用清单推断:', e && e.message);
+                  backupMeta = null;
+                }
+                return; // 元数据不写入 STORE_FILES
+              }
 
               pendingWrites++;
               idbPut(STORE_FILES, name, merged.buffer).then(function () {
@@ -3370,38 +3435,8 @@
   // 检查 STORE_PACKS 中标记为已安装的包是否在 STORE_FILES 中确实有文件数据。
   // 如果文件被系统清除，则清除对应的 pack 记录，使 UI 正确显示"未下载"。
 
-  function _packFilePrefixes(pack) {
-    var prefixes = [];
-    if (pack.type === 'mp3') {
-      prefixes.push('resource/MP3/' + pack.bookLetter + '/');
-    } else if (pack.type === 'mp3-gqbz') {
-      prefixes.push('resource/MP3/' + pack.bookLetter + '-gqbz/');
-    } else if (pack.type === 'pdf-white') {
-      prefixes.push('resource/white/');
-    } else if (pack.type === 'combined') {
-      prefixes.push('resource/MP3/' + pack.bookLetter + '/');
-      prefixes.push('resource/' + (pack.pinyin || pack.id) + '/');
-    } else if (pack.type === 'xuanji') {
-      prefixes.push('resource/唱诗人选辑/');
-    } else if (pack.type === 'tehui') {
-      prefixes.push('resource/特会标语诗歌/tehuibiaoyushige/');
-      prefixes.push('resource/特会标语诗歌/tehuiwhite/');
-      prefixes.push('resource/特会标语诗歌/t/');
-      prefixes.push('resource/特会标语诗歌/res/');
-    } else if (pack.type === 'grad') {
-      prefixes.push('resource/毕业诗歌/grad_pdf/');
-      prefixes.push('resource/毕业诗歌/gradwhite/');
-      prefixes.push('resource/毕业诗歌/grad_mp3/');
-      prefixes.push('resource/毕业诗歌/res/');
-    } else if (pack.bookLetter === 'all' || pack.type === 'pdf-all') {
-      ['d', 'b', 'x', 'q', 'e', 'c'].forEach(function (letter) {
-        prefixes.push('resource/' + (BOOK_NAMES[letter] || letter) + '/');
-      });
-    } else {
-      prefixes.push('resource/' + (pack.book || BOOK_NAMES[pack.bookLetter] || pack.bookLetter) + '/');
-    }
-    return prefixes;
-  }
+// 统一复用上方定义的 _packFilePrefixes（删除此前重复定义的第二份，
+  // 两份从分支顺序到 fallback 都有差异，长期维护易出现一处改了另一处没改）
 
   function _isRestoreGuarded() {
     return Date.now() < _restoreGuardUntil;
