@@ -612,11 +612,36 @@
   }
 
   function _setAudioSrc(mp3RelPath, srcUrl) {
+    var oldUrl = _audio.src || '';
+    _currentMp3Rel = mp3RelPath;
+    // 重复打开同一首歌时 srcUrl 与当前 src 相同：若仍按「撤销旧 URL → 赋回同一 URL」的顺序执行，
+    // 音频元素会去加载一个已被 revoke 的 blob，永久进入 MEDIA_ELEMENT_ERROR: Format error 的静默状态
+    // （表现为点什么播都没声音）。此处相同 URL 直接复用，不再重设。
+    if (srcUrl && oldUrl === srcUrl) {
+      if (!_audio.error && _audio.readyState >= 1) return; // 音频仍完好，保持现状（播放由调用方发起）
+      // 已失效（blob 被系统回收）：撤销缓存映射并重新解析出一份新的 blob URL
+      var wasPlaying = !_audio.paused;
+      var fixId = _loadId;
+      _audio.pause();
+      if (win.SongResources && win.SongResources.revokeUrl) win.SongResources.revokeUrl(srcUrl);
+      var rep = (win.SongResources && win.SongResources.resolveAudio)
+        ? win.SongResources.resolveAudio(mp3RelPath)
+        : Promise.resolve(null);
+      rep.then(function (u) {
+        if (!u || u === srcUrl) return; // 解析不出新地址：保持静默，由调用方的无音频分支处理
+        if (fixId !== _loadId) return;  // 期间已切歌，丢弃过期结果
+        _setAudioSrc(mp3RelPath, u);
+        if (wasPlaying) _audio.play().catch(function () {});
+      });
+      return;
+    }
     _audio.pause();
-    _revokeCurrentAudioUrl();
     _audio.src = srcUrl;
     _audio.load();
-    _currentMp3Rel = mp3RelPath;
+    // 先赋新 src 再撤销旧 blob：撤销在前会让当前正在使用的 blob 提前失效
+    if (oldUrl && oldUrl.indexOf('blob:') === 0 && win.SongResources && win.SongResources.revokeUrl) {
+      win.SongResources.revokeUrl(oldUrl);
+    }
   }
 
   // 回前台恢复（由 Capacitor appStateChange 调用）：Blob URL 可能被系统回收，重新解析并续播
