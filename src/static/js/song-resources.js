@@ -1929,7 +1929,7 @@
 
         var checkboxRows = installedPacks.map(function (p, idx) {
           return '<label style="display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer">' +
-            '<input type="radio" name="sg-backup-sel" class="sg-backup-chk" value="' + p.id + '"' + (idx === 0 ? ' checked' : '') + ' style="width:16px;height:16px">' +
+            '<input type="checkbox" name="sg-backup-sel" class="sg-backup-chk" value="' + p.id + '" checked style="width:16px;height:16px">' +
             '<span style="font-size:13px">' + _packLabel(p) + '</span>' +
           '</label>';
         }).join('');
@@ -1937,7 +1937,7 @@
         var dlgSel = win.CX.openDialog({
           id: 'sgBackupSelectDlg',
           html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
-            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的资源<br><small style="font-weight:400;color:var(--text-muted)">每次备份一种资源，文件更小</small></div>' +
+            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的资源<br><small style="font-weight:400;color:var(--text-muted)">可多选，默认全选；全部备份一次带走</small></div>' +
             '<div style="max-height:220px;overflow-y:auto;margin-bottom:12px">' + checkboxRows + '</div>' +
             '<div style="display:flex;gap:8px">' +
               '<button id="sgBackupSelCancel" class="action-btn" style="flex:1">取消</button>' +
@@ -1948,9 +1948,10 @@
         if (!dlgSel) return;
         dlgSel.mask.querySelector('#sgBackupSelCancel').addEventListener('click', dlgSel.close);
         dlgSel.mask.querySelector('#sgBackupSelOk').addEventListener('click', function () {
-          var checkedEl = dlgSel.mask.querySelector('.sg-backup-chk:checked');
-          if (!checkedEl) { alert('请选择一项。'); return; }
-          var selectedIds = [checkedEl.value];
+          var checkedEls = dlgSel.mask.querySelectorAll('.sg-backup-chk:checked');
+          if (!checkedEls.length) { alert('请至少选择一项。'); return; }
+          var selectedIds = [];
+          for (var _ci = 0; _ci < checkedEls.length; _ci++) selectedIds.push(checkedEls[_ci].value);
           // ── File System Access API，在用户点击手势中立即发起（不能在 async 后）──
           var pickerPromise = null;
           if (win.showSaveFilePicker && !isCapacitorEnv) {
@@ -1962,8 +1963,10 @@
             } catch (e) { /* API 不支持时降级 */ }
           }
           dlgSel.close();
-          // 按所选资源 id 生成最终文件名
-          filename = 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip';
+          // 按所选资源 id 生成最终文件名：单包用包 id，多包/全量统一 all
+          filename = selectedIds.length === 1
+            ? 'sg-backup-' + selectedIds[0] + '-' + new Date().toISOString().slice(0, 10) + '.zip'
+            : 'sg-backup-all-' + selectedIds.length + '-' + new Date().toISOString().slice(0, 10) + '.zip';
           // 计算文件前缀（PDF 文件存储路径为 resource/中文本名/...）
           // 统一复用 _packFilePrefixes，避免与下载/删除/完整性校验的前缀映射分叉
           var filePrefixes = [];
@@ -2116,7 +2119,7 @@
     }
 
     if (isCapacitorEnv && lastBackupInfo) {
-      // 显示两个选项：直接恢复（Filesystem API）+ 文件选择器
+      // 显示两个选项：直接恢复（流式 fetch）+ 文件选择器
       var _date = new Date(lastBackupInfo.ts).toLocaleDateString('zh-CN');
       var dlgChoice = win.CX.openDialog({
         id: 'sgBackupImportChoiceDlg',
@@ -2162,41 +2165,32 @@
       var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
       if (closeEl) closeEl.addEventListener('click', dlg.close);
 
-      // 通过 Capacitor Filesystem 直接读取文件，绕过 Android 文件选择器的路径限制
-      Filesystem.readFile({ path: info.path, directory: info.directory })
-        .then(function (res) {
-          if (msgEl) msgEl.textContent = '正在解码备份数据…';
+      // 损坏文件提示（readFile 回落路径使用）
+      var failBadFile = function (why) {
+        console.error('[SongResources] 备份文件损坏:', why);
+        if (msgEl) msgEl.textContent = '❌ 备份文件损坏或被截断，无法恢复，请重新备份';
+        if (closeEl) {
+          closeEl.textContent = '手动选择文件';
+          closeEl.style.display = '';
+          closeEl.addEventListener('click', function () { dlg.close(); _openFilePicker(); });
+        }
+      };
+
+      // 流式读取不可用（fetch 失败 / WebView 不支持 Response 流）时回落
+      // readFile 整读（大文件有 base64 过桥内存风险，仅兜底）
+      var _fallbackReadFile = function () {
+        if (streamDone) return;
+        Filesystem.readFile({ path: info.path, directory: info.directory }).then(function (res) {
           var b64 = res.data || '';
-          // base64 完整性校验：Android 桥接对大文件 readFile 可能截断返回，
-          // 截断的 base64 解出的损坏 ZIP 表现为"恢复到一半乱码"，先拦下给明确提示
-          var failBadFile = function (why) {
-            console.error('[SongResources] 备份文件损坏:', why);
-            if (msgEl) msgEl.textContent = '❌ 备份文件损坏或被截断，无法恢复，请重新备份';
-            if (closeEl) {
-              closeEl.textContent = '手动选择文件';
-              closeEl.style.display = '';
-              closeEl.addEventListener('click', function () { dlg.close(); _openFilePicker(); });
-            }
-          };
-          // 1) base64 内容校验：去掉可能的 data URI 前缀与空白字符
           if (b64.indexOf('base64,') !== -1) b64 = b64.slice(b64.indexOf('base64,') + 7);
           b64 = b64.replace(/[\s\r\n]+/g, '');
           if (b64.length < 64 || b64.length % 4 !== 0) { failBadFile('base64 长度异常 ' + b64.length); return; }
           var bStr;
-          try { bStr = atob(b64); } catch (e) { failBadFile('base64 解码失败'); return; }
+          try { bStr = atob(b64); } catch (e2) { failBadFile('base64 解码失败'); return; }
           var bytes = new Uint8Array(bStr.length);
           for (var i = 0; i < bStr.length; i++) bytes[i] = bStr.charCodeAt(i);
-          // 2) ZIP 魔数校验：合法 ZIP 以 PK\x03\x04 开头
-          if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4B ||
-              bytes[2] !== 0x03 || bytes[3] !== 0x04) {
-            failBadFile('缺少 ZIP 文件头');
-            return;
-          }
-          var file = new File([bytes], info.filename || 'backup.zip', { type: 'application/zip' });
-          _runImport(dlg, msgEl, progEl, closeEl, file);
-        })
-        .catch(function () {
-          // 文件已删除或路径变化，提示用手动选择
+          pushChunk(bytes, true);
+        }).catch(function () {
           if (msgEl) msgEl.textContent = '⚠️ 未找到上次备份文件，请手动选择';
           if (closeEl) {
             closeEl.textContent = '手动选择文件';
@@ -2204,6 +2198,226 @@
             closeEl.addEventListener('click', function () { dlg.close(); _openFilePicker(); });
           }
         });
+      };
+
+      // 流式导入状态：解压器与统计变量提前声明，_ensureImportUnzipper 与
+      // 分段 fetch 回调直接引用；tryResolve 依赖 streamDone/pendingWrites
+      var fileCount     = 0;
+      var importedKeys  = []; // 实际写入 IDB 的文件 key，用于无元数据时从清单推断 pack
+      var pendingWrites = 0;
+      var streamDone    = false;
+      var writeErr      = null;
+      var backupMeta    = null; // ZIP 内 __sg_meta__.json（导出端写入的包记录）
+      var unzip         = null;
+
+      // 恢复保护窗口：从导入开始到全部 pack 记录写入完成，期间禁用
+      // verifyIntegrity / _detectEviction（避免半途状态误判驱逐清记录）
+      _restoreGuardUntil = Date.now() + 2 * 3600 * 1000; // 上限 2h，由完成/失败路径收口
+
+      function tryResolve() {
+        if (!streamDone || pendingWrites > 0) return;
+        if (writeErr) {
+          _restoreGuardUntil = 0; // 恢复失败，解除保护
+          console.error('[SongResources] 直接恢复失败:', writeErr);
+          if (msgEl) msgEl.textContent = '❌ 恢复失败：' + ((writeErr && writeErr.message) ? String(writeErr.message).slice(0, 120) : '解压出错');
+          if (closeEl) closeEl.style.display = '';
+          return;
+        }
+
+        // 收口：写入 pack 记录并刷新 UI（与 importBackup 的 finishWithPacks 同逻辑）
+        var finishWithPacks = function (inferred) {
+          var promises = Object.keys(inferred).map(function (packId) {
+            return idbPut(STORE_PACKS, packId, inferred[packId]);
+          });
+          return Promise.all(promises).then(function () {
+            _restoreGuardUntil = Date.now() + 10 * 1000; // 全部记录已写入，保留 10s 防抖后解除
+            if (progEl) progEl.value = 100;
+            if (msgEl) msgEl.textContent = '✅ 恢复完成！共 ' + fileCount + ' 个文件，' + Object.keys(inferred).length + ' 个资源包';
+            _needsReload = true;
+            if (_resourcesDlg) _refreshAllPackRows(_resourcesDlg);
+            // combined 包：异步生成歌词 JSON
+            getManifest().then(function (manifest) {
+              (manifest.packs || []).forEach(function (p) {
+                if (p.type === 'combined') _generateAndStoreSongsJson(p);
+              });
+            }).catch(function () {});
+            if (closeEl) closeEl.style.display = '';
+          });
+        };
+
+        // 优先使用备份内自带的包记录（新版导出写入 __sg_meta__.json），
+        // 其次才从清单前缀反推（兼容旧备份 / 无元数据的第三方 ZIP）
+        if (backupMeta && backupMeta.packs && Object.keys(backupMeta.packs).length > 0) {
+          var metaNow = Date.now();
+          var metaInferred = {};
+          Object.keys(backupMeta.packs).forEach(function (pid) {
+            var rec = backupMeta.packs[pid] || {};
+            metaInferred[pid] = {
+              packId: pid,
+              installedAt: rec.installedAt || metaNow,
+              version: rec.version || null,
+            };
+          });
+          finishWithPacks(metaInferred).catch(function (e) {
+            _restoreGuardUntil = 0;
+            if (msgEl) msgEl.textContent = '❌ 恢复失败：' + ((e && e.message) ? String(e.message).slice(0, 120) : '写入资源包记录出错');
+            if (closeEl) closeEl.style.display = '';
+          });
+          return;
+        }
+
+        // 无元数据（旧版备份）：从在线清单按前缀推断已导入的包
+        getManifest().then(function (manifest) {
+          var packs    = manifest.packs || [];
+          var inferred = {};
+          var now      = Date.now();
+          packs.forEach(function (p) {
+            var _prefixes = _packFilePrefixes(p);
+            if (!importedKeys.some(function (k) {
+              return _prefixes.some(function (sp) { return k.indexOf(sp) === 0; });
+            })) return;
+            inferred[p.id] = { packId: p.id, installedAt: now, version: p.version || null };
+          });
+          return finishWithPacks(inferred);
+        }).catch(function () {
+          // 清单不可用：文件已写入，仅 pack 记录缺失，提示联网后重新校验
+          _restoreGuardUntil = Date.now() + 10 * 1000;
+          if (progEl) progEl.value = 100;
+          if (msgEl) msgEl.textContent = '⚠️ 文件已恢复，但资源包状态需联网后重新校验';
+          if (closeEl) closeEl.style.display = '';
+        });
+      }
+
+      // 通过 WebView 本地服务器流式读取文件（https://localhost/_capacitor_file_/...），
+      // 单次 fetch + ReadableStream 逐块喂给解压器，内存峰值 ≈ 单块大小而非整文件 base64，
+      // 彻底绕开 Capacitor readFile 对大文件「base64 整文件过桥」导致的内存尖峰闪退。
+      // 注意：不能用「分段 Range fetch」——Capacitor WebViewLocalServer 的 handle() 忽略
+      // Range 头，206/Content-Range 仅是响应头假象，body 实际总是返回整个文件
+      var fileUrl = null;
+      try {
+        var uri = info.uri || '';
+        var dirPath = '';
+        if (info.directory === 'EXTERNAL_STORAGE') dirPath = '/storage/emulated/0/';
+        else if (info.directory === 'EXTERNAL') dirPath = '/sdcard/Android/data/com.hymn.offline/files/';
+        else dirPath = '/sdcard/Download/';
+        var localPath = uri.indexOf('file://') === 0 ? uri.slice(7) : (uri || dirPath + info.path);
+        fileUrl = win.Capacitor.convertFileSrc(localPath);
+      } catch (e) { fileUrl = null; }
+      if (!fileUrl) { dlg.close(); _openFilePicker(); return; }
+
+      // 构建解压器（onfile → 分文件写 IDB）
+      _ensureImportUnzipper();
+
+      function pushChunk(u8, isFinal) {
+        try { unzip.push(u8, isFinal); } catch (ex) { writeErr = writeErr || ex; streamDone = true; tryResolve(); return; }
+        if (isFinal) { streamDone = true; tryResolve(); }
+      }
+
+      function updateProg(readBytes, totalSize) {
+        if (totalSize > 0) {
+          var pct = Math.min(97, Math.round(readBytes / totalSize * 97));
+          if (progEl) progEl.value = pct;
+          if (msgEl) msgEl.textContent = '正在恢复资源… ' + pct + '%';
+        } else if (msgEl) {
+          msgEl.textContent = '正在恢复资源… ' + Math.round(readBytes / 1024) + 'KB';
+        }
+      }
+
+      // stat 仅用于进度百分比；失败不阻断（文件不存在时 fetch 会失败 → 回落 readFile）
+      var FsPlugin = win.Capacitor.Plugins.Filesystem;
+      Promise.resolve(FsPlugin && FsPlugin.stat
+        ? FsPlugin.stat({ path: info.path, directory: info.directory }).then(function (st) { return st.size || 0; }).catch(function () { return 0; })
+        : 0)
+        .then(function (totalSize) {
+          return fetch(fileUrl).then(function (resp) {
+            // WebView 不支持 Response 流式读取 → readFile 兜底
+            if (!resp || !resp.ok || !resp.body || !resp.body.getReader) { _fallbackReadFile(); return; }
+            var reader = resp.body.getReader();
+            var readBytes = 0;
+            var startedPush = false; // 是否已向解压器推送过数据
+            function pump() {
+              return reader.read().then(function (r) {
+                if (r.done) { pushChunk(new Uint8Array(0), true); return; }
+                startedPush = true;
+                readBytes += r.value.byteLength;
+                updateProg(readBytes, totalSize);
+                pushChunk(r.value, false);
+                if (streamDone) return; // 解压出错已收口
+                return pump();
+              });
+            }
+            return pump().catch(function (e) {
+              if (startedPush) {
+                // 已推送部分数据，再整读重放会导致解压状态错乱，只能明确报错
+                console.error('[SongResources] 流式读取中断:', e);
+                failBadFile('流式读取中断');
+              } else {
+                console.error('[SongResources] 流式读取备份失败，回落 readFile:', e);
+                _fallbackReadFile();
+              }
+            });
+          }).catch(function (e) {
+            console.error('[SongResources] fetch 备份失败，回落 readFile:', e);
+            _fallbackReadFile();
+          });
+        });
+    }
+
+    // 解压器构建：Capacitor 直接恢复与 readFile 回落共用
+    function _ensureImportUnzipper() {
+      if (unzip) return;
+      unzip = new win.fflate.Unzip();
+      unzip.register(win.fflate.UnzipInflate);
+      unzip.onfile = function (f) {
+        var name = f.name.replace(/^\/+/, '');
+        // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径
+        try {
+          var _fixed = decodeURIComponent(escape(name));
+          if (_fixed && _fixed !== name) name = _fixed;
+        } catch (e) { /* 已是有效 UTF-8，忽略 */ }
+        var isDir = (!name || /\/$/.test(name));
+        var isMeta = (name === '__sg_meta__.json');
+        var fChunks = [];
+
+        f.ondata = function (err, data, final) {
+          if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+          fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
+          if (final) {
+            var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
+            var merged = new Uint8Array(total);
+            var off = 0;
+            fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
+            fChunks = null;
+
+            if (isDir) return; // 目录条目跳过
+
+            if (isMeta) {
+              try {
+                backupMeta = JSON.parse(new TextDecoder().decode(merged));
+              } catch (e) {
+                console.warn('[SongResources] 备份元数据解析失败，改用清单推断:', e && e.message);
+                backupMeta = null;
+              }
+              return; // 元数据不写入 STORE_FILES
+            }
+
+            pendingWrites++;
+            idbPut(STORE_FILES, name, merged.buffer).then(function () {
+              merged = null;
+              fileCount++;
+              importedKeys.push(name);
+              pendingWrites--;
+              tryResolve();
+            }).catch(function (e) {
+              merged = null;
+              pendingWrites--;
+              if (!writeErr) writeErr = e;
+              tryResolve();
+            });
+          }
+        };
+        f.start();
+      };
     }
 
     function _openFilePicker() {
