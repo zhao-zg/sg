@@ -2288,6 +2288,66 @@
         });
       }
 
+      // 解压器构建：Capacitor 直接恢复与 readFile 回落共用。
+      // 必须定义在 _importFromCapacitorPath 内部——它直接读写 unzip / backupMeta /
+      // pendingWrites / fileCount / importedKeys / writeErr / tryResolve，这些状态
+      // 都声明在本函数作用域内；放到外层会触发 ReferenceError 使恢复流程全断。
+      function _ensureImportUnzipper() {
+        if (unzip) return;
+        unzip = new win.fflate.Unzip();
+        unzip.register(win.fflate.UnzipInflate);
+        unzip.onfile = function (f) {
+          var name = f.name.replace(/^\/+/, '');
+          // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径
+          try {
+            var _fixed = decodeURIComponent(escape(name));
+            if (_fixed && _fixed !== name) name = _fixed;
+          } catch (e) { /* 已是有效 UTF-8，忽略 */ }
+          var isDir = (!name || /\/$/.test(name));
+          var isMeta = (name === '__sg_meta__.json');
+          var fChunks = [];
+
+          f.ondata = function (err, data, final) {
+            if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+            fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
+            if (final) {
+              var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
+              var merged = new Uint8Array(total);
+              var off = 0;
+              fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
+              fChunks = null;
+
+              if (isDir) return; // 目录条目跳过
+
+              if (isMeta) {
+                try {
+                  backupMeta = JSON.parse(new TextDecoder().decode(merged));
+                } catch (e) {
+                  console.warn('[SongResources] 备份元数据解析失败，改用清单推断:', e && e.message);
+                  backupMeta = null;
+                }
+                return; // 元数据不写入 STORE_FILES
+              }
+
+              pendingWrites++;
+              idbPut(STORE_FILES, name, merged.buffer).then(function () {
+                merged = null;
+                fileCount++;
+                importedKeys.push(name);
+                pendingWrites--;
+                tryResolve();
+              }).catch(function (e) {
+                merged = null;
+                pendingWrites--;
+                if (!writeErr) writeErr = e;
+                tryResolve();
+              });
+            }
+          };
+          f.start();
+        };
+      }
+
       // 通过 WebView 本地服务器流式读取文件（https://localhost/_capacitor_file_/...），
       // 单次 fetch + ReadableStream 逐块喂给解压器，内存峰值 ≈ 单块大小而非整文件 base64，
       // 彻底绕开 Capacitor readFile 对大文件「base64 整文件过桥」导致的内存尖峰闪退。
@@ -2318,17 +2378,25 @@
           var pct = Math.min(97, Math.round(readBytes / totalSize * 97));
           if (progEl) progEl.value = pct;
           if (msgEl) msgEl.textContent = '正在恢复资源… ' + pct + '%';
-        } else if (msgEl) {
-          msgEl.textContent = '正在恢复资源… ' + Math.round(readBytes / 1024) + 'KB';
+        } else {
+          // 总大小未知：进度条切为不确定态（移除 value），避免视觉上卡死在 0%
+          if (progEl && progEl.hasAttribute('value')) progEl.removeAttribute('value');
+          if (msgEl) msgEl.textContent = '正在恢复资源… ' + (readBytes / 1048576).toFixed(1) + 'MB';
         }
       }
 
-      // stat 仅用于进度百分比；失败不阻断（文件不存在时 fetch 会失败 → 回落 readFile）
+      // stat 仅用于进度百分比；失败或超时都不阻断（超时 3s 按未知大小继续，
+      // 文件不存在时 fetch 会失败 → 回落 readFile）
       var FsPlugin = win.Capacitor.Plugins.Filesystem;
-      Promise.resolve(FsPlugin && FsPlugin.stat
-        ? FsPlugin.stat({ path: info.path, directory: info.directory }).then(function (st) { return st.size || 0; }).catch(function () { return 0; })
-        : 0)
+      var statPromise = (FsPlugin && FsPlugin.stat)
+        ? FsPlugin.stat({ path: info.path, directory: info.directory }).then(function (st) { return (st && st.size) || 0; }).catch(function () { return 0; })
+        : Promise.resolve(0);
+      Promise.race([
+        statPromise,
+        new Promise(function (resolve) { setTimeout(function () { resolve(0); }, 3000); })
+      ])
         .then(function (totalSize) {
+          if (msgEl) msgEl.textContent = '正在打开备份文件…';
           return fetch(fileUrl).then(function (resp) {
             // WebView 不支持 Response 流式读取 → readFile 兜底
             if (!resp || !resp.ok || !resp.body || !resp.body.getReader) { _fallbackReadFile(); return; }
@@ -2361,63 +2429,6 @@
             _fallbackReadFile();
           });
         });
-    }
-
-    // 解压器构建：Capacitor 直接恢复与 readFile 回落共用
-    function _ensureImportUnzipper() {
-      if (unzip) return;
-      unzip = new win.fflate.Unzip();
-      unzip.register(win.fflate.UnzipInflate);
-      unzip.onfile = function (f) {
-        var name = f.name.replace(/^\/+/, '');
-        // 修复：部分 ZIP 工具未设置 UTF-8 标志位，fflate 可能按 Latin-1 解码中文路径
-        try {
-          var _fixed = decodeURIComponent(escape(name));
-          if (_fixed && _fixed !== name) name = _fixed;
-        } catch (e) { /* 已是有效 UTF-8，忽略 */ }
-        var isDir = (!name || /\/$/.test(name));
-        var isMeta = (name === '__sg_meta__.json');
-        var fChunks = [];
-
-        f.ondata = function (err, data, final) {
-          if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
-          fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
-          if (final) {
-            var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
-            var merged = new Uint8Array(total);
-            var off = 0;
-            fChunks.forEach(function (c) { merged.set(c, off); off += c.length; });
-            fChunks = null;
-
-            if (isDir) return; // 目录条目跳过
-
-            if (isMeta) {
-              try {
-                backupMeta = JSON.parse(new TextDecoder().decode(merged));
-              } catch (e) {
-                console.warn('[SongResources] 备份元数据解析失败，改用清单推断:', e && e.message);
-                backupMeta = null;
-              }
-              return; // 元数据不写入 STORE_FILES
-            }
-
-            pendingWrites++;
-            idbPut(STORE_FILES, name, merged.buffer).then(function () {
-              merged = null;
-              fileCount++;
-              importedKeys.push(name);
-              pendingWrites--;
-              tryResolve();
-            }).catch(function (e) {
-              merged = null;
-              pendingWrites--;
-              if (!writeErr) writeErr = e;
-              tryResolve();
-            });
-          }
-        };
-        f.start();
-      };
     }
 
     function _openFilePicker() {
