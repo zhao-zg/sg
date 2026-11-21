@@ -639,16 +639,19 @@ async function main() {
     );
 
     // _headers — 全站 CORS 允许跨域下载
+    // 缓存策略：仅对带内容 hash 的资源 zip 启用长期缓存（immutable）；
+    // manifest 与 _headers 本身必须短缓存/禁缓存，否则更新清单会被 CDN 边缘缓存，
+    // 导致用户拉到旧清单、新资源包不可见（PWA/App 更新检测失效）。
     fs.writeFileSync(
       path.join(CDN_DIST, '_headers'),
       [
         '/*',
         '  Access-Control-Allow-Origin: *',
         '  Access-Control-Allow-Methods: GET, HEAD, OPTIONS',
-        '  Cache-Control: public, max-age=31536000, immutable',
+        '  Cache-Control: public, max-age=0, must-revalidate',
         '',
         '/resource-packs.json',
-        '  Cache-Control: public, max-age=3600',
+        '  Cache-Control: public, max-age=0, must-revalidate',
         '',
       ].join('\n'),
       'utf8'

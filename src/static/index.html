@@ -762,8 +762,36 @@
         }
 
         // 读/写本地版本
-        function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';} }
+        function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';}}
         function setLocalVersion(v){ try{localStorage.setItem(LS_VERSION,v);}catch(e){} }
+
+        // 更新完成后重载：先等新 SW 接管（换静态桶）再 reload。
+        // 当前页面若由旧 SW 控制，直接 reload 会从旧静态桶缓存优先命中旧 JS；
+        // 发送 SKIP_WAITING 让等待中的新 SW 立即 activate（activate 会清理旧桶），
+        // controllerchange 后 reload，重载后的请求全部落入新版本桶。
+        // 若 1.5s 内无新 SW（无更新/未安装完成），直接 reload 兼底。
+        function _reloadWithFreshSW(){
+            var reloaded = false;
+            var doReload = function(){ if(!reloaded){ reloaded = true; window.location.reload(); } };
+            try {
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    var waited = false;
+                    var timer = setTimeout(function(){ if(!waited){ waited = true; navigator.serviceWorker.removeEventListener('controllerchange', onCtrl); doReload(); } }, 1500);
+                    var onCtrl = function(){
+                        if(waited) return;
+                        waited = true;
+                        clearTimeout(timer);
+                        navigator.serviceWorker.removeEventListener('controllerchange', onCtrl);
+                        // 新 SW 已接管，延迟一帧确保 fetch 拦截链就绪
+                        setTimeout(doReload, 50);
+                    };
+                    navigator.serviceWorker.addEventListener('controllerchange', onCtrl);
+                    navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' });
+                    return;
+                }
+            } catch(e) {}
+            doReload();
+        }
 
         // 检查远端版本（共享 CX.getVersionJson 去重）
         function fetchRemoteVersion(){
@@ -832,19 +860,19 @@
 
         // 对外：启动时检查（PWA standalone 环境）
         // 首次安装自动弹进度框；有新版本时像 APK 一样只弹 toast，由用户自主选择是否更新
-        // 受"自动检查更新"开关控制：关闭时不在启动时发起网络请求（首次安装除外）
+        // 受"自动检查更新"开关控制：默认开启，用户明确关闭（存 '0'）时才跳过网络请求
         function checkOnStartup(){
             var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
             if(!isPwa) return;
             var local = getLocalVersion();
-            // 非首次安装且关闭自动检查更新时，跳过网络请求
+            // 非首次安装且明确关闭自动检查更新时，跳过网络请求（未设置过 = 默认开启）
             if(local){
-                try { if (localStorage.getItem('cx_auto_check_update') !== '1') return; } catch(e) {}
+                try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
             }
 
             fetchRemoteVersion().then(function(remote){
                 if(!remote) {
-                    // 网络失败时，首次安装用构建注入版本兜底
+                    // 网络失败时，首次安装用构建注入版本兑底
                     if(window.CX_APP_VERSION && !getLocalVersion()) {
                         _showInstallProgress('install', window.CX_APP_VERSION, '');
                     }
@@ -925,10 +953,14 @@
                 if(closeEl) {
                     closeEl.style.display = '';
                     if(mode === 'update') {
-                        // 更新模式：需要重载页面才能使用新版本
+                        // 更新模式：需要重载页面才能使用新版本。
+                        // 重载前先让新 SW 接管：当前页由旧 SW 控制时，普通 reload 会用
+                        // 缓存优先命中旧静态桶资源；activate 已清旧桶，但本页会话内
+                        // caches.match 仍可能命中旧条目。等待 controllerchange 后再 reload
+                        // 确保重载后的请求全部落入新版本桶。
                         closeEl.textContent = '完成 · 重新加载';
-                        closeEl.onclick = function(){ window.location.reload(); };
-                        setTimeout(function(){ window.location.reload(); }, 2000);
+                        closeEl.onclick = function(){ _reloadWithFreshSW(); };
+                        setTimeout(function(){ _reloadWithFreshSW(); }, 2000);
                     }
                 }
             }).catch(function(e){
@@ -937,7 +969,7 @@
             });
         }
 
-        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress };
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress, reloadWithFreshSW: _reloadWithFreshSW };
     })();
 
     // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
