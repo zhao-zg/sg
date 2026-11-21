@@ -3200,6 +3200,10 @@
     var isFirstWrite = true;
     // onChunk 同步收集当前文件的输出块
     var pendingChunks = [];
+    // 跨文件攒批：不足阈值不落盘，继续攒到下一文件再一并写入，
+    // 大幅减少桥接往返次数（歌谱 JSON 等小文件首当其冲受益）。
+    // final 时必须强制刷全，保证中央目录完整落盘。
+    var BATCH_THRESHOLD = 3 * 1024 * 1024;
 
     function _encodeAndWrite(bytes, isFinal) {
       var combined;
@@ -3217,8 +3221,10 @@
       }
       remainder = encLen < combined.length ? combined.subarray(encLen).slice() : new Uint8Array(0);
 
-      // 分块写入：每次最多 384KB raw（≈512KB base64），避免单次过桥 JSON 触发 Android OOM
-      var MAX_BRIDGE = 384 * 1024;
+      // 分块写入：每次最多 1MB raw（≈1.4MB base64）过桥。
+      // 原值 384KB 导致 7GB 全量备份要 1.8 万次桥接往返，往返开销是导出主要耗时之一；
+      // 1MB 单次 base64 文本约 1.4MB，仍在过桥 JSON 安全范围内。
+      var MAX_BRIDGE = 1024 * 1024;
       function _writeAt(offset) {
         if (offset >= encLen) return Promise.resolve();
         var end = offset + MAX_BRIDGE;
@@ -3228,7 +3234,7 @@
         var p;
         if (isFirstWrite && offset === 0) {
           isFirstWrite = false;
-          p = _tryDirs(0, b64);
+          p = _tryDirs(0, b64); // writeFile 创建文件并写入首块
         } else {
           p = Filesystem.appendFile({ path: chosenDir.path, data: b64, directory: chosenDir.directory });
         }
@@ -3245,24 +3251,34 @@
         .catch(function () { return _tryDirs(idx + 1, b64); });
     }
 
-    // 每文件结束后由 _buildExportZip 通过 onChunkAsync 触发：把 pendingChunks 合并写盘
-    function _flushPending() {
+    // 每文件结束后由 _buildExportZip 通过 onChunkAsync 触发：
+    // 不足阈值时数据留在 pendingChunks 跨文件攒批，达到阈值或 final 才合并写盘
+    function _flushPending(isFinal) {
+      var buffered = pendingChunks.reduce(function (s, c) { return s + c.length; }, 0);
+      if (!isFinal && buffered < BATCH_THRESHOLD) {
+        return Promise.resolve(); // 数据攒住，跨文件继续累积
+      }
       var chunks = pendingChunks.splice(0);
       if (chunks.length === 0) return Promise.resolve();
       var totalLen = chunks.reduce(function (s, c) { return s + c.length; }, 0);
       var buf = new Uint8Array(totalLen);
       var off = 0;
       chunks.forEach(function (c) { buf.set(c, off); off += c.length; });
+      chunks = null;
       return _encodeAndWrite(buf, false);
     }
 
     _buildExportZip(
       function (chunk) { pendingChunks.push(chunk.slice()); },
       onProg, selectedIds, filePrefixes,
-      /* onChunkAsync */ function () { return _flushPending(); }
+      /* onChunkAsync */ function () { return _flushPending(false); }
     ).then(function () {
-      // 写完中央目录后，把余量字节（0-2 字节）加 padding 追加
-      return _encodeAndWrite(new Uint8Array(0), true);
+      // final：先强制刷全 pendingChunks（中央目录已在其中），刷全调用按
+      // 非 final 语义编码（3 字节对齐），可能再留下 0-2 字节余量；
+      // 最后一次 isFinal 写入把余量补齐落盘，保证中央目录完整。
+      return _flushPending(true).then(function () {
+        return _encodeAndWrite(new Uint8Array(0), true);
+      });
     }).then(function () {
       if (!chosenDir) { onErr(new Error('无法写入外部存储')); return; }
       var displayPath = savedUri
@@ -3380,6 +3396,11 @@
           metaEntry = { bytes: bytes };
         })();
 
+        // 预读管线：处理第 i 个文件时就发起第 i+1 个文件的 IDB 读取，
+        // 与当前文件打包、写盘重叠，消除「读 N+1 必须等写 N 完成」的串行等待。
+        // 代价是内存峰值 +1 个文件大小（约 5-10MB，可接受）。
+        var nextP = total > 0 ? idbGet(STORE_FILES, data.fileKeys[0]) : null;
+
         function nextFile() {
           if (i >= total) {
             if (metaEntry) {
@@ -3392,7 +3413,9 @@
             return;
           }
           var key = data.fileKeys[i++];
-          idbGet(STORE_FILES, key).then(function (buf) {
+          var curP = nextP || idbGet(STORE_FILES, key); // 命中预读则直接取结果
+          nextP = (i < total) ? idbGet(STORE_FILES, data.fileKeys[i]) : null;
+          curP.then(function (buf) {
             if (buf) {
               var entry = new win.fflate.ZipPassThrough(key);
               zip.add(entry);
@@ -3400,11 +3423,14 @@
               buf = null; // 立即释放
             }
             if (onProgress) onProgress(i / total * 0.97);
+            // 微任务续跑替代 setTimeout 宏任务跳转：
+            // 每文件一次宏任务调度在几千文件累积下额外耗费数秒
+            var advance = function () { Promise.resolve().then(nextFile); };
             if (onChunkAsync) {
-              // 背压：写盘完成后再处理下一文件，峰值内存 ≈ 1 文件大小
-              onChunkAsync().then(function () { setTimeout(nextFile, 0); }).catch(reject);
+              // 背压：写盘（或攒批未达阈值直接放行）完成后再处理下一文件
+              onChunkAsync().then(advance).catch(reject);
             } else {
-              setTimeout(nextFile, 0);
+              advance();
             }
           }).catch(reject);
         }
