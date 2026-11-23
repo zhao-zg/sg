@@ -1343,7 +1343,7 @@
    * （checkpoint 仍在，天然断点续传）。全部候选源都冷却中 → 清空竞速缓存
    * 重新测速一轮兜底。用户暂停（外部 signal.aborted）不重试、不清理缓存。
    */
-  function _downloadPackWithRetry(pack, onProgress, signal) {
+  function _downloadPackWithRetry(pack, onProgress, signal, existingKeys) {
     // 总轮次上限：防止「全源失败 → 清竞速缓存 → 重新测速」链路无限递归
     // （冷却中的源可能被 pickFastestR2 重新选中并再次失败）。达上限直接
     // 结束，保留文件级 checkpoint 供用户下次续传。
@@ -1364,6 +1364,15 @@
             // v2：有 extractedFiles，无 cdEntries → Range 续传，触发 CD 重解析（一次）
             rangedOpts.extractedFiles = partial.extractedFiles;
           }
+        }
+
+        // 修复重下（文件不全）：合并已存在的文件 key，下载时跳过这些条目只补缺失部分
+        if (existingKeys && existingKeys.length) {
+          var merged = (rangedOpts.extractedFiles || []).slice();
+          existingKeys.forEach(function (k) {
+            if (merged.indexOf(k) === -1) merged.push(k);
+          });
+          rangedOpts.extractedFiles = merged;
         }
 
         // ── 优先尝试 Range 断点续传 ──
@@ -1643,6 +1652,50 @@
     });
   }
 
+  /** 某包已解压文件总数（按 _packFilePrefixes 前缀统计，与清单 fileCount 同口径；
+   *  songs/{分类}.json 等非 resource 前缀文件不计入——经 14 个资源包 zip 实测，
+   *  fileCount 与前缀计数严格一致，可作完整性判据）。 */
+  function _packInstalledCount(pack) {
+    var prefixes = _packFilePrefixes(pack);
+    return Promise.all(prefixes.map(function (pfx) { return idbCountByPrefix(STORE_FILES, pfx); }))
+      .then(function (counts) { return counts.reduce(function (a, b) { return a + b; }, 0); });
+  }
+
+  /**
+   * 判定某包是否需要（重新）下载：
+   * - 无安装记录 → 需要
+   * - 有记录但已解压文件数 < 清单 fileCount → 记录不可信（系统清理/存储损坏导致部分
+   *   文件丢失），需要修复重下。此前仅凭「记录存在」就判已下载，残留少量文件即可
+   *   永久保持「已下载」状态，用户无感知也无修复入口，离线打开诗歌直接提示未下载。
+   */
+  function _packNeedsDownload(pack) {
+    return Promise.all([idbGet(STORE_PACKS, pack.id), _packInstalledCount(pack)])
+      .then(function (res) {
+        var rec = res[0], n = res[1];
+        if (!rec) return true;
+        var expect = pack.fileCount || 0;
+        return expect > 0 && n < expect;
+      })
+      .catch(function () { return true; });
+  }
+
+  /** 某包在 IDB 中已存在的文件 key 列表（修复重下时用作跳过集，只补缺失条目） */
+  function _packExistingKeys(pack) {
+    var prefixes = _packFilePrefixes(pack);
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var req = db.transaction(STORE_FILES, 'readonly').objectStore(STORE_FILES).getAllKeys();
+        req.onsuccess = function () {
+          var keys = (req.result || []).filter(function (k) {
+            return prefixes.some(function (pfx) { return String(k).startsWith(pfx); });
+          });
+          resolve(keys);
+        };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+
   // 驱逐检测：异步检查文件 key 是否属于某个已安装的包。
   // 注意：单个文件缺失 ≠ 整包被系统清除。只有该包「一个文件都不剩」时才判定为
   // 系统驱逐并清除记录；否则（如某首诗歌本就没有对应音频）会误删整包记录，
@@ -1709,9 +1762,9 @@
       return;
     }
     Promise.all(packs.map(function (p) {
-      // 读取完整安装记录（含 version），用于更新检测
-      return Promise.all([idbGet(STORE_PACKS, p.id), idbLoadPartial(p.id)])
-        .then(function (res) { return { pack: p, rec: res[0], ok: !!res[0], partial: res[1] }; });
+      // 读取完整安装记录（含 version）+ 已解压文件数，用于更新检测与「文件不全」修复
+      return Promise.all([idbGet(STORE_PACKS, p.id), idbLoadPartial(p.id), _packInstalledCount(p)])
+        .then(function (res) { return { pack: p, rec: res[0], ok: !!res[0], partial: res[1], count: res[2] }; });
     })).then(function (states) {
       var statusEl  = dlg.mask.querySelector('#sgResStatus-' + rowKey);
       var actionsEl = dlg.mask.querySelector('#sgResActions-' + rowKey);
@@ -1737,13 +1790,20 @@
     });
   }
 
-  // _renderPackRow 第二阶段：迁移完成后按状态渲染（states 元素含 pack/rec/ok/partial）
+  // _renderPackRow 第二阶段：迁移完成后按状态渲染（states 元素含 pack/rec/ok/partial/count）
   function _renderPackRowStates(dlg, rowKey, statusEl, actionsEl, states) {
       var installedCount = states.filter(function (s) { return s.ok; }).length;
+      // 完整 = 有记录且已解压文件数达到清单 fileCount（清单无 fileCount 的旧包退回仅看记录）
+      function _isComplete(s) {
+        if (!s.ok) return false;
+        var fc = s.pack.fileCount || 0;
+        return fc > 0 ? (s.count || 0) >= fc : true;
+      }
+      var incomplete = states.filter(function (s) { return s.ok && !_isComplete(s); });
       var total = states.length;
       var totalMB = states.reduce(function (s, st) { return s + (st.pack.sizeBytes || 0); }, 0);
       var sizeTxt = totalMB ? '约 ' + (totalMB / 1024 / 1024).toFixed(0) + ' MB' : '';
-      if (installedCount === total) {
+      if (installedCount === total && incomplete.length === 0) {
         var _s = 'min-height:24px;padding:2px 8px;font-size:11px';
         // 更新检测：清单包 version 与已安装记录 version 对比。
         // rec.version 与清单不一致（或迁移后仍无 version，说明本地文件数对不上）→ 可更新。
@@ -1764,6 +1824,19 @@
         statusEl.textContent = '已下载' + (sizeTxt ? '（' + sizeTxt + '）' : '');
         statusEl.style.color = 'var(--brand)';
         actionsEl.innerHTML  = '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s + '">删除</button>';
+      } else if (installedCount === total) {
+        // 有记录但文件不全：记录与实际数据不一致（部分文件被系统清理/存储损坏丢失），
+        // 离线打开诗歌会提示未下载。给出修复入口：重新下载只补缺失文件。
+        var _have = states.reduce(function (s, st) { return s + (st.count || 0); }, 0);
+        var _need = states.reduce(function (s, st) { return s + (st.pack.fileCount || 0); }, 0);
+        var _s4 = 'min-height:24px;padding:2px 8px;font-size:11px';
+        statusEl.textContent = '⚠️ 文件不全（' + _have + '/' + _need + '）' + (sizeTxt ? '（' + sizeTxt + '）' : '');
+        statusEl.style.color = '#e53e3e';
+        actionsEl.innerHTML  =
+          '<div style="display:inline-flex;gap:4px">' +
+          '<button class="action-btn primary" data-action="download" data-rowkey="' + rowKey + '" style="' + _s4 + '">重新下载</button>' +
+          '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey + '" style="' + _s4 + '">删除</button>' +
+          '</div>';
       } else if (installedCount === 0) {
         // 检查是否有断点 checkpoint（上次关闭前已部分下载）
         var pausedPct = -1;
@@ -3050,7 +3123,10 @@
       _attachDownloadUI(rowKey, dlg);
 
       Promise.all(packs.map(function (p) {
-        return isPackInstalled(p.id).then(function (ok) { return ok ? null : p; });
+        // 完整性判定：无记录或文件不全（部分丢失）的包都需要（重）下载
+        return _packNeedsDownload(p).then(function (need) {
+          return need ? _packExistingKeys(p).then(function (keys) { return { pack: p, existingKeys: keys }; }) : null;
+        });
       })).then(function (arr) {
         var needPacks = arr.filter(Boolean);
         var state = _activeDownloads[rowKey];
@@ -3071,7 +3147,8 @@
             });
             return;
           }
-          var pack = needPacks[idx++];
+          var need = needPacks[idx++];
+          var pack = need.pack;
           var st = _activeDownloads[rowKey];
           if (!st) return;
           // 若已被标记为暂停，不继续下一包
@@ -3089,7 +3166,7 @@
             s.stage     = stage || 'download';
             if (s.onUpdate) s.onUpdate(s.progress, s.speedKBs, s.packIdx, s.packCount, null, s.stage);
             _updateFloatingIndicator();
-          }, packAc ? packAc.signal : null)
+          }, packAc ? packAc.signal : null, need.existingKeys)
           .then(next)
           .catch(function (err) {
             var s = _activeDownloads[rowKey];
@@ -3138,11 +3215,13 @@
     st.abortController = ac;
     _attachDownloadUI(rowKey, dlg);
 
-    // 找到还未安装的包（从当前 packIdx 开始）
+    // 找到还未安装或文件不全的包（从当前 packIdx 开始）
     getManifest().then(function (manifest) {
       var packs = _resolvePacksForRow(rowKey, manifest.packs || []);
       return Promise.all(packs.map(function (p) {
-        return isPackInstalled(p.id).then(function (ok) { return ok ? null : p; });
+        return _packNeedsDownload(p).then(function (need) {
+          return need ? _packExistingKeys(p).then(function (keys) { return { pack: p, existingKeys: keys }; }) : null;
+        });
       }));
     }).then(function (arr) {
       var needPacks = arr.filter(Boolean);
@@ -3169,7 +3248,8 @@
           }
           return;
         }
-        var pack = needPacks[idx++];
+        var need = needPacks[idx++];
+        var pack = need.pack;
         var s = _activeDownloads[rowKey];
         if (!s || s.paused) return;
         s.packIdx = idx;
@@ -3184,7 +3264,7 @@
           ss.stage     = stage || 'download';
           if (ss.onUpdate) ss.onUpdate(ss.progress, ss.speedKBs, ss.packIdx, ss.packCount, null, ss.stage);
           _updateFloatingIndicator();
-        }, packAc ? packAc.signal : null)
+        }, packAc ? packAc.signal : null, need.existingKeys)
         .then(next)
         .catch(function (err) {
           var ss = _activeDownloads[rowKey];
@@ -3870,11 +3950,24 @@
         var pack = packs.find(function (p) { return p.id === record.packId; });
         if (!pack) return; // manifest 中找不到对应包定义，跳过
         var prefixes = _packFilePrefixes(pack);
-        // 检查是否有至少一个文件存在
-        var hasFile = fileKeys.some(function (k) {
-          return prefixes.some(function (pfx) { return k.startsWith(pfx); });
-        });
-        if (!hasFile) {
+        var n = fileKeys.filter(function (k) {
+          return prefixes.some(function (pfx) { return String(k).startsWith(pfx); });
+        }).length;
+        var expect = pack.fileCount || 0;
+        var lost, reason;
+        if (record.version && pack.version && record.version === pack.version && expect > 0) {
+          // 记录版本与清单一致 → 安装完成时文件数必然完整；不足即部分丢失
+          //（系统清理/存储损坏），重置记录使 UI 显示未下载，用户可重新下载修复
+          lost = n < expect;
+          reason = '文件不全 ' + n + '/' + expect;
+        } else {
+          // 旧版本/无版本记录：保持宽松口径——一个文件都不剩才判定丢失
+          //（旧版包的文件数与当前清单 fileCount 本就不同，不能按数量判）
+          lost = n === 0;
+          reason = '文件全部丢失';
+        }
+        if (lost) {
+          console.warn('[SongResources] 包 ' + pack.id + ' 数据丢失（' + reason + '），已重置为未下载');
           evictedIds.push(pack.id);
         }
       });

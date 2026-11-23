@@ -1,7 +1,7 @@
 {
   "name": "zzg-sg-app",
-  "version": "0.5.25",
-  "description": "诗歌 App",
+  "version": "0.5.27",
+  "description": "璇楁瓕 App",
   "scripts": {
     "scan:songs": "node tools/scan-songs.js",
     "merge:hymns": "node tools/merge-hymn-info.js",
