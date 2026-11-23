@@ -2103,6 +2103,12 @@
     if (!win.CX || !win.CX.openDialog) return;
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
 
+    // 错误消息清洗：损坏 ZIP 的条目名可能含控制字符/乱码字节，避免原样渲染到界面后整行变成不可读乱码
+    var _cleanErrMsg = function (msg) {
+      var s = String(msg || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFD]/g, '');
+      return s.length > 120 ? s.slice(0, 120) + '…' : s;
+    };
+
     // Capacitor 环境：检查上次备份记录，提供直接恢复选项（绕过文件选择器路径限制）
     var lastBackupInfo = null;
     if (isCapacitorEnv) {
@@ -2219,7 +2225,8 @@
         if (writeErr) {
           _restoreGuardUntil = 0; // 恢复失败，解除保护
           console.error('[SongResources] 直接恢复失败:', writeErr);
-          if (msgEl) msgEl.textContent = '❌ 恢复失败：' + ((writeErr && writeErr.message) ? String(writeErr.message).slice(0, 120) : '解压出错');
+          var _failMsg = _cleanErrMsg((writeErr && writeErr.message) ? writeErr.message : '解压出错');
+          if (msgEl) msgEl.textContent = '❌ 恢复失败：' + _failMsg + '（若提示乱码/解压出错，备份文件可能已损坏，请重新备份后再试）';
           if (closeEl) closeEl.style.display = '';
           return;
         }
@@ -2499,10 +2506,8 @@
           });
         }).catch(function () {});
       }).catch(function (err) {
-        var errMsg = (err && err.message) ? String(err.message) : '恢复失败';
-        // 防止错误消息中含乱码字节：截断至合理长度
-        if (errMsg.length > 120) errMsg = errMsg.slice(0, 120) + '…';
-        if (msgEl) msgEl.textContent = '❌ ' + errMsg;
+        var errMsg = _cleanErrMsg((err && err.message) ? err.message : '恢复失败');
+        if (msgEl) msgEl.textContent = '❌ ' + errMsg + '（若提示乱码/解压出错，备份文件可能已损坏，请重新备份后再试）';
         if (closeEl) closeEl.style.display = '';
       });
     }
@@ -3221,10 +3226,13 @@
       }
       remainder = encLen < combined.length ? combined.subarray(encLen).slice() : new Uint8Array(0);
 
-      // 分块写入：每次最多 1MB raw（≈1.4MB base64）过桥。
-      // 原值 384KB 导致 7GB 全量备份要 1.8 万次桥接往返，往返开销是导出主要耗时之一；
-      // 1MB 单次 base64 文本约 1.4MB，仍在过桥 JSON 安全范围内。
-      var MAX_BRIDGE = 1024 * 1024;
+      // 分块写入：每次最多 384KB raw（≈512KB base64）过桥。
+      // ⚠️ 勿随意调大：v0.5.22 曾升至 1MB raw（≈1.4MB base64），真机（尤其华为 ArkWeb
+      // 等非标准 WebView 内核）上单条过桥大消息被截断/损坏，导出的备份 ZIP 落盘即坏，
+      // 文件管理器/电脑打开条目名乱码、导入解压失败；384KB/512KB base64 是自 5 月起
+      // 全量 7GB 备份真机验证过的安全值。小文件的往返次数已由 3MB 跨文件攒批吸收
+      // （每次 flush 合并后仍按此值分块过桥），无需再靠加大单块体积省往返。
+      var MAX_BRIDGE = 384 * 1024;
       function _writeAt(offset) {
         if (offset >= encLen) return Promise.resolve();
         var end = offset + MAX_BRIDGE;

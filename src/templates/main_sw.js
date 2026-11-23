@@ -86,6 +86,14 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   const request = event.request;
+
+  // Capacitor 本地文件服务请求（App 内备份恢复经 https://localhost/_capacitor_file_/
+  // 直接读取 /storage/... 下的备份 ZIP，可达数 GB）不拦截、不缓存：
+  // SW 接管后缓存未命中会走网络分支并把整个响应 cache.put 进 Cache Storage——
+  // 多 GB 文件双倍占用磁盘、有配额中断风险，且 5s 超时控制对本地流毫无意义；
+  // 不调用 respondWith 即放行，由 WebView 本地服务器直接流式响应给页面。
+  if (request.url.indexOf('/_capacitor_file_/') !== -1 || request.url.indexOf('/_capacitor_content_/') !== -1) return;
+
   const normalizedUrl = normalizeUrl(request.url);
 
   // 版本/目录文件：网络优先，离线时才降级缓存
