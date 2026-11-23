@@ -1909,7 +1909,7 @@
           }
         });
         // 排序：PDF 类（pdf-all / pdf / pdf-white）在前，MP3 在后
-        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3, 'mp3-gqbz': 3, 'xuanji': 4, 'tehui': 4, 'combined': 5 };
+        var _typeOrder = { 'pdf-all': 0, 'pdf': 1, 'pdf-white': 2, 'mp3': 3, 'mp3-gqbz': 3, 'xuanji': 4, 'tehui': 4, 'grad': 4, 'combined': 5 };
         installedPacks.sort(function (a, b) {
           var oa = (_typeOrder[a.type] !== undefined ? _typeOrder[a.type] : 5);
           var ob = (_typeOrder[b.type] !== undefined ? _typeOrder[b.type] : 5);
@@ -1923,6 +1923,7 @@
           if (p.type === 'pdf-all' || p.type === 'pdf') return '📘 ' + (BOOK_NAMES[p.bookLetter] || BOOK_NAMES['all'] || p.id) + ' PDF';
           if (p.type === 'xuanji') return '🎶 ' + (p.book || BOOK_NAMES[p.bookLetter] || p.id);
           if (p.type === 'tehui') return '🎶 ' + (p.book || BOOK_NAMES[p.bookLetter] || p.id);
+          if (p.type === 'grad') return '🎓 ' + (p.book || BOOK_NAMES[p.bookLetter] || p.id);
           if (p.type === 'combined') return '📦 ' + (p.book || p.id);
           return p.name || p.id;
         }
