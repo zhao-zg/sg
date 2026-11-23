@@ -118,5 +118,8 @@ mask.addEventListener('click', function(e) {
 | App update dialog | `app-update.js` | Low-level |
 | APK update dialog | `app-update.js` | Low-level |
 | Resource manager | `resource-pack.js` → `song-resources.js` | ✅ |
+| Backup/restore progress | `song-resources.js` | ❌（`_openLockedProgressDlg`：长任务防误关——遮罩触摸/幻影触摸/返回键均不关闭 + 屏幕常亮） |
 | Admin panel | `index.html` | Low-level |
 | First-install progress | `index.html` | — (non-closeable) |
+
+> AI生成

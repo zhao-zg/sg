@@ -195,6 +195,7 @@
     window.CX = window.CX || {};
     var _stack = [];
     var _skip = 0;
+    var _lockCount = 0; // 长任务锁：>0 时 backButton 监听器整体吸收返回键，不发起 history 导航
     window.addEventListener('popstate', function() {
         if (_skip > 0) { _skip--; return; }
         if (_stack.length > 0) {
@@ -226,7 +227,12 @@
         // _skip++ 确保该 pushState 占位条目触发的 popstate 被静默吸收。
         abandon: function() {
             if (_stack.length > 0) { _stack.pop(); _skip++; }
-        }
+        },
+        // 长任务锁（备份/恢复等）：锁定期间 backButton 监听器直接吸收返回键，
+        // 不调 history.back()——避免快速连按时多次 back() 位移叠加穿透栈顶守卫。
+        lock: function() { _lockCount++; },
+        unlock: function() { _lockCount = Math.max(0, _lockCount - 1); },
+        isLocked: function() { return _lockCount > 0; }
     };
 
     // ── CX.lockOverlayScroll：弹框遮罩层防滚动穿透 + 防点击穿透（通用工具）──

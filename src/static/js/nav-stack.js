@@ -32,6 +32,11 @@
 
         if (isCapacitor()) {
             window.Capacitor.Plugins.App.addListener('backButton', function() {
+                // 长任务锁定期（备份/恢复进行中）：返回键整体吸收，不发起 history 导航，
+                // 防止快速连按导致位移叠加穿透栈顶守卫
+                if (window.CX && window.CX.backStack && window.CX.backStack.isLocked && window.CX.backStack.isLocked()) {
+                    return;
+                }
                 // backStack 有内容，说明某个弹框/面板注册了关闭回调
                 // 调 history.back() 会触发 WebView 的 popstate，进而消耗 backStack 栏顶
                 if (window.CX && window.CX.backStack && window.CX.backStack.size() > 0) {
@@ -76,6 +81,10 @@
     function initHomePage() {
         if (isCapacitor()) {
             window.Capacitor.Plugins.App.addListener('backButton', function() {
+                // 长任务锁定期（备份/恢复进行中）：返回键整体吸收，不发起 history 导航
+                if (window.CX && window.CX.backStack && window.CX.backStack.isLocked && window.CX.backStack.isLocked()) {
+                    return;
+                }
                 if (window.CX && window.CX.backStack && window.CX.backStack.size() > 0) {
                     try { history.back(); } catch(e) {}
                     return;

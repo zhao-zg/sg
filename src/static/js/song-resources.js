@@ -1881,6 +1881,117 @@
     }
   }
 
+  // ── 长任务进度弹框（备份/恢复共用）─────────────────────────────────────
+  // 与 CX.openDialog 的区别：进行中不可被「点击遮罩空白区 / 熄屏唤醒瞬间的幻影
+  // 触摸 / 系统返回键」误关——备份、恢复是长任务（全量可达数 GB），误关等于
+  // 整段工作作废。任务结束（setRunning(false)）后返回键与关闭按钮才生效。
+  // keepAwake=true 时申请屏幕常亮：Capacitor 走原生 KeepScreenOn 插件
+  // （FLAG_KEEP_SCREEN_ON，无需权限），Web/PWA 降级 Screen Wake Lock API；
+  // 熄屏会导致 Wake Lock 自动释放，回前台由 visibilitychange 补申请。
+  // 返回 null（同 id 弹框已存在）或 { mask, close, destroy, setRunning }。
+  function _openLockedProgressDlg(opts) {
+    if (!opts || !opts.id || document.getElementById(opts.id)) return null;
+    var mask = document.createElement('div');
+    mask.id = opts.id;
+    mask.className = 'cx-dialog-mask';
+    mask.innerHTML = '<div class="cx-dialog" style="max-width:320px;padding:20px">' + (opts.html || '') + '</div>';
+    document.body.appendChild(mask);
+    // 不传 onTapOverlay：触摸遮罩（含幻影触摸）一律不关闭
+    if (win.CX && win.CX.lockOverlayScroll) win.CX.lockOverlayScroll(mask);
+
+    var _destroyed = false;
+    var _running   = true;
+    var _wakeLock  = null;
+    var _lockReleased = false;
+
+    // 长任务锁：backButton 监听器在锁定期间直接吸收返回键（不发起 history 导航），
+    // 即使快速连按也不会产生位移叠加；popstate 守卫仍保留，作为 PWA/浏览器的纵深防御
+    function _lockOff() {
+      if (_lockReleased) return;
+      _lockReleased = true;
+      if (win.CX && win.CX.backStack && win.CX.backStack.unlock) win.CX.backStack.unlock();
+    }
+
+    function _wakeAcquire() {
+      if (!_running || _destroyed) return;
+      try {
+        var KSO = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.KeepScreenOn;
+        if (KSO && KSO.enable) {
+          var p = KSO.enable();
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (e) {}
+      // Web/PWA：Screen Wake Lock API（需安全上下文 + 页面可见）
+      try {
+        if (navigator.wakeLock && document.visibilityState === 'visible' && !_wakeLock) {
+          navigator.wakeLock.request('screen').then(function (s) {
+            _wakeLock = s;
+            s.addEventListener('release', function () { _wakeLock = null; });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    }
+    function _wakeRelease() {
+      try {
+        var KSO = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.KeepScreenOn;
+        if (KSO && KSO.disable) {
+          var p = KSO.disable();
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (e) {}
+      try { if (_wakeLock) _wakeLock.release(); } catch (e) {}
+      _wakeLock = null;
+    }
+    function _onVisibility() {
+      if (!document.hidden) _wakeAcquire(); // 熄屏→点亮后补申请常亮
+    }
+    if (opts.keepAwake) {
+      _wakeAcquire();
+      document.addEventListener('visibilitychange', _onVisibility);
+    }
+
+    function destroy() {
+      if (_destroyed) return;
+      _destroyed = true;
+      _lockOff();
+      if (opts.keepAwake) {
+        _wakeRelease();
+        document.removeEventListener('visibilitychange', _onVisibility);
+      }
+      if (opts.onClose) { try { opts.onClose(); } catch (e) {} }
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+    }
+    function close() {
+      destroy();
+      if (win.CX && win.CX.backStack) win.CX.backStack.pop();
+    }
+    // 系统返回键：进行中吸收返回（重新注册守卫），结束后销毁（popstate 已消耗本条目，不再 pop）
+    function _backGuard() {
+      if (_running && !_destroyed) {
+        if (win.CX && win.CX.backStack) win.CX.backStack.push(_backGuard);
+        return;
+      }
+      destroy();
+    }
+    if (win.CX && win.CX.backStack) {
+      win.CX.backStack.push(_backGuard);
+      if (win.CX.backStack.lock) win.CX.backStack.lock();
+    }
+
+    return {
+      mask: mask,
+      close: close,
+      destroy: destroy,
+      setRunning: function (v) {
+        _running = !!v;
+        if (!v) {
+          _lockOff(); // 任务结束：返回键恢复常规行为
+          _wakeRelease(); // 屏幕常亮同步释放
+        }
+      },
+    };
+  }
+
   function _showBackupExportDlg() {
     if (!win.CX || !win.CX.openDialog) return;
     var isCapacitorEnv = !!(win.Capacitor && win.Capacitor.isNativePlatform && win.Capacitor.isNativePlatform());
@@ -1985,17 +2096,19 @@
 
     function _doExport(selectedIds, filePrefixes, pickerPromise) {
       var _pendingShareOpts = null; // 备份完成后待分享的参数
-      var dlg = win.CX.openDialog({
+      // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关 + 屏幕常亮
+      var dlg = _openLockedProgressDlg({
         id: 'sgBackupExportDlg',
-        html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+        keepAwake: true,
+        html:
           '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
           '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在准备…</div>' +
           '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
+          '<div id="sgBackupExportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 备份进行中：点击屏幕其他区域或按返回键不会中断备份</div>' +
           '<div style="display:flex;gap:8px">' +
             '<button id="sgBackupShareBtn" class="action-btn" style="display:none;flex:1">📤 分享文件</button>' +
             '<button id="sgBackupExportClose" class="action-btn" style="display:none;flex:1">关闭</button>' +
-          '</div>' +
-        '</div>',
+          '</div>',
         onClose: function () {
           // 关闭对话框时释放 web blob URL
           if (_pendingShareOpts && _pendingShareOpts.type === 'web' && _pendingShareOpts.url) {
@@ -2007,6 +2120,7 @@
       if (!dlg) { if (pickerPromise) pickerPromise.catch(function () {}); return; } // 若用户在此前关闭了 picker 也静默取消
       var msgEl   = dlg.mask.querySelector('#sgBackupExportMsg');
       var progEl  = dlg.mask.querySelector('#sgBackupExportProg');
+      var hintEl  = dlg.mask.querySelector('#sgBackupExportHint');
       var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
       var shareEl = dlg.mask.querySelector('#sgBackupShareBtn');
       if (closeEl) closeEl.addEventListener('click', dlg.close);
@@ -2043,8 +2157,10 @@
       }
       // shareOpts: { type:'native', uri, filename } | { type:'web', blob, filename, url? } | undefined
       function onDone(msg, shareOpts) {
+        dlg.setRunning(false); // 任务结束：解除误关保护与屏幕常亮
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.innerHTML = msg;
+        if (hintEl) hintEl.style.display = 'none';
         if (closeEl) closeEl.style.display = '';
         // 展示分享按钮（仅当环境支持时）
         if (shareOpts && shareEl) {
@@ -2062,7 +2178,9 @@
         }
       }
       function onErr(err) {
+        dlg.setRunning(false);
         if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
+        if (hintEl) hintEl.style.display = 'none';
         if (closeEl) closeEl.style.display = '';
       }
       function fallbackBlob() {
@@ -2157,24 +2275,29 @@
     function _importFromCapacitorPath(info) {
       var Filesystem = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem;
       if (!Filesystem) { _openFilePicker(); return; }
-      var dlg = win.CX.openDialog({
+      // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关 + 屏幕常亮
+      var dlg = _openLockedProgressDlg({
         id: 'sgBackupImportDlg',
-        html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+        keepAwake: true,
+        html:
           '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
           '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
           '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-          '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>' +
-        '</div>',
+          '<div id="sgBackupImportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 恢复进行中：点击屏幕其他区域或按返回键不会中断恢复</div>' +
+          '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>',
       });
       if (!dlg) return;
       var msgEl   = dlg.mask.querySelector('#sgBackupImportMsg');
       var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
       var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
+      var hintEl  = dlg.mask.querySelector('#sgBackupImportHint');
+      var _importDone = function () { dlg.setRunning(false); if (hintEl) hintEl.style.display = 'none'; };
       if (closeEl) closeEl.addEventListener('click', dlg.close);
 
       // 损坏文件提示（readFile 回落路径使用）
       var failBadFile = function (why) {
         console.error('[SongResources] 备份文件损坏:', why);
+        _importDone();
         if (msgEl) msgEl.textContent = '❌ 备份文件损坏或被截断，无法恢复，请重新备份';
         if (closeEl) {
           closeEl.textContent = '手动选择文件';
@@ -2198,6 +2321,7 @@
           for (var i = 0; i < bStr.length; i++) bytes[i] = bStr.charCodeAt(i);
           pushChunk(bytes, true);
         }).catch(function () {
+          _importDone();
           if (msgEl) msgEl.textContent = '⚠️ 未找到上次备份文件，请手动选择';
           if (closeEl) {
             closeEl.textContent = '手动选择文件';
@@ -2226,6 +2350,7 @@
         if (writeErr) {
           _restoreGuardUntil = 0; // 恢复失败，解除保护
           console.error('[SongResources] 直接恢复失败:', writeErr);
+          _importDone();
           var _failMsg = _cleanErrMsg((writeErr && writeErr.message) ? writeErr.message : '解压出错');
           if (msgEl) msgEl.textContent = '❌ 恢复失败：' + _failMsg + '（若提示乱码/解压出错，备份文件可能已损坏，请重新备份后再试）';
           if (closeEl) closeEl.style.display = '';
@@ -2249,6 +2374,7 @@
                 if (p.type === 'combined') _generateAndStoreSongsJson(p);
               });
             }).catch(function () {});
+            _importDone();
             if (closeEl) closeEl.style.display = '';
           });
         };
@@ -2268,6 +2394,7 @@
           });
           finishWithPacks(metaInferred).catch(function (e) {
             _restoreGuardUntil = 0;
+            _importDone();
             if (msgEl) msgEl.textContent = '❌ 恢复失败：' + ((e && e.message) ? String(e.message).slice(0, 120) : '写入资源包记录出错');
             if (closeEl) closeEl.style.display = '';
           });
@@ -2290,6 +2417,7 @@
         }).catch(function () {
           // 清单不可用：文件已写入，仅 pack 记录缺失，提示联网后重新校验
           _restoreGuardUntil = Date.now() + 10 * 1000;
+          _importDone();
           if (progEl) progEl.value = 100;
           if (msgEl) msgEl.textContent = '⚠️ 文件已恢复，但资源包状态需联网后重新校验';
           if (closeEl) closeEl.style.display = '';
@@ -2448,14 +2576,16 @@
         var file = input.files && input.files[0];
         document.body.removeChild(input);
         if (!file) return;
-        var dlg = win.CX.openDialog({
+        // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关 + 屏幕常亮
+        var dlg = _openLockedProgressDlg({
           id: 'sgBackupImportDlg',
-          html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+          keepAwake: true,
+          html:
             '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
             '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
             '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-            '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>' +
-          '</div>',
+            '<div id="sgBackupImportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 恢复进行中：点击屏幕其他区域或按返回键不会中断恢复</div>' +
+            '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>',
         });
         if (!dlg) return;
         var msgEl   = dlg.mask.querySelector('#sgBackupImportMsg');
@@ -2472,6 +2602,7 @@
     function _validateAndImport(dlg, msgEl, progEl, closeEl, file) {
       var rejectFile = function (why) {
         console.error('[SongResources] 备份文件校验失败:', why);
+        dlg.setRunning(false);
         if (msgEl) msgEl.textContent = '❌ 这不是有效的备份文件（' + why + '），请选择本 App 导出的 .zip 备份';
         if (closeEl) closeEl.style.display = '';
       };
@@ -2494,6 +2625,7 @@
         if (progEl) progEl.value = Math.round(ratio * 100);
         if (msgEl) msgEl.textContent = '正在恢复资源… ' + Math.round(ratio * 100) + '%';
       }).then(function (result) {
+        dlg.setRunning(false);
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
         _needsReload = true;
@@ -2507,6 +2639,7 @@
           });
         }).catch(function () {});
       }).catch(function (err) {
+        dlg.setRunning(false);
         var errMsg = _cleanErrMsg((err && err.message) ? err.message : '恢复失败');
         if (msgEl) msgEl.textContent = '❌ ' + errMsg + '（若提示乱码/解压出错，备份文件可能已损坏，请重新备份后再试）';
         if (closeEl) closeEl.style.display = '';

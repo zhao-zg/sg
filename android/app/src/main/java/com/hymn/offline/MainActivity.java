@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ImageSaverPlugin.class);
         registerPlugin(NativeTTSPlugin.class);
         registerPlugin(CrashLogPlugin.class);
+        registerPlugin(KeepScreenOnPlugin.class);
         super.onCreate(savedInstanceState);
         
         // 设置状态栏颜色
