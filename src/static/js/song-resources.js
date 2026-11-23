@@ -762,7 +762,9 @@
         cache: 'no-store',
         headers: { 'Range': 'bytes=' + tailOffset + '-' + (fileSize - 1) },
       }).then(function (r2) {
-        if (r2.status !== 206 && r2.status !== 200) return null; // 不支持 Range
+        // 仅接受 206：若服务端/CDN 忽略 Range 返回 200，arrayBuffer() 会把整个文件
+        // （最大 1.5GB）读进内存，WebView 上是 OOM 风险；返回 null 走流式降级
+        if (r2.status !== 206) return null;
         return r2.arrayBuffer();
       });
     }).then(function (ab) {
@@ -1040,8 +1042,10 @@
 
           fetch(url, fetchOpts).then(function (r) {
             if (watchdog) watchdog.feed(); // 响应头已返回，算「有数据」
-            if (r.status !== 206 && r.status !== 200) {
-              // Range 不支持，返回 null 触发降级
+            if (r.status !== 206) {
+              // Range 不支持（含被 CDN 忽略而返回 200 全量响应）：返回 null 触发降级。
+              // 本解析器按「响应体从 firstOffset 开始」定位，200 的响应体从字节 0 开始，
+              // 放行会读错条目触发 CRC 校验失败并废弃整包；流式降级对全量响应天然正确。
               if (watchdog) watchdog.stop();
               merged.dispose();
               resolve(null);
