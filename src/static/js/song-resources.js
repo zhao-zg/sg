@@ -1959,9 +1959,10 @@
   }
 
   // ── 长任务进度弹框（备份/恢复共用）─────────────────────────────────────
-  // 与 CX.openDialog 的区别：进行中不可被「点击遮罩空白区 / 熄屏唤醒瞬间的幻影
-  // 触摸 / 系统返回键」误关——备份、恢复是长任务（全量可达数 GB），误关等于
-  // 整段工作作废。任务结束（setRunning(false)）后返回键与关闭按钮才生效。
+  // 备份/恢复是长任务（全量可达数 GB），误关等于整段工作作废。进行中：
+  //   • 点击遮罩空白区 / 熄屏唤醒瞬间的幻影触摸 → 触发二次确认（onAttemptClose），绝不直接关闭
+  //   • 系统返回键（backButton / popstate）   → 同样只弹二次确认
+  //   • 关闭按钮隐藏，任务结束 setRunning(false) 后才恢复
   // keepAwake=true 时申请屏幕常亮：Capacitor 走原生 KeepScreenOn 插件
   // （FLAG_KEEP_SCREEN_ON，无需权限），Web/PWA 降级 Screen Wake Lock API；
   // 熄屏会导致 Wake Lock 自动释放，回前台由 visibilitychange 补申请。
@@ -1973,8 +1974,15 @@
     mask.className = 'cx-dialog-mask';
     mask.innerHTML = '<div class="cx-dialog" style="max-width:320px;padding:20px">' + (opts.html || '') + '</div>';
     document.body.appendChild(mask);
-    // 不传 onTapOverlay：触摸遮罩（含幻影触摸）一律不关闭
-    if (win.CX && win.CX.lockOverlayScroll) win.CX.lockOverlayScroll(mask);
+    // 触摸遮罩/点击空白：进行中触发二次确认（onAttemptClose），绝不直接关闭；
+    // 任务结束后也不再响应遮罩（长任务弹框只提供显式关闭按钮）
+    function _onMaskAttempt() {
+      if (_running && !_destroyed && opts.onAttemptClose) opts.onAttemptClose();
+    }
+    if (win.CX && win.CX.lockOverlayScroll) win.CX.lockOverlayScroll(mask, _onMaskAttempt);
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask) { e.stopPropagation(); _onMaskAttempt(); }
+    });
 
     var _destroyed = false;
     var _running   = true;
@@ -2042,17 +2050,24 @@
       destroy();
       if (win.CX && win.CX.backStack) win.CX.backStack.pop();
     }
-    // 系统返回键：进行中吸收返回（重新注册守卫），结束后销毁（popstate 已消耗本条目，不再 pop）
+    // 系统返回键（popstate 路径）：进行中先弹二次确认，再重新注册守卫吸收返回；
+    // 结束后销毁（popstate 已消耗本条目，不再 pop）
     function _backGuard() {
       if (_running && !_destroyed) {
+        if (opts.onAttemptClose) opts.onAttemptClose();
         if (win.CX && win.CX.backStack) win.CX.backStack.push(_backGuard);
         return;
       }
       destroy();
     }
+    // APK 硬件返回走 backButton 监听器：锁定期不发起 history 导航，
+    // 由锁回调触发二次确认（快速连按也不会产生位移叠加）
+    function _onLockedBack() {
+      if (_running && !_destroyed && opts.onAttemptClose) opts.onAttemptClose();
+    }
     if (win.CX && win.CX.backStack) {
       win.CX.backStack.push(_backGuard);
-      if (win.CX.backStack.lock) win.CX.backStack.lock();
+      if (win.CX.backStack.lock) win.CX.backStack.lock(_onLockedBack);
     }
 
     return {
@@ -2067,6 +2082,36 @@
         }
       },
     };
+  }
+
+  // ── 长任务「退出确认」弹框 ────────────────────────────────────────────
+  // 点空白/返回键触发的二次确认，叠在进度弹框之上（z-index 更高）；
+  // 点它自己的空白区不关闭，只能选「继续 / 退出」；
+  // 不注册 backStack（避免多余 history 条目），锁定期硬件返回已被吸收。
+  function _confirmLongTaskExit(opts) {
+    if (!opts || !opts.id) return;
+    if (document.getElementById(opts.id)) return; // 已在显示，忽略重复触发
+    var mask = document.createElement('div');
+    mask.id = opts.id;
+    mask.className = 'cx-dialog-mask';
+    mask.style.zIndex = '1200';
+    mask.innerHTML =
+      '<div class="cx-dialog" style="max-width:300px;padding:20px">' +
+        '<div style="font-size:15px;font-weight:600;margin-bottom:8px">' + (opts.title || '任务正在进行中') + '</div>' +
+        '<div style="font-size:13px;color:var(--text-muted);line-height:1.6;margin-bottom:16px">' + (opts.message || '') + '</div>' +
+        '<div style="display:flex;gap:8px">' +
+          '<button id="' + opts.id + '-stay" class="action-btn primary" style="flex:1">' + (opts.stayText || '继续') + '</button>' +
+          '<button id="' + opts.id + '-quit" class="action-btn" style="flex:1">' + (opts.quitText || '退出') + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(mask);
+    if (win.CX && win.CX.lockOverlayScroll) win.CX.lockOverlayScroll(mask); // 空白区点击不关闭
+    function _remove() { if (mask.parentNode) mask.parentNode.removeChild(mask); }
+    mask.querySelector('#' + opts.id + '-stay').addEventListener('click', _remove);
+    mask.querySelector('#' + opts.id + '-quit').addEventListener('click', function () {
+      _remove();
+      if (opts.onConfirm) opts.onConfirm();
+    });
   }
 
   function _showBackupExportDlg() {
@@ -2173,15 +2218,18 @@
 
     function _doExport(selectedIds, filePrefixes, pickerPromise) {
       var _pendingShareOpts = null; // 备份完成后待分享的参数
-      // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关 + 屏幕常亮
+      var _token = { cancelled: false }; // 取消令牌：导出管线在每个阶段检查并中止
+      var _cancelRequested = false;
+      // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关（改为二次确认）+ 屏幕常亮
       var dlg = _openLockedProgressDlg({
         id: 'sgBackupExportDlg',
         keepAwake: true,
+        onAttemptClose: _askExitConfirm,
         html:
           '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 备份资源</div>' +
           '<div id="sgBackupExportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在准备…</div>' +
           '<progress id="sgBackupExportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-          '<div id="sgBackupExportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 备份进行中：点击屏幕其他区域或按返回键不会中断备份</div>' +
+          '<div id="sgBackupExportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 备份进行中：点空白或按返回键会先弹确认，不会直接退出</div>' +
           '<div style="display:flex;gap:8px">' +
             '<button id="sgBackupShareBtn" class="action-btn" style="display:none;flex:1">📤 分享文件</button>' +
             '<button id="sgBackupExportClose" class="action-btn" style="display:none;flex:1">关闭</button>' +
@@ -2200,6 +2248,30 @@
       var hintEl  = dlg.mask.querySelector('#sgBackupExportHint');
       var closeEl = dlg.mask.querySelector('#sgBackupExportClose');
       var shareEl = dlg.mask.querySelector('#sgBackupShareBtn');
+
+      // 点空白/返回键 → 二次确认（进行中才会被触发）
+      function _askExitConfirm() {
+        if (_cancelRequested) return;
+        _confirmLongTaskExit({
+          id: 'sgBackupExitConfirm',
+          title: '⚠️ 备份正在进行中',
+          message: '退出将中断本次备份，已写入的部分文件会被清理。',
+          stayText: '继续备份',
+          quitText: '退出备份',
+          onConfirm: _cancelBackup,
+        });
+      }
+      // 二次确认选「退出备份」：置取消令牌，导出管线在下一个检查点中止并清理残文件
+      function _cancelBackup() {
+        if (_cancelRequested) return;
+        _cancelRequested = true;
+        _token.cancelled = true;
+        dlg.setRunning(false); // 解除误关保护与屏幕常亮，关闭按钮可用
+        if (hintEl) hintEl.style.display = 'none';
+        if (progEl) progEl.value = 0;
+        if (msgEl) msgEl.textContent = '⏹️ 已取消备份';
+        if (closeEl) closeEl.style.display = '';
+      }
       if (closeEl) closeEl.addEventListener('click', dlg.close);
       if (shareEl) shareEl.addEventListener('click', function () {
         if (!_pendingShareOpts) return;
@@ -2234,6 +2306,7 @@
       }
       // shareOpts: { type:'native', uri, filename } | { type:'web', blob, filename, url? } | undefined
       function onDone(msg, shareOpts) {
+        if (_cancelRequested) return; // 已取消：不覆盖「已取消备份」状态
         dlg.setRunning(false); // 任务结束：解除误关保护与屏幕常亮
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.innerHTML = msg;
@@ -2255,6 +2328,7 @@
         }
       }
       function onErr(err) {
+        if (_cancelRequested) return; // 已取消：状态已展示，不再覆盖为错误
         dlg.setRunning(false);
         if (msgEl) msgEl.textContent = '❌ ' + (err.message || '备份失败');
         if (hintEl) hintEl.style.display = 'none';
@@ -2263,9 +2337,10 @@
       function fallbackBlob() {
         if (isCapacitorEnv) {
           // Capacitor：流式写盘，彻底绕过 Blob，峰值内存 ≈ 1 文件大小
-          _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr);
+          _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr, _token);
         } else {
-          exportBackup(onProg, selectedIds, filePrefixes).then(function (blob) {
+          exportBackup(onProg, selectedIds, filePrefixes, _token).then(function (blob) {
+            if (_cancelRequested) return; // 已取消：丢弃内存中的 Blob
             _saveBlobBackup(blob, filename, false, onDone, onErr, msgEl);
           }).catch(onErr);
         }
@@ -2278,13 +2353,18 @@
           return fileHandle.createWritable().then(function (writer) {
             // fflate.Zip 输出缓冲会被内部复用，必须复制后交给 writer，
             // 否则写入盘的是最终状态被覆盖后的坏数据（实测复现）
-            return _buildExportZip(function (chunk) { writer.write(chunk.slice()); }, onProg, selectedIds, filePrefixes)
-              .then(function () { return writer.close(); });
+            return _buildExportZip(function (chunk) { writer.write(chunk.slice()); }, onProg, selectedIds, filePrefixes, null, _token)
+              .then(function () { return writer.close(); })
+              .catch(function (e) {
+                if (_token.cancelled) { try { writer.abort(); } catch (e2) {} } // 取消：丢弃已写入数据
+                throw e;
+              });
           }).then(function () {
             onDone('✅ 备份已保存：' + filename);
           });
         }).catch(function (err) {
           if (err && err.name === 'AbortError') { dlg.close(); return; } // 用户取消选择器
+          if (_cancelRequested) return; // 用户主动取消：不降级重试
           console.warn('[SongResources] File System Access API 失败，降级 Blob:', err.message);
           fallbackBlob();
         });
@@ -2293,6 +2373,44 @@
         fallbackBlob();
       }
     }
+  }
+
+  // ── 备份 ZIP 完整性校验工具（截断/错位检测）──────────────────────────────────
+  // 根因链（v0.5.25）：导出写盘或过桥任一环节被截断/丢字节 → 备份 ZIP 尾部损坏；
+  // 而 IndexedDB getAllKeys() 按 UTF-16 码元排序，中文路径包（大本/补充本/唱诗人选辑等
+  // resource/<中文目录>/…）码元远大于 ASCII，必然排在 ZIP 尾部 → 截断恰好吞掉这些包
+  // + songs/*.json + __sg_meta__.json；ASCII 路径包（resource/MP3/…）在头部幸存 →
+  // 症状表现为「只有中文路径的包乱码/资料错误，其他包正常」。
+  // 修复策略：导出端落盘字节校验 + 导入端 EOCD 结束标记校验 + 乱码文件名检测，
+  // 把静默半成功/含糊报错变成明确的「请重新备份」。
+
+  /** 滚动跟踪流经解压器的最后 22 字节，收口时校验 EOCD（PK\x05\x06）是否存在 */
+  function _makeZipTailTracker() {
+    var tail = new Uint8Array(22);
+    return {
+      track: function (u8) {
+        if (!u8 || u8.length === 0) return;
+        if (u8.length >= 22) {
+          tail.set(u8.subarray(u8.length - 22));
+        } else {
+          tail.copyWithin(0, u8.length, 22);
+          tail.set(u8, 22 - u8.length);
+        }
+      },
+      hasEocd: function () {
+        return tail[0] === 0x50 && tail[1] === 0x4B && tail[2] === 0x05 && tail[3] === 0x06;
+      },
+    };
+  }
+
+  /** 统计含替换符（U+FFFD）或控制字符的乱码文件名数量——流错位后 fflate 解出的垃圾路径 */
+  function _countGarbledKeys(keys) {
+    var n = 0;
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k.indexOf('\uFFFD') !== -1 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(k)) n++;
+    }
+    return n;
   }
 
   function _showBackupImportDlg() {
@@ -2352,15 +2470,17 @@
     function _importFromCapacitorPath(info) {
       var Filesystem = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Filesystem;
       if (!Filesystem) { _openFilePicker(); return; }
-      // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关 + 屏幕常亮
+      var _token = { cancelled: false }; // 取消令牌：解压/写盘在每个检查点中止
+      // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关（改为二次确认）+ 屏幕常亮
       var dlg = _openLockedProgressDlg({
         id: 'sgBackupImportDlg',
         keepAwake: true,
+        onAttemptClose: _askExitConfirm,
         html:
           '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
           '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
           '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-          '<div id="sgBackupImportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 恢复进行中：点击屏幕其他区域或按返回键不会中断恢复</div>' +
+          '<div id="sgBackupImportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 恢复进行中：点空白或按返回键会先弹确认，不会直接退出</div>' +
           '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>',
       });
       if (!dlg) return;
@@ -2368,8 +2488,38 @@
       var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
       var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
       var hintEl  = dlg.mask.querySelector('#sgBackupImportHint');
-      var _importDone = function () { dlg.setRunning(false); if (hintEl) hintEl.style.display = 'none'; };
+      var _importDone = function () {
+        if (_token.cancelled) return; // 已取消：状态已展示，不再覆盖
+        dlg.setRunning(false);
+        if (hintEl) hintEl.style.display = 'none';
+      };
       if (closeEl) closeEl.addEventListener('click', dlg.close);
+
+      // 点空白/返回键 → 二次确认（进行中才会被触发）
+      function _askExitConfirm() {
+        if (_token.cancelled) return;
+        _confirmLongTaskExit({
+          id: 'sgBackupImportExitConfirm',
+          title: '⚠️ 恢复正在进行中',
+          message: '退出将中断本次恢复。已写入的文件会保留，可稍后重新恢复。',
+          stayText: '继续恢复',
+          quitText: '退出恢复',
+          onConfirm: _cancelImport,
+        });
+      }
+      // 二次确认选「退出恢复」：置取消令牌，解压/写盘在下一个检查点中止。
+      // 已写入 IDB 的文件保留（同 key 覆盖写，不会损坏原有内容），
+      // 资源包记录不会写入，完整性校验会提示「文件不全」并给出重新下载入口。
+      function _cancelImport() {
+        if (_token.cancelled) return;
+        _token.cancelled = true;
+        _restoreGuardUntil = 0; // 解除恢复保护窗口，恢复正常校验
+        dlg.setRunning(false);  // 解除误关保护与屏幕常亮，关闭按钮可用
+        if (hintEl) hintEl.style.display = 'none';
+        if (progEl) progEl.value = 0;
+        if (msgEl) msgEl.textContent = '⏹️ 已取消恢复（已写入的文件保留）';
+        if (closeEl) closeEl.style.display = '';
+      }
 
       // 损坏文件提示（readFile 回落路径使用）
       var failBadFile = function (why) {
@@ -2386,8 +2536,9 @@
       // 流式读取不可用（fetch 失败 / WebView 不支持 Response 流）时回落
       // readFile 整读（大文件有 base64 过桥内存风险，仅兜底）
       var _fallbackReadFile = function () {
-        if (streamDone) return;
+        if (streamDone || _token.cancelled) return;
         Filesystem.readFile({ path: info.path, directory: info.directory }).then(function (res) {
+          if (_token.cancelled) return;
           var b64 = res.data || '';
           if (b64.indexOf('base64,') !== -1) b64 = b64.slice(b64.indexOf('base64,') + 7);
           b64 = b64.replace(/[\s\r\n]+/g, '');
@@ -2417,13 +2568,24 @@
       var writeErr      = null;
       var backupMeta    = null; // ZIP 内 __sg_meta__.json（导出端写入的包记录）
       var unzip         = null;
+      // 截断/乱码检测：跟踪喂给解压器的字节流末尾（EOCD）+ 乱码 key 检查位
+      var _tail = _makeZipTailTracker();
+      var _badKeyChecked = false;
 
       // 恢复保护窗口：从导入开始到全部 pack 记录写入完成，期间禁用
       // verifyIntegrity / _detectEviction（避免半途状态误判驱逐清记录）
       _restoreGuardUntil = Date.now() + 2 * 3600 * 1000; // 上限 2h，由完成/失败路径收口
 
       function tryResolve() {
+        if (_token.cancelled) return; // 已取消：不写包记录、不改完成态
         if (!streamDone || pendingWrites > 0) return;
+        // 乱码文件名检测：流错位后 fflate 会解出含替换符/控制字符的垃圾路径并写进
+        // IDB——这些 key App 按正常路径查不到（表现为「资料错误」），发现即判损坏
+        if (!writeErr && !_badKeyChecked) {
+          _badKeyChecked = true;
+          var _bad = _countGarbledKeys(importedKeys);
+          if (_bad > 0) writeErr = new Error('备份内容损坏（检测到 ' + _bad + ' 个乱码文件名）：请更新 App 后重新备份，再导入新备份文件');
+        }
         if (writeErr) {
           _restoreGuardUntil = 0; // 恢复失败，解除保护
           console.error('[SongResources] 直接恢复失败:', writeErr);
@@ -2582,11 +2744,23 @@
       _ensureImportUnzipper();
 
       function pushChunk(u8, isFinal) {
+        if (_token.cancelled) return;
+        if (u8 && u8.length) _tail.track(u8);
         try { unzip.push(u8, isFinal); } catch (ex) { writeErr = writeErr || ex; streamDone = true; tryResolve(); return; }
-        if (isFinal) { streamDone = true; tryResolve(); }
+        if (isFinal) {
+          // 完整性收口：完整 ZIP 必以 EOCD（PK\x05\x06）结束，fetch 流与 readFile 回落
+          // 共用此收口。缺少即被截断（导出中断/过桥丢字节/读取流提前结束）——此前会
+          // 静默半成功，表象是「只有中文路径包乱码/资料错误」（它们按 IDB 键序排在
+          // ZIP 尾部，恰好全部落在截断区，ASCII 包在头部幸存）
+          if (!writeErr && !_tail.hasEocd()) {
+            writeErr = new Error('备份文件不完整（缺少 ZIP 结束标记）：备份可能在中途损坏或被截断，请更新 App 后重新备份，再导入新备份文件');
+          }
+          streamDone = true; tryResolve();
+        }
       }
 
       function updateProg(readBytes, totalSize) {
+        if (_token.cancelled) return;
         if (totalSize > 0) {
           var pct = Math.min(97, Math.round(readBytes / totalSize * 97));
           if (progEl) progEl.value = pct;
@@ -2617,6 +2791,11 @@
             var readBytes = 0;
             var startedPush = false; // 是否已向解压器推送过数据
             function pump() {
+              if (_token.cancelled) {
+                // 已取消：停止读取并向底层请求取消，避免继续下载/解压
+                try { reader.cancel(); } catch (e2) {}
+                return Promise.resolve();
+              }
               return reader.read().then(function (r) {
                 if (r.done) { pushChunk(new Uint8Array(0), true); return; }
                 startedPush = true;
@@ -2653,30 +2832,58 @@
         var file = input.files && input.files[0];
         document.body.removeChild(input);
         if (!file) return;
-        // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关 + 屏幕常亮
+        var _token = { cancelled: false }; // 取消令牌：分块读取/解压/写盘在检查点中止
+        // 长任务进度弹框：进行中不可被遮罩触摸/返回键误关（改为二次确认）+ 屏幕常亮
         var dlg = _openLockedProgressDlg({
           id: 'sgBackupImportDlg',
           keepAwake: true,
+          onAttemptClose: _askExitConfirm,
           html:
             '<div style="font-size:15px;font-weight:600;margin-bottom:12px">📂 恢复资源</div>' +
             '<div id="sgBackupImportMsg" style="font-size:13px;color:var(--text-muted);margin-bottom:12px">正在读取备份文件…</div>' +
             '<progress id="sgBackupImportProg" max="100" value="0" style="width:100%;margin-bottom:12px"></progress>' +
-            '<div id="sgBackupImportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 恢复进行中：点击屏幕其他区域或按返回键不会中断恢复</div>' +
+            '<div id="sgBackupImportHint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">🔒 恢复进行中：点空白或按返回键会先弹确认，不会直接退出</div>' +
             '<button id="sgBackupImportClose" class="action-btn" style="display:none">关闭</button>',
         });
         if (!dlg) return;
         var msgEl   = dlg.mask.querySelector('#sgBackupImportMsg');
         var progEl  = dlg.mask.querySelector('#sgBackupImportProg');
         var closeEl = dlg.mask.querySelector('#sgBackupImportClose');
+        var hintEl  = dlg.mask.querySelector('#sgBackupImportHint');
         if (closeEl) closeEl.addEventListener('click', dlg.close);
-        _validateAndImport(dlg, msgEl, progEl, closeEl, file);
+
+        // 点空白/返回键 → 二次确认（进行中才会被触发）
+        function _askExitConfirm() {
+          if (_token.cancelled) return;
+          _confirmLongTaskExit({
+            id: 'sgBackupImportExitConfirm',
+            title: '⚠️ 恢复正在进行中',
+            message: '退出将中断本次恢复。已写入的文件会保留，可稍后重新恢复。',
+            stayText: '继续恢复',
+            quitText: '退出恢复',
+            onConfirm: _cancelImport,
+          });
+        }
+        // 二次确认选「退出恢复」：置取消令牌，分块读取在下一个检查点停止
+        function _cancelImport() {
+          if (_token.cancelled) return;
+          _token.cancelled = true;
+          _restoreGuardUntil = 0; // 解除恢复保护窗口，恢复正常校验
+          dlg.setRunning(false);  // 解除误关保护与屏幕常亮，关闭按钮可用
+          if (hintEl) hintEl.style.display = 'none';
+          if (progEl) progEl.value = 0;
+          if (msgEl) msgEl.textContent = '⏹️ 已取消恢复（已写入的文件保留）';
+          if (closeEl) closeEl.style.display = '';
+        }
+
+        _validateAndImport(dlg, msgEl, progEl, closeEl, hintEl, _token, file);
       });
       input.click();
     }
 
     /** 文件选择器路径的前置校验：读头部 4 字节确认是合法 ZIP，避免损坏文件
      *  进入解压流程后抛出无法理解的模糊错误 */
-    function _validateAndImport(dlg, msgEl, progEl, closeEl, file) {
+    function _validateAndImport(dlg, msgEl, progEl, closeEl, hintEl, token, file) {
       var rejectFile = function (why) {
         console.error('[SongResources] 备份文件校验失败:', why);
         dlg.setRunning(false);
@@ -2691,18 +2898,33 @@
         var ok = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4B &&
                  (head[2] === 0x03 || head[2] === 0x05 || head[2] === 0x07);
         if (!ok) { rejectFile('缺少 ZIP 文件头'); return; }
-        _runImport(dlg, msgEl, progEl, closeEl, file);
+        // 尾部校验：完整 ZIP 必以 EOCD（PK\x05\x06）结束。被截断的备份头部仍合法，
+        // 只有尾部能暴露——尾部恰好是中文路径包（按 IDB 键序排在最后）的条目区
+        var tailReader = new FileReader();
+        tailReader.onload = function (ev) {
+          var tail = new Uint8Array(ev.target.result);
+          if (!(tail.length === 22 && tail[0] === 0x50 && tail[1] === 0x4B && tail[2] === 0x05 && tail[3] === 0x06)) {
+            rejectFile('缺少 ZIP 结束标记，导出可能被中断或文件已损坏');
+            return;
+          }
+          _runImport(dlg, msgEl, progEl, closeEl, hintEl, token, file);
+        };
+        tailReader.onerror = function () { rejectFile('文件读取失败'); };
+        tailReader.readAsArrayBuffer(file.slice(file.size - 22));
       };
       reader.onerror = function () { rejectFile('文件读取失败'); };
       reader.readAsArrayBuffer(file.slice(0, 4));
     }
 
-    function _runImport(dlg, msgEl, progEl, closeEl, file) {
+    function _runImport(dlg, msgEl, progEl, closeEl, hintEl, token, file) {
       importBackup(file, function (ratio) {
+        if (token && token.cancelled) return;
         if (progEl) progEl.value = Math.round(ratio * 100);
         if (msgEl) msgEl.textContent = '正在恢复资源… ' + Math.round(ratio * 100) + '%';
-      }).then(function (result) {
+      }, token).then(function (result) {
+        if (token && token.cancelled) return; // 已取消：状态已展示，不覆盖
         dlg.setRunning(false);
+        if (hintEl) hintEl.style.display = 'none';
         if (progEl) progEl.value = 100;
         if (msgEl) msgEl.textContent = '✅ 恢复完成！共恢复 ' + result.packCount + ' 个资源包（' + result.fileCount + ' 个文件）';
         _needsReload = true;
@@ -2716,7 +2938,9 @@
           });
         }).catch(function () {});
       }).catch(function (err) {
+        if (token && token.cancelled) return; // 已取消：状态已展示，不覆盖为错误
         dlg.setRunning(false);
+        if (hintEl) hintEl.style.display = 'none';
         var errMsg = _cleanErrMsg((err && err.message) ? err.message : '恢复失败');
         if (msgEl) msgEl.textContent = '❌ ' + errMsg + '（若提示乱码/解压出错，备份文件可能已损坏，请重新备份后再试）';
         if (closeEl) closeEl.style.display = '';
@@ -3407,7 +3631,7 @@
    * 背压机制：每个文件 entry.push() 后，等 appendFile 完成再处理下一文件。
    * 内存峰值 ≈ 1 个文件大小（而非 ZIP 总大小）。
    */
-  function _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr) {
+  function _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr, token) {
     var Filesystem = win.Capacitor.Plugins.Filesystem;
     var Share = win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.Share;
     // 先写到 EXTERNAL（App 私有外部目录，始终可写，无需额外权限）
@@ -3421,6 +3645,9 @@
     // base64 需 3 字节对齐；跨调用保留 0-2 个余字节
     var remainder = new Uint8Array(0);
     var isFirstWrite = true;
+    // 预期落盘总字节数：写完后与 Filesystem.stat 的磁盘大小比对，任何静默截断
+    //（过桥消息被内核截断/丢弃、appendFile 半途失败未抛错）都会在收口变成明确报错
+    var _bytesQueued = 0;
     // onChunk 同步收集当前文件的输出块
     var pendingChunks = [];
     // 跨文件攒批：不足阈值不落盘，继续攒到下一文件再一并写入，
@@ -3428,7 +3655,10 @@
     // final 时必须强制刷全，保证中央目录完整落盘。
     var BATCH_THRESHOLD = 3 * 1024 * 1024;
 
+    function _cancelled() { return !!(token && token.cancelled); }
+
     function _encodeAndWrite(bytes, isFinal) {
+      if (_cancelled()) return Promise.reject(new Error('已取消备份'));
       var combined;
       if (remainder.length > 0) {
         combined = new Uint8Array(remainder.length + bytes.length);
@@ -3452,11 +3682,13 @@
       // （每次 flush 合并后仍按此值分块过桥），无需再靠加大单块体积省往返。
       var MAX_BRIDGE = 384 * 1024;
       function _writeAt(offset) {
+        if (_cancelled()) return Promise.reject(new Error('已取消备份'));
         if (offset >= encLen) return Promise.resolve();
         var end = offset + MAX_BRIDGE;
         if (end < encLen) end = Math.floor(end / 3) * 3; // 对齐 3 字节
         else end = encLen;
         var b64 = _ab2b64(combined.subarray(offset, end));
+        _bytesQueued += end - offset; // 计入预期落盘字节数（过桥 raw 字节）
         var p;
         if (isFirstWrite && offset === 0) {
           isFirstWrite = false;
@@ -3480,6 +3712,7 @@
     // 每文件结束后由 _buildExportZip 通过 onChunkAsync 触发：
     // 不足阈值时数据留在 pendingChunks 跨文件攒批，达到阈值或 final 才合并写盘
     function _flushPending(isFinal) {
+      if (_cancelled()) return Promise.reject(new Error('已取消备份'));
       var buffered = pendingChunks.reduce(function (s, c) { return s + c.length; }, 0);
       if (!isFinal && buffered < BATCH_THRESHOLD) {
         return Promise.resolve(); // 数据攒住，跨文件继续累积
@@ -3494,11 +3727,13 @@
       return _encodeAndWrite(buf, false);
     }
 
-    _buildExportZip(
-      function (chunk) { pendingChunks.push(chunk.slice()); },
+_buildExportZip(
+      function (chunk) { if (!_cancelled()) pendingChunks.push(chunk.slice()); },
       onProg, selectedIds, filePrefixes,
-      /* onChunkAsync */ function () { return _flushPending(false); }
+      /* onChunkAsync */ function () { return _flushPending(false); },
+      token
     ).then(function () {
+      if (_cancelled()) throw new Error('已取消备份');
       // final：先强制刷全 pendingChunks（中央目录已在其中），刷全调用按
       // 非 final 语义编码（3 字节对齐），可能再留下 0-2 字节余量；
       // 最后一次 isFinal 写入把余量补齐落盘，保证中央目录完整。
@@ -3506,29 +3741,57 @@
         return _encodeAndWrite(new Uint8Array(0), true);
       });
     }).then(function () {
+      if (_cancelled()) throw new Error('已取消备份');
       if (!chosenDir) { onErr(new Error('无法写入外部存储')); return; }
-      var displayPath = savedUri
-        ? decodeURIComponent(savedUri.replace(/^file:\/\//, ''))
-        : chosenDir.path;
+      // 落盘完整性校验：磁盘字节数必须与过桥写入字节数完全一致。不一致说明过桥链路
+      // 静默截断/丢弃了数据（部分 WebView 内核对超长过桥消息的行为），落盘的 ZIP 已
+      // 损坏——尾部条目缺失会让恢复时中文路径包乱码/资料错误（它们按 IDB 键序排在
+      // ZIP 尾部）。宁可此刻明确失败，不留一份「导出成功」的坏备份
+      var _verifyP = Filesystem.stat
+        ? Filesystem.stat({ path: chosenDir.path, directory: chosenDir.directory }).catch(function () { return null; })
+        : Promise.resolve(null);
+      return _verifyP.then(function (st) {
+        if (st && typeof st.size === 'number' && st.size !== _bytesQueued) {
+          throw new Error('备份写入不完整（磁盘 ' + st.size + ' 字节 / 预期 ' + _bytesQueued + ' 字节），备份文件已损坏；请重新备份');
+        }
+        if (!st) console.warn('[SongResources] 导出完成后无法读取文件大小，跳过落盘校验');
+        var displayPath = savedUri
+          ? decodeURIComponent(savedUri.replace(/^file:\/\//, ''))
+          : chosenDir.path;
 
-      // 记录备份信息，供恢复时直接读取（绕过文件选择器路径限制）
-      var backupInfo = { path: chosenDir.path, directory: chosenDir.directory, uri: savedUri, filename: filename, ts: Date.now() };
-      try { localStorage.setItem('cx_last_backup_info', JSON.stringify(backupInfo)); } catch(e) {}
+        // 记录备份信息，供恢复时直接读取（绕过文件选择器路径限制）
+        var backupInfo = { path: chosenDir.path, directory: chosenDir.directory, uri: savedUri, filename: filename, ts: Date.now() };
+        try { localStorage.setItem('cx_last_backup_info', JSON.stringify(backupInfo)); } catch(e) {}
 
-      var isPrivatePath = displayPath.indexOf('/Android/data/') !== -1;
-      var shareHint = isPrivatePath
-        ? '<br><small style="color:#e67e22">⚠️ 文件在 App 私有目录，恢复时请点"直接恢复"；或通过分享移到下载文件夹后再用文件选择恢复</small>'
-        : '<br><small style="color:#888">可通过下方分享按钮发送到微信/QQ等位置，或在"下载"文件夹选取恢复</small>';
+        var isPrivatePath = displayPath.indexOf('/Android/data/') !== -1;
+        var shareHint = isPrivatePath
+          ? '<br><small style="color:#e67e22">⚠️ 文件在 App 私有目录，恢复时请点"直接恢复"；或通过分享移到下载文件夹后再用文件选择恢复</small>'
+          : '<br><small style="color:#888">可通过下方分享按钮发送到微信/QQ等位置，或在"下载"文件夹选取恢复</small>';
 
-      var successMsg = '✅ 已保存到' + chosenDir.label +
-        '<br><small style="word-break:break-all;user-select:all;font-size:11px">' + displayPath + '</small>' +
-        shareHint;
-      if (Share && savedUri) {
-        onDone(successMsg, { type: 'native', uri: savedUri, filename: filename });
-      } else {
-        onDone(successMsg);
+        var successMsg = '✅ 已保存到' + chosenDir.label +
+          '<br><small style="word-break:break-all;user-select:all;font-size:11px">' + displayPath + '</small>' +
+          shareHint;
+        if (Share && savedUri) {
+          onDone(successMsg, { type: 'native', uri: savedUri, filename: filename });
+        } else {
+          onDone(successMsg);
+        }
+      });
+    }).catch(function (err) {
+      if (_cancelled()) {
+        // 取消：删除已落盘的部分备份文件，避免留下一截打不开的 ZIP
+        var _cleanup = Promise.resolve();
+        if (chosenDir) {
+          try {
+            _cleanup = Filesystem.deleteFile({ path: chosenDir.path, directory: chosenDir.directory })
+              .catch(function () { /* 文件可能尚未创建，忽略 */ });
+          } catch (e) {}
+        }
+        _cleanup.then(function () { onErr(new Error('已取消备份')); });
+        return;
       }
-    }).catch(onErr);
+      onErr(err);
+    });
   }
 
   /**
@@ -3538,8 +3801,10 @@
    * 返回 Promise<void>（zip.end() final 后 resolve）
    *
    * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
+   * token（可选）：{cancelled:boolean} 取消令牌。每处理下一个文件前检查，
+   * 已取消则直接 reject('已取消备份')，不再投递任何数据给下游写盘。
    */
-  function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes, onChunkAsync) {
+  function _buildExportZip(onChunk, onProgress, selectedPackIds, filePrefixes, onChunkAsync, token) {
     var manifestPacks = [];
     return getManifest().then(function (m) {
       manifestPacks = (m && m.packs) || [];
@@ -3601,6 +3866,7 @@
 
         var zip = new win.fflate.Zip(function (err, chunk, final) {
           if (err) { reject(err); return; }
+          if (token && token.cancelled) { reject(new Error('已取消备份')); return; }
           onChunk(chunk);
           if (final) {
             // 有背压模式：先写盘再 resolve（中央目录 chunk 已进入 pendingChunks）
@@ -3628,6 +3894,7 @@
         var nextP = total > 0 ? idbGet(STORE_FILES, data.fileKeys[0]) : null;
 
         function nextFile() {
+          if (token && token.cancelled) { reject(new Error('已取消备份')); return; }
           if (i >= total) {
             if (metaEntry) {
               var me = new win.fflate.ZipPassThrough('__sg_meta__.json');
@@ -3642,6 +3909,7 @@
           var curP = nextP || idbGet(STORE_FILES, key); // 命中预读则直接取结果
           nextP = (i < total) ? idbGet(STORE_FILES, data.fileKeys[i]) : null;
           curP.then(function (buf) {
+            if (token && token.cancelled) { reject(new Error('已取消备份')); return; }
             if (buf) {
               var entry = new win.fflate.ZipPassThrough(key);
               zip.add(entry);
@@ -3670,12 +3938,13 @@
    * 内部使用 _buildExportZip 流式打包；内存峰值约 = ZIP 总大小
    * （优化前 JSZip 约为 2× 文件总大小）。
    */
-  function exportBackup(onProgress, selectedPackIds, filePrefixes) {
+  function exportBackup(onProgress, selectedPackIds, filePrefixes, token) {
     var chunks = [];
     // 关键：fflate.Zip 的输出回调复用内部缓冲，chunk 视图在下一轮输出后被覆盖。
     // 必须立即复制（实测：直接持引用会产出全部内容损坏的备份 zip，
     // 恢复后文件乱码/不可用）。此路径内存峰值仍为 ZIP 总大小。
-    return _buildExportZip(function (chunk) { chunks.push(chunk.slice()); }, onProgress, selectedPackIds, filePrefixes).then(function () {
+    return _buildExportZip(function (chunk) { chunks.push(chunk.slice()); }, onProgress, selectedPackIds, filePrefixes, null, token).then(function () {
+      if (token && token.cancelled) { chunks = null; throw new Error('已取消备份'); }
       var blob = new Blob(chunks, { type: 'application/zip' });
       chunks = null;
       return blob;
@@ -3690,7 +3959,7 @@
    * 写完后立即释放引用。内存峰值：约 1× ZIP 大小 + 1 文件大小
    * （优化前约 3× ZIP：file buf + JSZip 内部 + entries[] 全积累）。
    */
-  function importBackup(file, onProgress) {
+  function importBackup(file, onProgress, token) {
     return ensureUnzipper().then(function () {
       return new Promise(function (resolve, reject) {
         var fileCount     = 0;
@@ -3701,13 +3970,37 @@
         var fileSize      = file.size;
         var bytesRead     = 0;
         var backupMeta    = null; // ZIP 内 __sg_meta__.json（导出端写入的包记录）
+        var cancelled     = false;
+        // 截断/乱码检测：跟踪喂给解压器的字节流末尾（EOCD）+ 乱码 key 检查位
+        var _tail = _makeZipTailTracker();
+        var _badKeyChecked = false;
+
+        // 取消检查点：分块读取的每个边界都调用，取消后立即 reject 并停止投递数据
+        function _checkCancel() {
+          if (cancelled) return true;
+          if (token && token.cancelled) {
+            cancelled = true;
+            _restoreGuardUntil = 0; // 解除恢复保护窗口，恢复正常校验
+            reject(new Error('已取消恢复'));
+            return true;
+          }
+          return false;
+        }
 
         // 恢复保护窗口：从导入开始到全部 pack 记录写入完成，期间禁用
         // verifyIntegrity / _detectEviction（避免半途状态误判驱逐清记录）
         _restoreGuardUntil = Date.now() + 2 * 3600 * 1000; // 上限 2h，由下方完成/失败路径收口
 
         function tryResolve() {
+          if (cancelled) return; // 已取消：不写包记录、不改完成态
           if (!streamDone || pendingWrites > 0) return;
+          // 乱码文件名检测：流错位产生的垃圾路径写进 IDB 后 App 按正常路径查不到
+          //（表现为「资料错误」），发现即判损坏并提示重新备份
+          if (!writeErr && !_badKeyChecked) {
+            _badKeyChecked = true;
+            var _bad = _countGarbledKeys(importedKeys);
+            if (_bad > 0) writeErr = new Error('备份内容损坏（检测到 ' + _bad + ' 个乱码文件名）：请更新 App 后重新备份，再导入新备份文件');
+          }
           if (writeErr) {
             _restoreGuardUntil = 0; // 恢复失败，解除保护
             reject(writeErr);
@@ -3787,6 +4080,7 @@
           var fChunks = [];
 
           f.ondata = function (err, data, final) {
+            if (cancelled) return; // 已取消：丢弃剩余解压数据，不再写 IDB
             if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
             fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
             if (final) {
@@ -3831,6 +4125,7 @@
         var offset = 0;
 
         function readNextChunk() {
+          if (_checkCancel()) return;
           if (offset >= fileSize) {
             streamDone = true;
             tryResolve();
@@ -3843,10 +4138,13 @@
 
           var reader = new FileReader();
           reader.onload = function (e) {
+            if (_checkCancel()) return;
             bytesRead += e.target.result.byteLength;
             if (onProgress && fileSize) onProgress(Math.min(0.97, bytesRead / fileSize));
+            var _u8 = new Uint8Array(e.target.result);
+            _tail.track(_u8);
             try {
-              unzip.push(new Uint8Array(e.target.result), isFinal);
+              unzip.push(_u8, isFinal);
             } catch (ex) {
               if (!writeErr) writeErr = ex;
               streamDone = true;
@@ -3854,6 +4152,12 @@
               return;
             }
             if (isFinal) {
+              // 完整性收口：完整 ZIP 必以 EOCD（PK\x05\x06）结束。缺少即被截断
+              //（导出中断/过桥丢字节）——静默半成功的表象是「只有中文路径包乱码/
+              // 资料错误」：它们按 IDB 键序恰排在 ZIP 尾部，ASCII 包在头部幸存
+              if (!writeErr && !_tail.hasEocd()) {
+                writeErr = new Error('备份文件不完整（缺少 ZIP 结束标记）：备份可能在中途损坏或被截断，请更新 App 后重新备份，再导入新备份文件');
+              }
               streamDone = true;
               tryResolve();
             } else {

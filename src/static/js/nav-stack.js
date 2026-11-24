@@ -32,9 +32,9 @@
 
         if (isCapacitor()) {
             window.Capacitor.Plugins.App.addListener('backButton', function() {
-                // 长任务锁定期（备份/恢复进行中）：返回键整体吸收，不发起 history 导航，
-                // 防止快速连按导致位移叠加穿透栈顶守卫
+                // 长任务锁定期（备份/恢复进行中）：不发起 history 导航，改由锁回调弹二次确认
                 if (window.CX && window.CX.backStack && window.CX.backStack.isLocked && window.CX.backStack.isLocked()) {
+                    if (window.CX.backStack.triggerLockedBack) window.CX.backStack.triggerLockedBack();
                     return;
                 }
                 // backStack 有内容，说明某个弹框/面板注册了关闭回调
@@ -81,8 +81,9 @@
     function initHomePage() {
         if (isCapacitor()) {
             window.Capacitor.Plugins.App.addListener('backButton', function() {
-                // 长任务锁定期（备份/恢复进行中）：返回键整体吸收，不发起 history 导航
+                // 长任务锁定期（备份/恢复进行中）：不发起 history 导航，改由锁回调弹二次确认
                 if (window.CX && window.CX.backStack && window.CX.backStack.isLocked && window.CX.backStack.isLocked()) {
+                    if (window.CX.backStack.triggerLockedBack) window.CX.backStack.triggerLockedBack();
                     return;
                 }
                 if (window.CX && window.CX.backStack && window.CX.backStack.size() > 0) {

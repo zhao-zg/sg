@@ -195,7 +195,8 @@
     window.CX = window.CX || {};
     var _stack = [];
     var _skip = 0;
-    var _lockCount = 0; // 长任务锁：>0 时 backButton 监听器整体吸收返回键，不发起 history 导航
+    var _lockCount = 0; // 长任务锁：>0 时 backButton 监听器不发 history 导航，改由锁回调弹二次确认
+    var _lockHandler = null; // 锁定期返回键回调（长任务弹框注册，用于触发「继续/退出」确认）
     window.addEventListener('popstate', function() {
         if (_skip > 0) { _skip--; return; }
         if (_stack.length > 0) {
@@ -230,9 +231,14 @@
         },
         // 长任务锁（备份/恢复等）：锁定期间 backButton 监听器直接吸收返回键，
         // 不调 history.back()——避免快速连按时多次 back() 位移叠加穿透栈顶守卫。
-        lock: function() { _lockCount++; },
-        unlock: function() { _lockCount = Math.max(0, _lockCount - 1); },
-        isLocked: function() { return _lockCount > 0; }
+        // handler 可选：返回键到来时触发二次确认（如「继续备份 / 退出备份」）。
+        lock: function(handler) { _lockCount++; if (typeof handler === 'function') _lockHandler = handler; },
+        unlock: function() {
+            _lockCount = Math.max(0, _lockCount - 1);
+            if (_lockCount === 0) _lockHandler = null;
+        },
+        isLocked: function() { return _lockCount > 0; },
+        triggerLockedBack: function() { if (_lockHandler) { try { _lockHandler(); } catch (e) {} } }
     };
 
     // ── CX.lockOverlayScroll：弹框遮罩层防滚动穿透 + 防点击穿透（通用工具）──
