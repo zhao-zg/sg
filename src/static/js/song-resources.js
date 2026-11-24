@@ -2419,8 +2419,8 @@
         pickerPromise.then(function (fileHandle) {
           if (msgEl) msgEl.textContent = '正在准备数据…';
           return fileHandle.createWritable().then(function (writer) {
-            // fflate.Zip 输出缓冲会被内部复用，必须复制后交给 writer，
-            // 否则写入盘的是最终状态被覆盖后的坏数据（实测复现）
+            // 写入端拿到的是本模块 ZIP 写入器新建的缓冲，仍复制一份交给 FileSystem
+            // writer，避免与后续输出共享引用
             return _buildExportZip(function (chunk) { writer.write(chunk.slice()); }, onProg, selectedIds, filePrefixes, null, _token)
               .then(function () { return writer.close(); })
               .catch(function (e) {
@@ -2751,7 +2751,7 @@
           var fChunks = [];
 
           f.ondata = function (err, data, final) {
-            if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+            if (err) { if (!writeErr) writeErr = new Error('备份内容解析失败（条目数据结构不符合 ZIP 规范）：这类备份多由旧版本导出，请更新 App 后重新备份再导入'); return; }
             fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
             if (final) {
               var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
@@ -3865,11 +3865,172 @@ _buildExportZip(
     });
   }
 
+  // ── 标准 ZIP 写入器（STORE 不压缩）────────────────────────────────────────
+  //
+  // 为什么不再用 fflate.Zip + ZipPassThrough：它写出的条目是「数据描述符」格式——
+  // 本地头里 csize/usize 留 0 并置 bit3，真实大小放在条目数据之后的描述符里。
+  // 这类 ZIP 的流式解析器（含 fflate.Unzip、archiver 产出的线上资源包同理）只能
+  // 扫描流内的 ZIP 签名来判定条目边界：条目数据里一旦出现 PK\x03\x04，解析立刻
+  // 错位，其后所有条目损坏（实测「唱诗人选辑/…/06 约翰一书五章二十至二十一节.mp3」
+  // 第 2,985,804 字节正好是这 4 个字节，导致 1.05GB 备份导入固定在中途失败）。
+  // 本写入器把真实 crc/大小直接写进本地头、不置 bit3，任何读取实现（含第三方
+  // 解压工具）都能确定性切分，与条目内容无关。顺带补上 ZIP64（>4GB 偏移 /
+  // >65535 条目），fflate 写端不产出 ZIP64，超大备份此前的偏移是会溢出的。
+  // 复用本文件既有的 CRC32 实现（_crc32，下载校验同一份），避免重复建表
+
+  function _dosDateTime(d) {
+    return {
+      time: ((d.getHours() & 31) << 11) | ((d.getMinutes() & 63) << 5) | ((d.getSeconds() >> 1) & 31),
+      date: (((d.getFullYear() - 1980) & 127) << 9) | (((d.getMonth() + 1) & 15) << 5) | (d.getDate() & 31),
+    };
+  }
+
   /**
-   * 内部：流式构建备份 ZIP（fflate.Zip + ZipPassThrough，STORE 无压缩）。
-   * onChunk(chunk: Uint8Array) — fflate 每生成一段输出时调用（可直接写文件流）
+   * 流式 ZIP 写入器：add(name, bytes) 逐条写出，finish() 写中央目录与结束记录。
+   * onChunk 收到的 Uint8Array 是新建的，可安全持引用（写盘侧仍按需复制）。
+   */
+  function _createZipWriter(onChunk) {
+    var enc = new TextEncoder();
+    var entries = [];
+    var offset = 0;
+    var dt = _dosDateTime(new Date());
+
+    function emit(u8) {
+      if (!u8 || !u8.length) return;
+      offset += u8.length;
+      onChunk(u8);
+    }
+
+    function writeU64(dv, pos, v) {
+      var lo = v >>> 0;
+      var hi = Math.floor(v / 4294967296);
+      dv.setUint32(pos, lo, true);
+      dv.setUint32(pos + 4, hi, true);
+    }
+
+    function add(name, bytes) {
+      var nameBytes = enc.encode(name);
+      var size = bytes.length;
+      var crc = _crc32(bytes);
+      var size64 = size >= 0xFFFFFFFF;   // 单条目 >4GB 才需要（正常资源远达不到，留作兜底）
+      var localOffset = offset;
+      var extraLen = size64 ? 20 : 0;
+
+      var hdr = new Uint8Array(30 + nameBytes.length + extraLen);
+      var dv = new DataView(hdr.buffer);
+      dv.setUint32(0, 0x04034b50, true);          // 本地文件头签名
+      dv.setUint16(4, size64 ? 45 : 20, true);    // version needed（45 = ZIP64）
+      dv.setUint16(6, 0x0800, true);              // UTF-8 文件名；不置 bit3（无数据描述符）
+      dv.setUint16(8, 0, true);                   // 压缩方法 0 = STORE
+      dv.setUint16(10, dt.time, true);
+      dv.setUint16(12, dt.date, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, size64 ? 0xFFFFFFFF : size, true); // csize
+      dv.setUint32(22, size64 ? 0xFFFFFFFF : size, true); // usize
+      dv.setUint16(26, nameBytes.length, true);
+      dv.setUint16(28, extraLen, true);
+      hdr.set(nameBytes, 30);
+      if (extraLen) {
+        var p = 30 + nameBytes.length;
+        dv.setUint16(p, 0x0001, true);      // ZIP64 extended information
+        dv.setUint16(p + 2, 16, true);
+        writeU64(dv, p + 4, size);          // usize
+        writeU64(dv, p + 12, size);         // csize
+      }
+      emit(hdr);
+      emit(bytes);
+      entries.push({ nameBytes: nameBytes, crc: crc, size: size, offset: localOffset, size64: size64, off64: localOffset >= 0xFFFFFFFF });
+    }
+
+    function finish() {
+      var cdStart = offset;
+      for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        // ZIP64 扩展字段：仅把溢出的字段放进 extra，未溢出的保持 32 位真实值
+        var extraLen = 0;
+        if (e.size64) extraLen += 16;
+        if (e.off64) extraLen += 8;
+        if (extraLen) extraLen += 4;
+
+        var cd = new Uint8Array(46 + e.nameBytes.length + extraLen);
+        var dv = new DataView(cd.buffer);
+        dv.setUint32(0, 0x02014b50, true);                     // 中央目录项签名
+        dv.setUint16(4, 0x0014, true);                         // version made by (DOS, 2.0)
+        dv.setUint16(6, (e.size64 || e.off64) ? 45 : 20, true); // version needed
+        dv.setUint16(8, 0x0800, true);                         // flags（UTF-8，无 bit3）
+        dv.setUint16(10, 0, true);                             // method STORE
+        dv.setUint16(12, dt.time, true);
+        dv.setUint16(14, dt.date, true);
+        dv.setUint32(16, e.crc, true);
+        dv.setUint32(20, e.size64 ? 0xFFFFFFFF : e.size, true); // csize
+        dv.setUint32(24, e.size64 ? 0xFFFFFFFF : e.size, true); // usize
+        dv.setUint16(28, e.nameBytes.length, true);
+        dv.setUint16(30, extraLen, true);
+        dv.setUint16(32, 0, true);                              // comment length
+        dv.setUint16(34, 0, true);                              // disk number start
+        dv.setUint16(36, 0, true);                              // internal attrs
+        dv.setUint32(38, 0, true);                              // external attrs
+        dv.setUint32(42, e.off64 ? 0xFFFFFFFF : e.offset, true); // 本地头偏移
+        cd.set(e.nameBytes, 46);
+        if (extraLen) {
+          var p = 46 + e.nameBytes.length;
+          dv.setUint16(p, 0x0001, true);
+          dv.setUint16(p + 2, extraLen - 4, true);
+          var zp = p + 4;
+          if (e.size64) { writeU64(dv, zp, e.size); writeU64(dv, zp + 8, e.size); zp += 16; }
+          if (e.off64) { writeU64(dv, zp, e.offset); }
+        }
+        emit(cd);
+      }
+      var cdSize = offset - cdStart;
+      var total = entries.length;
+      var needZip64 = total > 0xFFFF || cdStart >= 0xFFFFFFFF || cdSize >= 0xFFFFFFFF;
+
+      if (needZip64) {
+        var z64Off = offset;
+        var z64 = new Uint8Array(56);
+        var dz = new DataView(z64.buffer);
+        dz.setUint32(0, 0x06064b50, true);
+        writeU64(dz, 4, 44);                 // 本记录剩余字节数
+        dz.setUint16(12, 45, true);          // version made by
+        dz.setUint16(14, 45, true);          // version needed
+        dz.setUint32(16, 0, true);           // 本磁盘号
+        dz.setUint32(20, 0, true);           // 中央目录起始磁盘
+        writeU64(dz, 24, total);
+        writeU64(dz, 32, total);
+        writeU64(dz, 40, cdSize);
+        writeU64(dz, 48, cdStart);
+        emit(z64);
+        var loc = new Uint8Array(20);
+        var dl = new DataView(loc.buffer);
+        dl.setUint32(0, 0x07064b50, true);
+        dl.setUint32(4, 0, true);
+        writeU64(dl, 8, z64Off);
+        dl.setUint32(16, 1, true);
+        emit(loc);
+      }
+
+      var eocd = new Uint8Array(22);
+      var de = new DataView(eocd.buffer);
+      de.setUint32(0, 0x06054b50, true);
+      de.setUint16(4, 0, true);
+      de.setUint16(6, 0, true);
+      de.setUint16(8, needZip64 ? 0xFFFF : total, true);
+      de.setUint16(10, needZip64 ? 0xFFFF : total, true);
+      de.setUint32(12, needZip64 ? 0xFFFFFFFF : cdSize, true);
+      de.setUint32(16, needZip64 ? 0xFFFFFFFF : cdStart, true);
+      de.setUint16(20, 0, true);
+      emit(eocd);
+    }
+
+    return { add: add, finish: finish };
+  }
+
+  /**
+   * 内部：流式构建备份 ZIP（本地头写真实 crc/大小，标准格式，无数据描述符）。
+   * onChunk(chunk: Uint8Array) — 每生成一段输出时调用（可直接写文件流）
    * onProgress(0~1)           — 可选进度回调
-   * 返回 Promise<void>（zip.end() final 后 resolve）
+   * 返回 Promise<void>（finish() 写完中央目录后 resolve）
    *
    * 逐文件从 IDB 读取并立即释放，内存峰值约 = 当前文件大小。
    * token（可选）：{cancelled:boolean} 取消令牌。每处理下一个文件前检查，
@@ -3935,15 +4096,9 @@ _buildExportZip(
         var total = data.fileKeys.length;
         var i     = 0;
 
-        var zip = new win.fflate.Zip(function (err, chunk, final) {
-          if (err) { reject(err); return; }
-          if (token && token.cancelled) { reject(new Error('已取消备份')); return; }
+        var _zip = _createZipWriter(function (chunk) {
+          if (token && token.cancelled) return;   // 已取消：不再向写盘侧投递数据
           onChunk(chunk);
-          if (final) {
-            // 有背压模式：先写盘再 resolve（中央目录 chunk 已进入 pendingChunks）
-            if (onChunkAsync) { onChunkAsync().then(resolve).catch(reject); }
-            else { resolve(); }
-          }
         });
 
         // 备份元数据：把包记录直接写进 ZIP，恢复端无需依赖清单下载
@@ -3968,12 +4123,13 @@ _buildExportZip(
           if (token && token.cancelled) { reject(new Error('已取消备份')); return; }
           if (i >= total) {
             if (metaEntry) {
-              var me = new win.fflate.ZipPassThrough('__sg_meta__.json');
-              zip.add(me);
-              me.push(metaEntry.bytes, true);
+              _zip.add('__sg_meta__.json', metaEntry.bytes);
               metaEntry = null;
             }
-            zip.end();
+            _zip.finish();
+            // 背压模式：中央目录/结束记录已进入 pendingChunks，先写盘再 resolve
+            if (onChunkAsync) { onChunkAsync().then(resolve).catch(reject); }
+            else { resolve(); }
             return;
           }
           var key = data.fileKeys[i++];
@@ -3982,9 +4138,7 @@ _buildExportZip(
           curP.then(function (buf) {
             if (token && token.cancelled) { reject(new Error('已取消备份')); return; }
             if (buf) {
-              var entry = new win.fflate.ZipPassThrough(key);
-              zip.add(entry);
-              entry.push(new Uint8Array(buf), true);
+              _zip.add(key, new Uint8Array(buf));
               buf = null; // 立即释放
             }
             if (onProgress) onProgress(i / total * 0.97);
@@ -4011,9 +4165,8 @@ _buildExportZip(
    */
   function exportBackup(onProgress, selectedPackIds, filePrefixes, token) {
     var chunks = [];
-    // 关键：fflate.Zip 的输出回调复用内部缓冲，chunk 视图在下一轮输出后被覆盖。
-    // 必须立即复制（实测：直接持引用会产出全部内容损坏的备份 zip，
-    // 恢复后文件乱码/不可用）。此路径内存峰值仍为 ZIP 总大小。
+    // 关键：写盘侧一律复制一份再持引用（Buffer 可能来自 IDB、也可能被后续复用），
+    // 此路径内存峰值仍为 ZIP 总大小。
     return _buildExportZip(function (chunk) { chunks.push(chunk.slice()); }, onProgress, selectedPackIds, filePrefixes, null, token).then(function () {
       if (token && token.cancelled) { chunks = null; throw new Error('已取消备份'); }
       var blob = new Blob(chunks, { type: 'application/zip' });
@@ -4152,7 +4305,7 @@ _buildExportZip(
 
           f.ondata = function (err, data, final) {
             if (cancelled) return; // 已取消：丢弃剩余解压数据，不再写 IDB
-            if (err) { if (!writeErr) writeErr = new Error('解压 ' + name + ' 失败'); return; }
+            if (err) { if (!writeErr) writeErr = new Error('备份内容解析失败（条目数据结构不符合 ZIP 规范）：这类备份多由旧版本导出，请更新 App 后重新备份再导入'); return; }
             fChunks.push(new Uint8Array(data.buffer, data.byteOffset, data.length));
             if (final) {
               var total = fChunks.reduce(function (s, c) { return s + c.length; }, 0);
