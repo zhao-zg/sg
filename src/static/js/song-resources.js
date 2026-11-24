@@ -2214,7 +2214,13 @@
           id: 'sgBackupSelectDlg',
           html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
             '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的资源<br><small style="font-weight:400;color:var(--text-muted)">可多选，默认全选；全部备份一次带走</small></div>' +
-            '<div style="max-height:220px;overflow-y:auto;margin-bottom:12px">' + checkboxRows + '</div>' +
+            // 主控行：反映子项状态（全选=勾选 / 部分=半选 / 全不选=空），点击一键全选或取消全选
+            '<label id="sgBackupSelAll" style="display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;border-bottom:1px solid var(--border)">' +
+              '<input type="checkbox" id="sgBackupSelAllChk" style="width:16px;height:16px">' +
+              '<span style="font-size:13px;font-weight:600">全选</span>' +
+              '<span id="sgBackupSelCount" style="font-size:12px;color:var(--text-muted);margin-left:auto"></span>' +
+            '</label>' +
+            '<div style="max-height:220px;overflow-y:auto;margin-bottom:12px;padding-top:4px">' + checkboxRows + '</div>' +
             '<div style="display:flex;gap:8px">' +
               '<button id="sgBackupSelCancel" class="action-btn" style="flex:1">取消</button>' +
               '<button id="sgBackupSelOk" class="action-btn primary" style="flex:1">开始备份</button>' +
@@ -2222,6 +2228,26 @@
           '</div>',
         });
         if (!dlgSel) return;
+        // ── 全选/取消全选：主控勾选框只作状态展示与一键切换，子项变化反向同步 ──
+        var _allChk  = dlgSel.mask.querySelector('#sgBackupSelAllChk');
+        var _countEl = dlgSel.mask.querySelector('#sgBackupSelCount');
+        function _updSelState() {
+          var _chks = dlgSel.mask.querySelectorAll('.sg-backup-chk');
+          var _n = 0;
+          for (var _i = 0; _i < _chks.length; _i++) if (_chks[_i].checked) _n++;
+          _allChk.checked = _n === _chks.length;
+          _allChk.indeterminate = _n > 0 && _n < _chks.length; // 部分选中显示半选态
+          if (_countEl) _countEl.textContent = _n + '/' + _chks.length;
+        }
+        _allChk.addEventListener('change', function () {
+          var _chks = dlgSel.mask.querySelectorAll('.sg-backup-chk');
+          for (var _i = 0; _i < _chks.length; _i++) _chks[_i].checked = _allChk.checked;
+          _updSelState();
+        });
+        dlgSel.mask.addEventListener('change', function (e) {
+          if (e.target && e.target.classList && e.target.classList.contains('sg-backup-chk')) _updSelState();
+        });
+        _updSelState();
         dlgSel.mask.querySelector('#sgBackupSelCancel').addEventListener('click', dlgSel.close);
         dlgSel.mask.querySelector('#sgBackupSelOk').addEventListener('click', function () {
           var checkedEls = dlgSel.mask.querySelectorAll('.sg-backup-chk:checked');
