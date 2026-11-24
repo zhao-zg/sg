@@ -600,15 +600,23 @@
             return;
           }
           if (onProgress) onProgress(0.97, 0, 'write');
-          idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null })
+          // 落记录前最终数量核对：截断若恰好落在条目边界，fflate 不会抛错，
+          // 已写文件保留但数量不足——不达标就不写「已下载」，保留 checkpoint 供续传
+          _assertPackComplete(pack)
+            .then(function () {
+              return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null });
+            })
             .then(function () { return idbDelPartial(pack.id); })
             .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); })
-            .catch(reject);
+            .catch(function (e) { _saveCheckpoint(); reject(e); });
         }
 
         // ── fflate.Unzip 流式解压 ──
         var unzip = new win.fflate.Unzip();
         unzip.register(win.fflate.UnzipInflate);
+        // 截断检测：跟踪数据流末尾 22 字节，流结束时校验 EOCD 结束标记（PK\x05\x06）。
+        // 与备份导入同款：截断落在条目边界/文件头中间时 fflate 不抛错，会静默半成功
+        var _tail = _makeZipTailTracker();
 
         unzip.onfile = function (file) {
           var name = file.name.replace(/^\/+/, '');
@@ -674,7 +682,14 @@
           if (!r.body) {
             if (onProgress) onProgress(0.2);
             return r.arrayBuffer().then(function (buf) {
-              try { unzip.push(new Uint8Array(buf), true); buf = null; }
+              var _u8 = new Uint8Array(buf);
+              _tail.track(_u8);
+              // 完整性收口：完整 ZIP 必以 EOCD 结束。缺失即被截断（网络中断/边缘缓存
+              // 截断等），抛错走 checkpoint 续传，绝不能静默半成功并写「已下载」
+              if (!_tail.hasEocd()) {
+                throw new Error('下载数据不完整（缺少 ZIP 结束标记），已保留断点，可重试续传');
+              }
+              try { unzip.push(_u8, true); _u8 = null; buf = null; }
               catch (e) { fatalErr = e; }
               if (watchdog) watchdog.stop();
               merged.dispose();
@@ -687,6 +702,11 @@
             return reader.read().then(function (result) {
               if (result.done) {
                 if (watchdog) watchdog.stop();
+                // 完整性收口（同备份导入）：完整 ZIP 必以 EOCD 结束；缺失即被截断，
+                // 抛出后由 pump().catch 统一处理：冷却切源 + 保存 checkpoint + 拒绝
+                if (!_tail.hasEocd()) {
+                  throw new Error('下载数据不完整（缺少 ZIP 结束标记），已保留断点，可重试续传');
+                }
                 try { unzip.push(new Uint8Array(0), true); }
                 catch (e) { if (!fatalErr) fatalErr = e; }
                 pumpDone = true; tryResolve();
@@ -699,6 +719,7 @@
               var now = Date.now(), dt = now - _spT0;
               if (dt >= 700) { _spKBs = Math.round(_spBytes / dt * 1000 / 1024); _spBytes = 0; _spT0 = now; }
               if (onProgress && contentLength) onProgress(received / contentLength * 0.95, _spKBs, 'download');
+              _tail.track(chunk);
               try { unzip.push(chunk); }
               catch (e) { fatalErr = e; pumpDone = true; _saveCheckpoint(); tryResolve(); return; }
               return pump();
@@ -977,8 +998,11 @@
         }).sort(function (a, b) { return a.localHeaderOffset - b.localHeaderOffset; });
 
         if (needed.length === 0) {
-          // 全部已提取，只需写 STORE_PACKS 记录
-          return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null })
+          // 全部已提取，只需写 STORE_PACKS 记录（先做数量核对：跳过集可能含旧版本残留）
+          return _assertPackComplete(pack)
+            .then(function () {
+              return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null });
+            })
             .then(function () { return idbDelPartial(pack.id); })
             .then(function () { if (onProgress) onProgress(1, 0, 'done'); });
         }
@@ -1154,7 +1178,11 @@
                   return Promise.reject(writeErr);
                 }
                 if (onProgress) onProgress(0.97, 0, 'write');
-                return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null })
+                // 落记录前最终数量核对（同流式路径）：不达标不写「已下载」，保留 checkpoint
+                return _assertPackComplete(pack)
+                  .then(function () {
+                    return idbPut(STORE_PACKS, pack.id, { packId: pack.id, installedAt: Date.now(), version: pack.version || null });
+                  })
                   .then(function () { return idbDelPartial(pack.id); })
                   .then(function () { if (onProgress) onProgress(1, 0, 'done'); resolve(); });
               }
@@ -1697,6 +1725,20 @@
         };
         req.onerror = function () { reject(req.error); };
       });
+    });
+  }
+
+  /** 落「已下载」记录前的最终数量核对：已解压文件数必须达到清单 fileCount。
+   *  Range 路径逐条目 CRC 已保证内容正确，但 checkpoint/修复跳过集可能基于旧版本
+   *  残留文件；流式路径截断若恰好落在条目边界，fflate 不会抛错——统一在此兜底：
+   *  不达标就不写「已下载」记录并保留 checkpoint（供续传补齐），避免状态与实际不符。 */
+  function _assertPackComplete(pack) {
+    var expect = pack.fileCount || 0;
+    if (!expect) return Promise.resolve(); // 旧清单无 fileCount，退回宽松口径
+    return _packInstalledCount(pack).then(function (n) {
+      if (n < expect) {
+        throw new Error('下载不完整（文件数 ' + n + '/' + expect + '），已保留断点，可重试续传补齐');
+      }
     });
   }
 
