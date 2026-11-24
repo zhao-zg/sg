@@ -28,16 +28,32 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   // 清理旧版静态缓存桶 cx-main-*（保留当前版本桶），避免缓存优先命中旧版资源
   // 数据桶 cx-data-* 由页面 pwaCache 管理，此处不触碰
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
+  // 同时清扫历史遗留的资源包副本：早期版本会把 /r2-packs/*.zip（最大 1.5GB）写进
+  // cx-main-* 桶，与 IndexedDB 里已解压的文件重复占用一倍磁盘，且删除资源包时不会
+  // 被清理（见 fetch handler 中 /r2-packs/ 放行说明）。升级到本版本时一次性删除。
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(
         keys
           .filter(k => (k === 'cx-main' || k.indexOf('cx-main-') === 0) && k !== CACHE_NAME)
           .map(k => caches.delete(k))
-      ))
-      .catch(() => {})
-      .then(() => self.clients.claim())
-  );
+      );
+      const remain = await caches.keys();
+      await Promise.all(
+        remain
+          .filter(k => k === 'cx-main' || k.indexOf('cx-main-') === 0)
+          .map(async k => {
+            const cache = await caches.open(k);
+            const reqs = await cache.keys();
+            await Promise.all(
+              reqs.filter(r => r.url.indexOf('/r2-packs/') !== -1).map(r => cache.delete(r))
+            );
+          })
+      );
+    } catch (e) { /* 清理失败不影响接管 */ }
+    await self.clients.claim();
+  })());
 });
 
 
@@ -93,6 +109,16 @@ self.addEventListener('fetch', event => {
   // 多 GB 文件双倍占用磁盘、有配额中断风险，且 5s 超时控制对本地流毫无意义；
   // 不调用 respondWith 即放行，由 WebView 本地服务器直接流式响应给页面。
   if (request.url.indexOf('/_capacitor_file_/') !== -1 || request.url.indexOf('/_capacitor_content_/') !== -1) return;
+
+  // 资源包（/r2-packs/*.zip）不拦截、不缓存，由网络（或浏览器 Range 缓存）直接响应：
+  // ① zip 最大 1.5GB，缓存一份等于磁盘占用翻倍，而解压后的文件已存进 IndexedDB；
+  // ② 下载 URL 不含版本参数，一旦缓存命中，点「更新」时 caches.match 会命中旧 zip 并
+  //    返回 200 全量响应，客户端按 v0.5.28 逻辑降级流式下载后「成功」写入旧内容，却把
+  //    version 记成清单新版本——界面显示已下载、内容仍是旧的；
+  // ③ 断点续传的 Range 请求被缓存命中时同样返回 200 全量，破坏「响应体从偏移开始」的
+  //    解析假设（v0.5.28 已加降级，但仍白跑一遍整包传输）。
+  // 删除资源包时 IDB 与 Cache Storage 都无需再处理，SW 不再产生副本。
+  if (request.url.indexOf('/r2-packs/') !== -1) return;
 
   const normalizedUrl = normalizeUrl(request.url);
 

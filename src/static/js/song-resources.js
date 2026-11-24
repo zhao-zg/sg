@@ -3332,6 +3332,9 @@
         }
         Promise.all(packs.map(function (p) { return deletePack(p.id); })).then(function () {
           _revokePackObjectUrls(packs);
+          // 文件已删除：标记重载，关闭弹框后刷新，避免内存中已解析的 PDF 文档 /
+          // 正在播放的 blob 音频继续可用，与下载、恢复完成后的行为保持一致
+          _needsReload = true;
           _renderPackRow(dlg, rowKey, packs);
         }).catch(function (err) {
           console.error('[SongResources] 删除失败:', err);
