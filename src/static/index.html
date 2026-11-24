@@ -155,7 +155,17 @@
                 .sg-nav-freeze{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;animation:sg-freeze-in .18s ease-out}
                 .sg-freeze-shot{display:block;width:100%;height:100%}
                 .sg-nav-freeze::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,.08);pointer-events:none}
+                /* 揭层淡出：新歌已完整渲染，与旧页快照做 160ms 交叉过渡，避免硬切 */
+                .sg-nav-freeze.sg-freeze-out{animation:none;opacity:0;transition:opacity .16s ease-out}
+                /* 等待指示：3 个呼吸点，延迟 300ms 淡入（短跳转不闪出）。
+                   底部抬高到 150px，避开底部导航（60px）与播放条（叠在其上约 60px） */
+                .sg-freeze-tip{position:absolute;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:5px;opacity:0;animation:sg-freeze-tip-in .22s ease-out .3s forwards}
+                .sg-freeze-tip i{width:6px;height:6px;border-radius:50%;background:var(--brand,#007aff);opacity:.3;animation:sg-freeze-dot 1s ease-in-out infinite}
+                .sg-freeze-tip i:nth-child(2){animation-delay:.16s}
+                .sg-freeze-tip i:nth-child(3){animation-delay:.32s}
                 @keyframes sg-freeze-in{from{opacity:.98}to{opacity:1}}
+                @keyframes sg-freeze-tip-in{to{opacity:1}}
+                @keyframes sg-freeze-dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:.9;transform:translateY(-3px)}}
                 /* 安全居中：不用 justify-content:center/safe center——华为等旧内核（ArkWeb M99 及
                    部分 Android WebView）不支持 safe 关键字或按 center 处理，多页内容溢出时双向
                    分布导致顶部（第1页开头）滚不到；改用 margin:auto 伪元素，规范规定溢出时

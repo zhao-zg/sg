@@ -56,11 +56,19 @@
   // ── 导航冻结层（双缓冲切换）───────────────────────────────────────────
   // 程序化跳转（搜索/目录/历史/白版）到未预热的新歌时，旧页不会立刻消失：
   // 对当前视口做位图快照（drawImage 截取可视区，与槽位轮换/缓存复用完全解耦），
-  // 盖在画布区上方 + 轻微蒙层示意加载中，新歌第 1 页就绪后瞬间揭层切换。
-  // 消除「骨架屏闪一下」的空白窗口；触摸手势开始立即揭层恢复交互。
-  var _freezeLayer = null;       // 冻结层 DOM（.sg-nav-freeze）
-  var _freezeToken = 0;          // 冻结层代数：新冻结时自增，旧揭层回调过期失效
-  var _FREEZE_MAX_MS = 6000;     // 兜底：新歌加载异常时最迟强制揭层，防永久遮挡
+  // 盖在画布区上方 + 轻微蒙层示意加载中。
+  // 揭层时机由目标歌的渲染进展驱动（见 _renderToSlot 的 inner._onPageRendered）：
+  // 等到「全部页渲染完成」或「已渲染高度覆盖 2.5 屏」再揭——旧版在第 1 页就绪就揭层，
+  // 目标歌第 2 页起尚未 append，揭层瞬间下方大片空白、内容随后逐页长高还会顶开布局
+  //（.sg-pdf-inner 用 margin:auto 居中，总高度变化会带动整页位移），观感很陡。
+  // 触摸手势开始立即揭层（手感优先），另有停滞/超时兜底防永久遮挡。
+  var _freezeLayer = null;         // 冻结层 DOM（.sg-nav-freeze）
+  var _freezeWatch = null;         // 冻结期进展看门狗（停滞/超时揭层）
+  var _freezeStartAt = 0;          // 冻结建立时间戳
+  var _freezeLastProgressAt = 0;   // 最近一次渲染进展时间戳（0 = 渲染尚未开始）
+  var _FREEZE_START_MAX_MS = 8000; // 冻结后迟迟不进入渲染（资源解析异常）的强制揭层
+  var _FREEZE_STALL_MS = 3000;     // 渲染中停滞超过该值视为卡死，揭层改走渐进渲染
+  var _FREEZE_MAX_MS = 20000;      // 绝对上限（超长 PDF 缓慢渲染兜底）
 
   /** 创建导航冻结层：对 wrap 可视区位图快照 + 轻微蒙层。
    *  仅当视口内已有真实 canvas 内容时才生效（空屏/骨架无意义）。
@@ -111,29 +119,56 @@
       }
     } catch (e) { /* 快照失败退化为纯白层，仍能遮住骨架 */ }
     if (!drawn) return false; // 无可见内容，无冻结意义
-    // 组装冻结层 DOM：快照 + 轻微蒙层
+    // 组装冻结层 DOM：快照 + 轻微蒙层 + 等待指示
     shot.className = 'sg-freeze-shot';
     shot.style.width = w + 'px';
     shot.style.height = h + 'px';
     var layer = document.createElement('div');
     layer.className = 'sg-nav-freeze';
     layer.appendChild(shot);
+    // 等待指示：三个呼吸点，CSS 延迟 300ms 才淡入——一跳即完的短跳转不会闪出
+    var tip = document.createElement('div');
+    tip.className = 'sg-freeze-tip';
+    tip.innerHTML = '<i></i><i></i><i></i>';
+    layer.appendChild(tip);
     wrap.appendChild(layer);
     _freezeLayer = layer;
-    _freezeToken++;
-    var ft = _freezeToken;
-    // 兜底：加载异常时最迟强制揭层，防永久遮挡交互。
-    // 注：错误提示不在此处显示——超时也可能是慢网加载中，误报「失败」；
+    // 看门狗：加载异常/渲染停滞时强制揭层，防永久遮挡交互。
+    // 注：错误提示不在此处显示——停滞也可能是慢网加载中，误报「失败」；
     // 明确的文档获取失败由 _renderToSlot 失败路径立即揭层并提示（坑B修复）。
-    setTimeout(function () { if (ft === _freezeToken) _removeFreezeLayer(); }, _FREEZE_MAX_MS);
+    _freezeStartAt = Date.now();
+    _freezeLastProgressAt = 0;
+    if (_freezeWatch) { clearInterval(_freezeWatch); _freezeWatch = null; }
+    _freezeWatch = setInterval(function () {
+      if (!_freezeLayer) { clearInterval(_freezeWatch); _freezeWatch = null; return; }
+      var now = Date.now();
+      var stalled = _freezeLastProgressAt ? (now - _freezeLastProgressAt) : (now - _freezeStartAt);
+      var limit = _freezeLastProgressAt ? _FREEZE_STALL_MS : _FREEZE_START_MAX_MS;
+      if (stalled > limit || now - _freezeStartAt > _FREEZE_MAX_MS) _removeFreezeLayer();
+    }, 300);
     return true;
   }
 
-  /** 移除冻结层（揭层）。幂等；代数已变时不误删新冻结层。 */
-  function _removeFreezeLayer() {
+  /** 标记冻结期有渲染进展：顺延停滞兜底，让长歌有足够时间渲完再揭层。 */
+  function _freezeTouch() {
+    if (_freezeLayer) _freezeLastProgressAt = Date.now();
+  }
+
+  /** 移除冻结层（揭层）。幂等——层已被移除时仅清理看门狗，不影响后续新层。
+   *  immediate=true 立即移除（触摸接管/失败提示场景）；否则 160ms 淡出，
+   *  与新页内容做一次交叉过渡，避免硬切。 */
+  function _removeFreezeLayer(immediate) {
+    if (_freezeWatch) { clearInterval(_freezeWatch); _freezeWatch = null; }
     if (!_freezeLayer) return;
-    if (_freezeLayer.parentNode) _freezeLayer.parentNode.removeChild(_freezeLayer);
+    var layer = _freezeLayer;
     _freezeLayer = null;
+    _freezeLastProgressAt = 0;
+    if (immediate || !layer.parentNode) {
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      return;
+    }
+    layer.classList.add('sg-freeze-out');
+    setTimeout(function () { if (layer.parentNode) layer.parentNode.removeChild(layer); }, 180);
   }
 
   /** 在 center 槽显示加载失败提示（文档获取失败/资源损坏时）。
@@ -924,7 +959,7 @@
       window.SongResources.resolvePdf(song.path).then(function (localUrl) {
         if (!localUrl) {
           // 拦截不跳转：预建的冻结层立即揭除，弹层保持原状由用户继续操作
-          _removeFreezeLayer();
+          _removeFreezeLayer(true);
           var _bm = song.path.match(/^\.\.\/resource\/([^/]+)\//);
           var _letter = _bm ? (_CAT_LETTERS[_bm[1]] || '') : '';
           if (_letter && window.SongResources.promptDownload) {
@@ -936,7 +971,7 @@
         }
         _doOpenPdf(song, label);
       }).catch(function () {
-        _removeFreezeLayer();
+        _removeFreezeLayer(true);
         _doOpenPdf(song, label); // resolvePdf 异常按纯网络模式放行，与无模块时行为一致
       });
       return;
@@ -1970,7 +2005,7 @@
 
     el.addEventListener('touchstart', function (e) {
       // 冻结层揭层：用户开始触摸即恢复交互（加载中被点击/滑动时不再遮挡）
-      if (_freezeLayer) _removeFreezeLayer();
+      if (_freezeLayer) _removeFreezeLayer(true);
       if (_drag) {
         // 单指翻页拖拽进行中又落下第二指（捏合/双指平移）：取消拖拽立即归位，转入双指手势。
         // 若不取消，后续 touchmove 被 stale 拦截且 touchend 直接作废，_drag 悬挂导致 track 卡在偏移位。
@@ -2575,6 +2610,11 @@
         var cb = wrap._onFirstCanvas; wrap._onFirstCanvas = null; cb();
       }
     }
+    // 每页就绪通知：驱动冻结层揭层时机（钩子由 _renderToSlot 设置在槽 inner 上）
+    function _notifyProgress(n) {
+      if (!wrap || !wrap._onPageRendered) return;
+      try { wrap._onPageRendered(n, pdf.numPages, accCssH); } catch (e) {}
+    }
     var chain = Promise.resolve();
     for (var i = firstN; i <= pdf.numPages; i++) {
       (function (n) {
@@ -2600,6 +2640,8 @@
                   _tryFireReady(n === pdf.numPages);
                   // 即使替换失败，page1 事件已完成（缓存 canvas 仍可见），通知预加载可以开始
                   if (onPage1Done) onPage1Done();
+                  // 缓存 canvas 内容正确，仍视为该页已就绪（参与冻结层揭层判定）
+                  if (token === _renderToken) _notifyProgress(n);
                   return;
                 }
                 if (wrap && cachedPage1.canvas.parentNode === wrap) {
@@ -2609,6 +2651,7 @@
                 _tryFireReady(n === pdf.numPages);
                 // 第1页渲染完毕，通知预加载开始（字体已被 Worker 加载，不再竞争）
                 if (onPage1Done) onPage1Done();
+                _notifyProgress(n);
               });
             }
             // 渲染完成后再插入 DOM，彻底杜绝空白 canvas 被用户看到
@@ -2629,6 +2672,7 @@
                 if (onPage1Done) onPage1Done();
               }
               _tryFireReady(n === pdf.numPages);
+              _notifyProgress(n);
             });
           });
         });
@@ -2669,13 +2713,23 @@
     function stale() {
       return token !== _renderToken || gen !== _slotRenderGen[slot] || _slotSongPath[slot] !== pdfPath;
     }
+    // 冻结层揭层时机：由目标歌的逐页渲染进展驱动（renderAllPages 每页就绪回调）。
+    // 条件 = 全部页渲染完成，或已渲染内容高度覆盖 2.5 屏（长歌不必等满，避免旧页停太久）。
+    // 旧逻辑在第 1 页就揭层，此时第 2 页起尚未 append：下方大片空白，且后续页逐张长高时
+    // margin:auto 居中会带动整页上下位移，观感很陡。仅 center 槽拥有冻结层。
+    inner._onPageRendered = (slot === 'center') ? function (n, total, accCssH) {
+      if (stale()) return;
+      _freezeTouch();
+      var vh = window.innerHeight || 1;
+      if (n >= total || accCssH >= vh * 2.5) _removeFreezeLayer();
+    } : null;
     // 复用 _ensurePdfDoc 获取 doc（不重复 getDocument，与预加载/拖拽共享在飞去重）
     _ensurePdfDoc(pdfPath, function (pdf) {
       if (!pdf) {
         // 坑B修复：文档获取失败（资源损坏/加载异常）不能只靠超时兜底揭层——
         // 立即揭层并在槽内显示错误提示；stale 时放弃（新渲染已接管该槽，由新渲染负责）
         if (!stale()) {
-          if (slot === 'center') _removeFreezeLayer();
+          if (slot === 'center') _removeFreezeLayer(true);
           _showSlotLoadError(inner);
           _slotRenderDone[slot] = 0;
         }
@@ -2705,6 +2759,8 @@
             if (_songScrollTop[pdfPath] != null) {
               inner.scrollTop = _songScrollTop[pdfPath];
             }
+            // 渲染链结束兜底揭层：有页渲染失败时不会有可达成的进展条件
+            if (slot === 'center') _removeFreezeLayer();
           }
         }, slot);
         return;
@@ -2718,15 +2774,13 @@
       if (cached) {
         inner.appendChild(cached.canvas);
         _revealApp();
-        // 页缓存命中（_ensurePdfDoc 回调里 doc 必也在缓存）：内容已可见，揭层。
-        // 此时无需等渐进渲染，冻结层的使命（遮骨架窗口）已提前完成。
-        if (slot === 'center') _removeFreezeLayer();
+        // 页缓存命中：内容已可见。冻结层不在此刻揭除——其余页可能还没渲染，
+        // 统一等 inner._onPageRendered 的进展判定（全部完成/覆盖 2.5 屏）再揭。
       }
       renderAllPages(pdf, inner, token, cached, needFill, function () {
         // 第1页就绪：触发相邻预加载 + 空闲自愈（复用现有调度）
-        // 冻结层揭层：无缓存路径第 1 页渲染完成，骨架窗口已结束
+        // （冻结层揭层已交给 inner._onPageRendered 进展判定，此处不再立即揭层）
         if (!stale()) {
-          if (slot === 'center') _removeFreezeLayer();
           _preloadAdjacentPdfs(token);
           _schedulePrefetchRetry(token);
         }
@@ -2742,6 +2796,8 @@
           if (_songScrollTop[pdfPath] != null) {
             inner.scrollTop = _songScrollTop[pdfPath];
           }
+          // 渲染链结束兜底揭层：个别页渲染失败时进展判定可能永远不满足
+          if (slot === 'center') _removeFreezeLayer();
         } else {
           // 渲染被取代（stale）时不触碰 DOM：新渲染已接管该槽，滚动恢复由新渲染的 onDone 负责。
         }
