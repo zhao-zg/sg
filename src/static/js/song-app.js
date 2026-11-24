@@ -1267,6 +1267,7 @@
         '<div class="sg-more-sheet">',
           '<div class="sg-more-header">',
             '<span class="sg-more-header-title">更多功能</span>',
+            '<button class="sg-more-close" id="sgMoreClose" aria-label="关闭">×</button>',
           '</div>',
           '<div class="sg-more-section">',
             '<div class="sg-more-section-title">标记</div>',
@@ -1298,6 +1299,7 @@
       ].join('')
     });
     if (!dlg) return;
+    document.getElementById('sgMoreClose').addEventListener('click', function() { dlg.close(); });
     document.getElementById('sgMoreFpAdd').addEventListener('click', function() {
       if (_addFootprint()) { dlg.close(); _showFpToast('已添加标记'); }
     });

@@ -225,17 +225,20 @@
                 .sg-fp-header{display:flex;align-items:center;height:52px;border-bottom:1px solid var(--border);flex-shrink:0}
                 .sg-fp-hd-title{flex:1;text-align:center;font-size:16px;font-weight:600;color:var(--text)}
                 .sg-fp-bottom-mask{align-items:flex-end !important;padding:0 !important}
-                /* 更多菜单 */
+                /* 更多菜单（内部组件对齐设置面板：轻量分组标题 + 分隔线 + 满宽等宽网格） */
                 .sg-more-sheet{width:100%;max-width:420px;margin:0 auto;background:var(--surface);border-radius:16px 16px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}
-                .sg-more-header{display:flex;align-items:center;justify-content:center;padding:14px 14px 10px;border-bottom:1px solid var(--border)}
+                .sg-more-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
                 .sg-more-header-title{font-size:15px;font-weight:600;color:var(--heading)}
-                .sg-more-section{padding:14px 14px 6px}
-                .sg-more-section-title{font-size:13px;font-weight:600;color:var(--text-muted);margin-bottom:8px;padding:0 2px}
-                .sg-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,150px));justify-content:center;gap:8px}
-                .sg-more-item{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 8px;background:var(--surface-alt,rgba(128,128,128,.08));border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;font-weight:500;color:var(--text);cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent;min-height:40px;line-height:1.35;box-sizing:border-box;transition:transform .1s}
-                .sg-more-item:active{transform:scale(.98);background:var(--nav-hover)}
+                .sg-more-close{width:32px;height:32px;border-radius:50%;border:none;background:transparent;color:var(--text-secondary);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;transition:background .2s,color .2s;-webkit-tap-highlight-color:transparent}
+                .sg-more-close:active{background:var(--surface-alt);color:var(--heading)}
+                .sg-more-section{padding:14px 16px;border-bottom:1px solid var(--border)}
+                .sg-more-section:last-child{border-bottom:none}
+                .sg-more-section-title{font-size:12px;font-weight:500;color:var(--text-secondary);margin-bottom:10px;letter-spacing:.5px;text-transform:uppercase}
+                .sg-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+                .sg-more-item{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 8px;background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;font-weight:500;color:var(--text);cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent;min-height:40px;line-height:1.35;box-sizing:border-box;transition:transform .1s}
+                .sg-more-item:active{transform:scale(.98)}
                 .sg-more-item:disabled{opacity:.35;cursor:default}
-                .sg-more-item-icon{font-size:16px;line-height:1;flex-shrink:0}
+                .sg-more-item-icon{font-size:15px;line-height:1;flex-shrink:0;width:20px;text-align:center}
                 .sg-more-item-label{font-size:12px;font-weight:500;color:var(--text);line-height:1.2;white-space:nowrap}
                 .sg-fp-hd-btn{width:56px;height:52px;background:none;border:none;font:inherit;font-size:14px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
                 .sg-fp-hd-btn:active{color:var(--brand)}
