@@ -1,14 +1,24 @@
 package com.hymn.offline;
 
+import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+
+    /** 竖屏状态栏底色：亮度 243/255，与 PWA manifest theme_color #f6f7fb (247/255) 一致 */
+    private static final int STATUS_BAR_COLOR = 0xFFF0F3F9;
+
+    /** 系统导航栏原始底色（主题默认），从横屏切回竖屏时还原 */
+    private int originalNavBarColor = 0xFF000000;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // 最早安装崩溃日志收集器（在 super.onCreate 前），覆盖尽可能多的异常
@@ -21,26 +31,98 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CrashLogPlugin.class);
         registerPlugin(KeepScreenOnPlugin.class);
         super.onCreate(savedInstanceState);
-        
-        // 设置状态栏颜色
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            Window window = getWindow();
-            // 1. 禁用 edge-to-edge：状态栏占独立空间，WebView 从下方开始
-            //    不加这行：Capacitor 6 + targetSdk 34 默认让 WebView 延伸到状态栏背后
-            //    WebView 内容（蓝紫 header）透过状态栏合成 → 等同 PWA 里 Chrome 的处理
-            WindowCompat.setDecorFitsSystemWindows(window, true);
-            // 2. 清除半透明标志（某些主题会预设），确保 setStatusBarColor 生效
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            // 3. 纯白底色：亮度 243/255，与 PWA manifest theme_color #f6f7fb (247/255) 一致
-            window.setStatusBarColor(0xFFF0F3F9);
-            // 4. 深色图标（时间/电池）：黑色图标 on 近白色背景 → 最高对比度
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                View decorView = window.getDecorView();
-                int flags = decorView.getSystemUiVisibility();
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                decorView.setSystemUiVisibility(flags);
-            }
+
+        Window window = getWindow();
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        originalNavBarColor = window.getNavigationBarColor();
+
+        applyOrientation();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // AndroidManifest 声明了 orientation|screenSize，旋转不会重建 Activity，
+        // 因此横竖屏切换必须在这里重新配置系统栏
+        applyOrientation();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // 下拉通知栏、弹系统对话框后系统栏会被系统临时唤回，重新收起
+        if (hasFocus && isLandscape()) {
+            hideSystemBars();
         }
+    }
+
+    private boolean isLandscape() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    private WindowInsetsControllerCompat insetsController(Window window) {
+        return WindowCompat.getInsetsController(window, window.getDecorView());
+    }
+
+    /**
+     * 横屏：沉浸式满屏——隐藏状态栏与导航栏（任务栏），内容延伸到刘海区域；
+     * 竖屏：恢复原状——状态栏独立占位、导航栏常显。
+     */
+    private void applyOrientation() {
+        Window window = getWindow();
+        WindowInsetsControllerCompat controller = insetsController(window);
+
+        if (isLandscape()) {
+            // 1. 内容铺满整个屏幕：WebView 延伸到系统栏与刘海区域
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+
+            // 2. 刘海区域也铺满（不避让）
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                window.setAttributes(lp);
+            }
+
+            // 3. 透明系统栏底色，避免收起动画期间露出白条
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+
+            // 4. 隐藏系统栏；上滑可临时唤出，随后自动收回
+            controller.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            hideSystemBars();
+        } else {
+            // 1. 先让系统栏显示，再恢复"系统栏独立占位"的窗口模式
+            controller.show(WindowInsetsCompat.Type.systemBars());
+            WindowCompat.setDecorFitsSystemWindows(window, true);
+
+            // 2. 刘海恢复默认裁切（内容不进刘海区）
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                window.setAttributes(lp);
+            }
+
+            // 3. 恢复状态栏/导航栏底色
+            window.setStatusBarColor(STATUS_BAR_COLOR);
+            window.setNavigationBarColor(originalNavBarColor);
+
+            // 4. 深色图标（时间/电池）：黑色图标 on 近白色背景 → 最高对比度
+            controller.setAppearanceLightStatusBars(true);
+        }
+    }
+
+    private void hideSystemBars() {
+        Window window = getWindow();
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        WindowInsetsControllerCompat controller = insetsController(window);
+        controller.setSystemBarsBehavior(
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.systemBars());
     }
 }
