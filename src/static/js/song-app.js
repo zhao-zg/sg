@@ -1863,6 +1863,7 @@
       inner.style.transformOrigin = '';
       inner.style.overflowX = '';
       for (var i = 0; i < canvases.length; i++) canvases[i].style.width = '';
+      _syncInnerCenter(inner);
       return;
     }
     // 基准宽度 = 容器宽 + 2px（与 .sg-pdf-page 的 calc(100%+2px) 子像素修正对齐）
@@ -1870,6 +1871,8 @@
     for (var j = 0; j < canvases.length; j++) {
       canvases[j].style.width = Math.round(baseW * zoom) + 'px';
     }
+    // 放大后内容必然溢出：清掉居中补偿即可，不做测量（捏合逐帧调用，避免强制 reflow）
+    if (inner.style.paddingTop) inner.style.paddingTop = '';
     inner.style.overflowX = 'auto';
     // 焦点缩放（精确解）：内容布局高 ∝ 宽度 ∝ zoom，缩放围绕内容顶 y=0 线性放大。
     // 手指下的布局点 p=(fy+st) 缩放后仍在手指下：st_new = p×zoom/oldZoom - fy。
@@ -2584,6 +2587,31 @@
     return { url: src, useSystemFonts: false, cMapUrl: cMapUrl, cMapPacked: true };
   }
 
+  // ── 内容不足一屏时的垂直居中（块级布局 + padding-top 补偿）──────────────
+  // 旧方案用 .sg-pdf-inner 的 ::before/::after margin:auto 居中，Safari 等内核在
+  // 滚动容器内容溢出时可能把 auto margin 分配成负值，把多页内容总高压低，滚到
+  // 尽头最后一页底部仍差一截（iOS 主屏 PWA 反馈）。改为块级排列后，滚动范围等于
+  // 真实内容高度，居中只在“内容不满一屏”时用 padding-top 补，溢出时归零。
+  function _syncInnerCenter(inner) {
+    if (!inner || inner.nodeType !== 1) return;
+    var padB = parseFloat(getComputedStyle(inner).paddingBottom) || 0;
+    // 内容溢出（scrollHeight 不会被 clamp 到 clientHeight）时无需居中，直接清补偿；
+    // 这样渐进渲染多页时每页只读一次 scrollHeight，避免逐页遍历子元素强制 reflow。
+    if (inner.scrollHeight - padB > inner.clientHeight + 1) {
+      if (inner.style.paddingTop) inner.style.paddingTop = '';
+      return;
+    }
+    // 内容不足一屏：累计子元素高度，上下各补一半（clientHeight 已含 padding-bottom）
+    var kids = inner.children;
+    var h = 0;
+    for (var i = 0; i < kids.length; i++) {
+      var r = kids[i].getBoundingClientRect();
+      if (r.height > 0) h += r.height;
+    }
+    var extra = inner.clientHeight - h;
+    inner.style.paddingTop = extra > 2 ? Math.round(extra / 2) + 'px' : '';
+  }
+
 // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
   // waitForFill: true 时等累积高度 >= 屏幕再触发 _onFirstCanvas（防底部白边）
   // onPage1Done: 第1页渲染完成后的回调（用于触发预加载，比固定 setTimeout 更精确）
@@ -2648,6 +2676,7 @@
                 }
                 if (wrap && cachedPage1.canvas.parentNode === wrap) {
                   wrap.replaceChild(canvas, cachedPage1.canvas);
+                  _syncInnerCenter(wrap);
                 }
                 // page1 重渲染完；accCssH 已含 page1 高度，检查是否已可触发
                 _tryFireReady(n === pdf.numPages);
@@ -2666,7 +2695,7 @@
                 if (n === 1) _revealApp(); // page1 渲染失败也需隐藏 splash，避免只依赖 5 秒兜底
                 return;
               }
-              if (wrap) wrap.appendChild(canvas);
+              if (wrap) { wrap.appendChild(canvas); _syncInnerCenter(wrap); }
               accCssH += vp.height / dpr;
               if (n === 1) {
                 _revealApp();
@@ -2682,7 +2711,11 @@
     }
     // chain 不再需要全局 catch 来打 log（_renderPageTask 内部已处理）
     chain.catch(function (e) { if (token === _renderToken) console.error('[PDF render chain]', e); })
-      .then(function () { if (onDone) onDone(); }); // 全部页渲染完成（或中止）后的回调
+      .then(function () {
+        // 全部页落盘后按最终内容高度重算居中（渐进 append 期间可能已判定溢出）
+        _syncInnerCenter(wrap);
+        if (onDone) onDone();
+      }); // 全部页渲染完成（或中止）后的回调
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -2709,6 +2742,7 @@
     var resumeFrom = resume ? inner.querySelectorAll('.sg-pdf-page').length : 0;
     if (resumeFrom === 0) {
       inner.innerHTML = _SKEL_HTML; // 先放骨架，渲染完成后再替换
+      _syncInnerCenter(inner);
     }
     var gen = ++_slotRenderGen[slot]; // 本槽渲染代数：任何重新渲染都会自增
     // 异步守卫：token 变化（新轮播开始）或该槽已被重新分配（代数变化）或槽路径已变则放弃
@@ -2775,6 +2809,7 @@
       // 第 1 页从缓存贴入后立即渲染后续页
       if (cached) {
         inner.appendChild(cached.canvas);
+        _syncInnerCenter(inner);
         _revealApp();
         // 页缓存命中：内容已可见。冻结层不在此刻揭除——其余页可能还没渲染，
         // 统一等 inner._onPageRendered 的进展判定（全部完成/覆盖 2.5 屏）再揭。
@@ -2839,14 +2874,14 @@
       _slotSongPath.left = lp;
       _renderToSlot(_slotEl('left'), lp, 'left', token);
     } else {
-      var lEl = _slotEl('left'); if (lEl) lEl.innerHTML = _SKEL_HTML;
+      var lEl = _slotEl('left'); if (lEl) { lEl.innerHTML = _SKEL_HTML; _syncInnerCenter(lEl); }
     }
     if (curIdx + 1 < _catSongList.length) {
       var rp = _songPdfOf(_catSongList[curIdx + 1]);
       _slotSongPath.right = rp;
       _renderToSlot(_slotEl('right'), rp, 'right', token);
     } else {
-      var rEl = _slotEl('right'); if (rEl) rEl.innerHTML = _SKEL_HTML;
+      var rEl = _slotEl('right'); if (rEl) { rEl.innerHTML = _SKEL_HTML; _syncInnerCenter(rEl); }
     }
     // 恢复当前歌滚动位置（center 槽）——渲染完成后由 _renderToSlot 的 onDone 回调恢复
     // （此处不再同步设置：渲染链会异步 append canvas 覆盖 scrollTop，旧逻辑恢复失效）
@@ -2903,6 +2938,8 @@
     var pages = fEl.querySelectorAll('.sg-pdf-page');
     for (var i = 0; i < pages.length; i++) tEl.appendChild(pages[i]);
     fEl.innerHTML = '';
+    _syncInnerCenter(tEl);
+    _syncInnerCenter(fEl);
     // 同步状态（滚动位置随槽迁移）
     _slotSongIdx[to] = _slotSongIdx[from];
     _slotSongPath[to] = _slotSongPath[from];
@@ -2975,7 +3012,7 @@
           _renderCarouselAsync('right', rp);
         } else {
           _slotSongIdx.right = -1; _slotSongPath.right = null;
-          var _rEl = _slotEl('right'); if (_rEl) _rEl.innerHTML = _SKEL_HTML;
+          var _rEl = _slotEl('right'); if (_rEl) { _rEl.innerHTML = _SKEL_HTML; _syncInnerCenter(_rEl); }
         }
       } else {
         // 上一首：R=旧C(newC+1)（已搬运），C=newC（已搬运），L 需重渲染 newC-1
@@ -2986,7 +3023,7 @@
           _renderCarouselAsync('left', lp2);
         } else {
           _slotSongIdx.left = -1; _slotSongPath.left = null;
-          var _lEl = _slotEl('left'); if (_lEl) _lEl.innerHTML = _SKEL_HTML;
+          var _lEl = _slotEl('left'); if (_lEl) { _lEl.innerHTML = _SKEL_HTML; _syncInnerCenter(_lEl); }
         }
       }
       // 6) 恢复各槽纵向滚动位置（center 恢复用户上次滚动位置，近端槽也恢复）
@@ -3597,7 +3634,13 @@
       clearTimeout(_resizeTimer);
       _resizeTimer = setTimeout(function () {
         var newWidth = window.innerWidth;
-        if (newWidth === _lastWidth) return;
+        if (newWidth === _lastWidth) {
+          // 宽度未变但高度变了（iOS 主屏 PWA 安全区/工具栏、横竖屏回弹）：只重算居中
+          _syncInnerCenter(_slotEl('center'));
+          _syncInnerCenter(_slotEl('left'));
+          _syncInnerCenter(_slotEl('right'));
+          return;
+        }
         _lastWidth = newWidth;
         if (currentSong && _appShown) {
           _destroyDocCache(currentSong.path);
