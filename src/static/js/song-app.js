@@ -253,17 +253,17 @@
     return Promise.race([promise, timeout]).then(function (val) { clearTimeout(timer); return val; }, function (err) { clearTimeout(timer); throw err; });
   }
 
-  // ── 目录索引：离线优先加载 ────────────────────────────────────────────────
-  // 首屏绝不能被网络请求阻塞：本机（PWA 缓存 / APK 内置）有数据就立刻渲染，
-  // 网络只用于后台静默刷新。旧实现把网络当唯一数据源 + 5s 硬超时：
-  // 弱网时冷启动白屏 5 秒，无缓存时直接落到「加载失败」，与“支持离线”相悖。
+  // ── 目录索引：缓存优先，一次加载 ──────────────────────────────────────
+  // 目录数据与版本绑定（构建时生成、随版本发布，同版本内不变）：有本地缓存
+  // （PWA 数据桶 / APK 内置）就直接渲染，冷启动零网络请求；数据更新由版本机制
+  // 驱动——检测到新版本 → 用户确认 → install 整桶重写，不做启动后台刷新
+  // （同版本内刷新只会拿到一模一样的数据，白耗时且引入网络覆盖本地的风险面）。
   var _INDEX_TIMEOUT_MS = 8000;
 
   /** 带真实中断的超时 fetch（_withTimeout 只放弃等待，不终止请求/不释放连接） */
-  function _fetchIndexJson(initOpts, timeoutMs) {
+  function _fetchIndexJson(timeoutMs) {
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var opts = {};
-    if (initOpts) { for (var k in initOpts) opts[k] = initOpts[k]; }
     if (ctrl) opts.signal = ctrl.signal;
     var timer = null;
     var req = fetch('songs/index.json', opts).then(function (r) {
@@ -291,30 +291,8 @@
     }).catch(function () { return null; });
   }
 
-  /** 把后台刷新到的最新目录索引写回数据桶，保证下次冷启动首屏数字也是新的。
-   *  只写确实存在于 caches.keys() 的 cx-data 桶：SW activate / pwaCache 刚删掉
-   *  旧桶的瞬间，caches.open 会凭空重建一个只剩 index.json 的孤儿桶，而
-   *  caches.match 跨桶搜索会命中它——桶不在 keys() 里就放弃写入。 */
-  function _writeCachedIndex(data) {
-    if (!('caches' in window)) return Promise.resolve();
-    return caches.keys().then(function (keys) {
-      var bucket = null;
-      try { bucket = localStorage.getItem('cx_pwa_bucket'); } catch (e) {}
-      if (!bucket || keys.indexOf(bucket) === -1) {
-        bucket = keys.filter(function (k) { return k.indexOf('cx-data-') === 0; })[0] || null;
-      }
-      if (!bucket) return;
-      return caches.open(bucket).then(function (cache) {
-        return cache.put('songs/index.json', new Response(JSON.stringify(data), {
-          headers: { 'Content-Type': 'application/json; charset=utf-8' }
-        }));
-      });
-    }).catch(function () { /* 写缓存失败不影响本次使用 */ });
-  }
-
-  /** 目录索引 → 首页分类卡片。动态分类（已安装的个人包）后到，到了再补渲染。
-   *  firstRender=false 时（后台刷新/切换桶）只重绘卡片，不再恢复上次歌曲，避免打断阅读。 */
-  function _renderIndex(data, dynCatsPromise, firstRender) {
+  /** 目录索引 → 首页分类卡片。动态分类（已安装的个人包）后到，到了再补渲染。 */
+  function _renderIndex(data, dynCatsPromise) {
     songsData = data;
     renderHomeCategories();
     if (dynCatsPromise) {
@@ -336,7 +314,6 @@
         }
       }).catch(function () {});
     }
-    if (firstRender === false) return;
     _tryRestoreLastSong();
     _prefetchTopCats();
   }
@@ -572,48 +549,20 @@
     openTocOverlay();
     // P0-1: 并行预加载 PDF.js（与 fetch index.json 并行，不阻塞首屏）
     if (typeof loadPdfJs === 'function') loadPdfJs().catch(function () {});
-    // 目录索引加载：缓存优先、后台刷新（见 _fetchIndexJson 上方说明）
-    // 关闭自动检查更新时（明确存 '0'）：只读本地缓存，不产生任何网络请求
-    var _noAutoUpdate = false;
-    try { _noAutoUpdate = localStorage.getItem('cx_auto_check_update') === '0'; } catch(e) {}
-    var _cachedOpts = { headers: { 'X-Cache-Only': '1' }, cache: 'force-cache' };
+    // 目录索引加载：缓存优先（见 _fetchIndexJson 上方说明），无缓存才联网拉一次
     var dynCatsPromise = (window.SongResources && window.SongResources.getDynamicCats)
       ? window.SongResources.getDynamicCats().catch(function () { return []; })
       : Promise.resolve([]);
 
-    var _cachedIndexP = _readCachedIndex();
-    var _netIndexP = null;
-    function _netIndex() {
-      if (!_netIndexP) {
-        _netIndexP = _fetchIndexJson(_noAutoUpdate ? _cachedOpts : { cache: 'no-cache' }, _INDEX_TIMEOUT_MS);
-        // 无人 await 时的失败不能变成 unhandledrejection（缓存已渲染场景）
-        _netIndexP.catch(function () {});
-      }
-      return _netIndexP;
-    }
-
-    _cachedIndexP.then(function (cached) {
+    _readCachedIndex().then(function (cached) {
       if (cached) {
         // splash 盖住直到首页渲染好；PDF 首帧后由 _revealApp 揭除
-        _renderIndex(cached, dynCatsPromise, true);
-        // 缓存已渲染 → 后台静默刷新（离线/弱网失败静默忽略，绝不回退到错误页）
-        if (!_noAutoUpdate && navigator.onLine !== false) {
-          _netIndex().then(function (fresh) {
-            if (!fresh) return;
-            var changed = fresh.total !== cached.total ||
-                          fresh.generated !== cached.generated ||
-                          JSON.stringify(fresh.categories) !== JSON.stringify(cached.categories);
-            if (changed) {
-              _writeCachedIndex(fresh);
-              _renderIndex(fresh, dynCatsPromise, false);
-            }
-          }).catch(function () { /* 后台刷新失败：继续用缓存 */ });
-        }
+        _renderIndex(cached, dynCatsPromise);
         return;
       }
-      // 本机无缓存（APK 首启 / PWA 未完成安装）：只能等一次网络
-      return _netIndex().then(function (data) {
-        _renderIndex(data, dynCatsPromise, true);
+      // 本机无缓存（APK 首启 / PWA 未完成安装）：只能联网拉一次
+      return _fetchIndexJson(_INDEX_TIMEOUT_MS).then(function (data) {
+        _renderIndex(data, dynCatsPromise);
       });
     }).catch(function (e) {
       console.error('[SongApp]', e);

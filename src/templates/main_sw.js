@@ -123,10 +123,11 @@ self.addEventListener('fetch', event => {
   const normalizedUrl = normalizeUrl(request.url);
 
   // 版本/目录文件：网络优先，离线时才降级缓存
-  // 此分支绝不能加「超时竞速回退缓存」：页面后台刷新、安装清单都带 cache:'no-cache'
-  // 明确要最新数据，竞速会把缓存副本当 fresh 返回——弱网下目录数字永远不更新、
-  // 新版本安装按旧索引生成清单（新增分类漏缓存）。首屏不等网络由页面侧
-  // _readCachedIndex()（直接读 Cache Storage）保证，与 SW 无关。
+  // 此分支只服务「无本地副本的兜底」（APK 首启 / PWA 未完成安装时的目录首拉）
+  // 和安装清单（cache:'no-cache'），绝不能加「超时竞速回退缓存」：那会把缓存
+  // 副本当 fresh 返回，弱网下安装清单按旧索引生成（新增分类漏缓存）。
+  // 首屏不等网络由页面侧 _readCachedIndex()（直接读 Cache Storage）保证：
+  // 目录数据与版本绑定、冷启动零网络请求，数据更新走版本机制整桶重写。
   if (isNetworkOnly(request.url)) {
     event.respondWith((async () => {
       const cachedP = caches.match(request).then(r => r || caches.match(normalizedUrl)).catch(() => null);
