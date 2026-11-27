@@ -738,15 +738,23 @@
         }
 
         // 读取 songs/index.json 的分类名单（安装时用它生成缓存清单）
+        // 必须带超时中止：首次安装对话框不可关闭，这里若被半断网连接挂住，
+        // 「准备中…」永远出不来（cacheAllInto 的 30s 兜底在它之后才生效）。
         function fetchCatNames(){
-            return fetch('./songs/index.json', {cache:'no-cache'})
+            var TIMEOUT_MS = 10000;
+            var ctrl = ('AbortController' in window) ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+            var init = {cache:'no-cache'};
+            if(ctrl) init.signal = ctrl.signal;
+            return fetch('./songs/index.json', init)
                 .then(function(r){ return r.ok ? r.json() : null; })
                 .then(function(d){
                     var cats = (d && d.categories) ? d.categories : [];
                     var names = cats.map(function(c){ return c.name; }).filter(Boolean);
                     return names.length ? names : null;
                 })
-                .catch(function(){ return null; });
+                .catch(function(){ return null; })
+                .then(function(names){ if(timer) clearTimeout(timer); return names; });
         }
 
         // 缓存全部 URL 到指定桶，返回 Promise<{ok,total,failed}>
@@ -754,12 +762,17 @@
         //          非 200 响应（如 404）计失败不再静默吞掉。
         // 弱网适配：单文件超时 15s→30s（3G/弱信号下 15s 必然超时，整桶被判失败），
         // 首轮失败的文件再串行重试一轮，仍失败才计入 failed。
+        // 整体预算 5 分钟：30s/文件 × 34 个最坏 17 分钟，而首次安装对话框不可
+        // 关闭——预算耗尽后剩余文件快速计失败、跳过重试，给出明确的 ❌ 结果。
         function cacheAllInto(cacheName, onProgress, catNames) {
             if(!('caches' in window)) return Promise.resolve({ok:0,total:0,failed:0});
             var urls = buildUrlList(catNames);
             var total = urls.length, done = 0, failed = 0;
             var failedUrls = [];
             var TIMEOUT_MS = 30000; // 单文件超时：覆盖 TCP 已连接但永不响应的挂起场景
+            var DEADLINE_MS = 300000; // 整体预算（含重试），见上方注释
+            var t0 = Date.now();
+            function overBudget(){ return Date.now() - t0 > DEADLINE_MS; }
             function fetchOne(cache, url){
                 var ctrl = ('AbortController' in window) ? new AbortController() : null;
                 var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
@@ -781,6 +794,13 @@
             return caches.open(cacheName).then(function(cache){
                 function next(i){
                     if(i >= total) return Promise.resolve();
+                    if(overBudget()){
+                        // 预算耗尽：剩余文件快速计失败（不再逐个等 30s 超时），也不重试
+                        for(var j=i;j<total;j++) failedUrls.push(urls[j]);
+                        done = total;
+                        if(onProgress) onProgress(1, done, total);
+                        return Promise.resolve();
+                    }
                     return fetchOne(cache, urls[i]).catch(function(){
                         failedUrls.push(urls[i]);
                     }).then(function(){
@@ -790,17 +810,20 @@
                     });
                 }
                 return next(0).then(function(){
-                    if(!failedUrls.length) return;
+                    if(!failedUrls.length || overBudget()) return; // 预算耗尽不再重试
                     // 弱网首轮失败的再试一轮（顺序执行，避免并发抢带宽）
                     var retry = failedUrls.slice();
                     var idx = 0;
                     function nextRetry(){
-                        if(idx >= retry.length) return Promise.resolve();
+                        if(idx >= retry.length || overBudget()) return Promise.resolve();
                         var url = retry[idx++];
                         return fetchOne(cache, url).then(function(){
                             var pos = failedUrls.indexOf(url);
                             if(pos !== -1) failedUrls.splice(pos, 1);
-                        }).catch(function(){ /* 仍失败，保留在 failedUrls */ }).then(nextRetry);
+                        }).catch(function(){ /* 仍失败，保留在 failedUrls */ }).then(function(){
+                            if(onProgress) onProgress(1, total, total, 'retry', idx, retry.length);
+                            return nextRetry();
+                        });
                     }
                     return nextRetry();
                 });
@@ -1002,9 +1025,11 @@
 
             // 对话框由用户主动触发（install 首次安装 / update 点"立即更新/重新缓存"），
             // 两种模式都直接执行缓存；update 模式通过"稍后再说"按钮可中途关闭
-            install(mode, function(ratio, done, total){
+            install(mode, function(ratio, done, total, phase, rd, rt){
                 if(progEl) progEl.value = Math.round(ratio*100);
-                if(msgEl) msgEl.textContent = '正在缓存资源 '+done+'/'+total+'…';
+                if(msgEl) msgEl.textContent = (phase === 'retry')
+                    ? '网络不稳，正在重试 '+rd+'/'+rt+'…'
+                    : '正在缓存资源 '+done+'/'+total+'…';
             }, remoteVer).then(function(res){
                 // 防重入命中：已有安装/更新在后台跑，提示用户等待即可
                 if(res && res.busy) {

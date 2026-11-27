@@ -123,23 +123,15 @@ self.addEventListener('fetch', event => {
   const normalizedUrl = normalizeUrl(request.url);
 
   // 版本/目录文件：网络优先，离线时才降级缓存
-  // index.json 额外加 3s 竞速：弱网/半断网时网络可能长时间不返回，旧实现把页面请求
-  // 一起挂住，首屏只能干等；3s 内没拿到就先用缓存，网络结果到达后仍会写回缓存。
+  // 此分支绝不能加「超时竞速回退缓存」：页面后台刷新、安装清单都带 cache:'no-cache'
+  // 明确要最新数据，竞速会把缓存副本当 fresh 返回——弱网下目录数字永远不更新、
+  // 新版本安装按旧索引生成清单（新增分类漏缓存）。首屏不等网络由页面侧
+  // _readCachedIndex()（直接读 Cache Storage）保证，与 SW 无关。
   if (isNetworkOnly(request.url)) {
     event.respondWith((async () => {
-      const isIndexJson = new URL(request.url).pathname.endsWith('/index.json');
       const cachedP = caches.match(request).then(r => r || caches.match(normalizedUrl)).catch(() => null);
       try {
-        if (!isIndexJson) return await fetch(request, { cache: 'no-store' });
-        const fetchP = fetch(request, { cache: 'no-store' });
-        const fresh = await Promise.race([
-          fetchP.then(r => ({ r })).catch(() => null),
-          new Promise(resolve => setTimeout(() => resolve(null), 3000)),
-        ]);
-        if (fresh && fresh.r && fresh.r.ok) return fresh.r;
-        const cached = await cachedP;
-        if (cached) return cached;          // 弱网：先用缓存，不等网络
-        return await fetchP;                // 无缓存：只能等真实响应
+        return await fetch(request, { cache: 'no-store' });
       } catch (e) {
         const cached = await cachedP;
         if (cached) return cached;

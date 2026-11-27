@@ -292,8 +292,9 @@
   }
 
   /** 把后台刷新到的最新目录索引写回数据桶，保证下次冷启动首屏数字也是新的。
-   *  只写已存在的 cx-data 桶（桶名由 pwaCache.install 维护），不新建桶，
-   *  避免与 SW 的版本化桶生命周期冲突。 */
+   *  只写确实存在于 caches.keys() 的 cx-data 桶：SW activate / pwaCache 刚删掉
+   *  旧桶的瞬间，caches.open 会凭空重建一个只剩 index.json 的孤儿桶，而
+   *  caches.match 跨桶搜索会命中它——桶不在 keys() 里就放弃写入。 */
   function _writeCachedIndex(data) {
     if (!('caches' in window)) return Promise.resolve();
     return caches.keys().then(function (keys) {
