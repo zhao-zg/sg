@@ -969,20 +969,40 @@
   var _BARS_PAD_PROP = '--sg-bars-pad';
   var _SLOT_NAMES = ['left', 'center', 'right'];
 
-  /** 当前底部浮层覆盖跨度（自屏幕底沿向上，仅计入可见中的）：
-   *  仅工具栏 = 槽高；含播放条 = 槽高 + 播放条高（播放条悬在工具栏槽位上方，
-   *  即使工具栏自身隐藏，播放条可见时其下方仍占着整条槽位跨度）。 */
+  /** 当前底部浮层需额外腾出的跨度（自屏幕底沿向上，仅计入可见中的；
+   *  已扣除基础 padding 里已含的 env(safe-area-inset-bottom)：工具栏槽高与播放条
+   *  定位都含安全区，不扣会重复留白（iOS 上会多出一条空白带）。 */
   function _barsOverlayH() {
     var nav = document.getElementById('sgBottomNav');
     var pb = document.getElementById('sgPlayerBar');
-    // 槽高恒可测（工具栏 display:flex 常驻，仅用透明度/pointer-events 切换显隐）
-    var slotH = nav ? (nav.offsetHeight || 0) : 0;
+    var navShown = nav ? nav.classList.contains('visible') : false;
     var pbShown = pb ? (pb.style.display !== 'none' && pb.classList.contains('visible')) : false;
-    if (pbShown) return slotH + (pb.offsetHeight || 0);
-    return (nav && nav.classList.contains('visible')) ? slotH : 0;
+    if (!navShown && !pbShown) return 0;
+    var vh = window.innerHeight;
+    var span = 0;
+    if (navShown && nav) span = vh - nav.getBoundingClientRect().top;
+    if (pbShown && pb) {
+      var t = vh - pb.getBoundingClientRect().top; // 播放条悬在工具栏槽上方
+      if (t > span) span = t;
+    }
+    var envB = nav ? (parseFloat(getComputedStyle(nav).paddingBottom) || 0) : 0;
+    return Math.max(0, Math.round(span - envB));
+  }
+
+  /** 平滑滚动到指定位置（临时 scroll-behavior:smooth，不支持时退化为瞬时） */
+  function _glideScroll(inner, target) {
+    if (inner._glideTimer) { clearTimeout(inner._glideTimer); inner._glideTimer = 0; }
+    var prev = inner.style.scrollBehavior;
+    inner.style.scrollBehavior = 'smooth';
+    inner.scrollTop = target;
+    inner._glideTimer = setTimeout(function () {
+      inner.style.scrollBehavior = prev || '';
+      inner._glideTimer = 0;
+    }, 460);
   }
 
   function _applyBarsPad(inner, extra) {
+    if (inner._pendClearTimer) { clearTimeout(inner._pendClearTimer); inner._pendClearTimer = 0; }
     if (extra > 0) inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
     else inner.style.removeProperty(_BARS_PAD_PROP);
     inner._barsPad = extra;
@@ -1000,17 +1020,29 @@
       if (old === extra) continue;
       if (name === 'center') {
         if (extra > old) {
-          // 增腾位：恰在底部的同步上滚一个条高，尾部抬到条上方（不被盖）
+          // 增腾位：恰在底部的同步上滑一个条高，尾部抬到条上方（不被盖）
           var atBottom = inner.scrollTop >= inner.scrollHeight - inner.clientHeight - 1;
           _applyBarsPad(inner, extra);
-          if (atBottom) inner.scrollTop = inner.scrollHeight - inner.clientHeight;
+          if (atBottom) _glideScroll(inner, inner.scrollHeight - inner.clientHeight);
         } else {
-          // 收缩：滚动位置在收缩后范围内立即收；恰在底部则挂起等下次滚动再收
+          // 收缩：滚动位置在收缩后范围内立即收；恰在底部则先平滑下滑到收缩后的
+          // 尽头再收（避免 clamp 突跳，也不至在条隐去后露出一条空白尾巴）
           var shrink = old - extra;
-          if (inner.scrollTop <= inner.scrollHeight - inner.clientHeight - shrink + 1) {
+          var target = inner.scrollHeight - inner.clientHeight - shrink;
+          if (inner.scrollTop <= target + 1) {
             _applyBarsPad(inner, extra);
           } else {
             inner._pendBarsPad = shrink;
+            _glideScroll(inner, target);
+            if (inner._pendClearTimer) clearTimeout(inner._pendClearTimer);
+            inner._pendClearTimer = setTimeout(function () {
+              inner._pendClearTimer = 0;
+              // 下滑到位（或被用户打断停在别处）后再看能否安全收缩
+              if (inner._pendBarsPad && inner.scrollTop <= inner.scrollHeight - inner.clientHeight - inner._pendBarsPad + 1) {
+                _applyBarsPad(inner, (inner._barsPad || 0) - inner._pendBarsPad);
+                _syncInnerCenter(inner);
+              }
+            }, 500);
           }
         }
       } else {
