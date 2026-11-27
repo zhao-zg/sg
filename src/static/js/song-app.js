@@ -931,9 +931,6 @@
     document.getElementById('sgBottomNav').addEventListener('click', revealBars);
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
     _trackEl = document.getElementById('sgCarouselTrack');
-    // center 槽滚动事件：条隐藏后挂起的腾位在安全时机收缩（收缩不触发 clamp）
-    var _cInner = _slotEl('center');
-    if (_cInner) _cInner.addEventListener('scroll', function () { _tryShrinkBarsPad(_cInner); });
     setupSwipe(document.getElementById('sgCanvasWrap'));
     // 注入随机导航回调
     if (window.SongPlayer) {
@@ -989,75 +986,20 @@
     return Math.max(0, Math.round(span - envB));
   }
 
-  /** 平滑滚动到指定位置（临时 scroll-behavior:smooth，不支持时退化为瞬时） */
-  function _glideScroll(inner, target) {
-    if (inner._glideTimer) { clearTimeout(inner._glideTimer); inner._glideTimer = 0; }
-    var prev = inner.style.scrollBehavior;
-    inner.style.scrollBehavior = 'smooth';
-    inner.scrollTop = target;
-    inner._glideTimer = setTimeout(function () {
-      inner.style.scrollBehavior = prev || '';
-      inner._glideTimer = 0;
-    }, 460);
-  }
-
   function _applyBarsPad(inner, extra) {
-    if (inner._pendClearTimer) { clearTimeout(inner._pendClearTimer); inner._pendClearTimer = 0; }
     if (extra > 0) inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
     else inner.style.removeProperty(_BARS_PAD_PROP);
     inner._barsPad = extra;
-    inner._pendBarsPad = 0;
   }
 
-  /** 条显隐后调用：各槽底部腾位对齐当前条高（center 防跳处理，离屏槽直接应用） */
+  /** 条显隐后调用：各槽底部腾位对齐当前条高（不动 scrollTop） */
   function _syncBarsClearance() {
     var extra = _barsOverlayH();
     for (var i = 0; i < _SLOT_NAMES.length; i++) {
-      var name = _SLOT_NAMES[i];
-      var inner = _slotEl(name);
+      var inner = _slotEl(_SLOT_NAMES[i]);
       if (!inner) continue;
-      var old = inner._barsPad || 0;
-      if (old === extra) continue;
-      if (name === 'center') {
-        if (extra > old) {
-          // 增腾位：恰在底部的同步上滑一个条高，尾部抬到条上方（不被盖）
-          var atBottom = inner.scrollTop >= inner.scrollHeight - inner.clientHeight - 1;
-          _applyBarsPad(inner, extra);
-          if (atBottom) _glideScroll(inner, inner.scrollHeight - inner.clientHeight);
-        } else {
-          // 收缩：滚动位置在收缩后范围内立即收；恰在底部则先平滑下滑到收缩后的
-          // 尽头再收（避免 clamp 突跳，也不至在条隐去后露出一条空白尾巴）
-          var shrink = old - extra;
-          var target = inner.scrollHeight - inner.clientHeight - shrink;
-          if (inner.scrollTop <= target + 1) {
-            _applyBarsPad(inner, extra);
-          } else {
-            inner._pendBarsPad = shrink;
-            _glideScroll(inner, target);
-            if (inner._pendClearTimer) clearTimeout(inner._pendClearTimer);
-            inner._pendClearTimer = setTimeout(function () {
-              inner._pendClearTimer = 0;
-              // 下滑到位（或被用户打断停在别处）后再看能否安全收缩
-              if (inner._pendBarsPad && inner.scrollTop <= inner.scrollHeight - inner.clientHeight - inner._pendBarsPad + 1) {
-                _applyBarsPad(inner, (inner._barsPad || 0) - inner._pendBarsPad);
-                _syncInnerCenter(inner);
-              }
-            }, 500);
-          }
-        }
-      } else {
-        _applyBarsPad(inner, extra); // 离屏槽：直接应用（clamp 不可见）
-      }
-      _syncInnerCenter(inner);
-    }
-  }
-
-  /** center 槽滚动事件：收缩不会触发 clamp 时才收挂起的腾位 */
-  function _tryShrinkBarsPad(inner) {
-    var pend = inner._pendBarsPad || 0;
-    if (!pend) return;
-    if (inner.scrollTop <= inner.scrollHeight - inner.clientHeight - pend + 1) {
-      _applyBarsPad(inner, (inner._barsPad || 0) - pend);
+      if ((inner._barsPad || 0) === extra) continue;
+      _applyBarsPad(inner, extra);
       _syncInnerCenter(inner);
     }
   }
@@ -2741,14 +2683,15 @@
       if (inner.style.paddingTop) inner.style.paddingTop = '';
       return;
     }
-    // 内容不足一屏：累计子元素高度，可用高度 = clientHeight - padding-bottom，上下各补一半
+    // 内容不足一屏：累计子元素高度，按整屏高度居中（不扣底部腾位）。
+    // 居中只由内容高决定，所以底部条显/隐（padB 变化）不会带动短歌上下位移。
     var kids = inner.children;
     var h = 0;
     for (var i = 0; i < kids.length; i++) {
       var r = kids[i].getBoundingClientRect();
       if (r.height > 0) h += r.height;
     }
-    var extra = inner.clientHeight - padB - h;
+    var extra = inner.clientHeight - h;
     inner.style.paddingTop = extra > 2 ? Math.round(extra / 2) + 'px' : '';
   }
 
@@ -3775,13 +3718,16 @@
       _resizeTimer = setTimeout(function () {
         var newWidth = window.innerWidth;
         if (newWidth === _lastWidth) {
-          // 宽度未变但高度变了（iOS 主屏 PWA 安全区/工具栏、横竖屏回弹）：只重算居中
+          // 宽度未变但高度变了（iOS 主屏 PWA 安全区/工具栏、横竖屏回弹）：
+          // 重算居中，并刷新底部腾位（横竖屏安全区变化会改变工具栏实际高度）
+          _syncBarsClearance();
           _syncInnerCenter(_slotEl('center'));
           _syncInnerCenter(_slotEl('left'));
           _syncInnerCenter(_slotEl('right'));
           return;
         }
         _lastWidth = newWidth;
+        _syncBarsClearance(); // 横竖屏安全区变化会改变工具栏实际高度，腾位需跟着刷新
         if (currentSong && _appShown) {
           _destroyDocCache(currentSong.path);
           if (currentSong.whitePdf) _destroyDocCache(currentSong.whitePdf);
