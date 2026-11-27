@@ -433,6 +433,7 @@
     if (t && _currentSong) {
       t.textContent = _currentSong.label || _currentSong.title || '';
     }
+    if (window.SongApp && window.SongApp.syncBarsClearance) window.SongApp.syncBarsClearance();
   }
 
   function _hideBar() {
@@ -445,6 +446,7 @@
     _playerShown = false;
     var navPlay = document.getElementById('sgBtnPlay');
     if (navPlay) navPlay.style.display = 'none';
+    if (window.SongApp && window.SongApp.syncBarsClearance) window.SongApp.syncBarsClearance();
   }
 
   // ── MediaSession ─────────────────────────────────────────────────────────
@@ -689,6 +691,7 @@
     _playerShown = false;
     var bar = _barEl();
     if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
+    if (window.SongApp && window.SongApp.syncBarsClearance) window.SongApp.syncBarsClearance();
     _resetSeekBar();
     _updateMediaSession(song);
     var resolveP = (win.SongResources && win.SongResources.resolveAudio)
@@ -744,6 +747,7 @@
       _playerShown = false;
       var bar = _barEl();
       if (bar) { bar.classList.remove('visible'); bar.style.display = 'none'; }
+      if (window.SongApp && window.SongApp.syncBarsClearance) window.SongApp.syncBarsClearance();
     } else {
       _showBar();
     }
