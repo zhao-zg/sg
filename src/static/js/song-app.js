@@ -223,20 +223,23 @@
       });
     }
 
-    // 网络失败时显示错误页——已有卡片则不替换，仅底部提示
+    // 目录索引彻底不可用（无本地缓存且网络也拿不到）时显示可重试提示。
+    // 已有分类卡片说明缓存已渲染成功，直接放行，不要再提示“网络”让用户误解。
     function _showLoadError() {
       var grid = document.getElementById('sgCatGrid');
       if (!grid) { _showDownloadTip(); _revealApp(); return; }
-      if (grid.querySelector('.home-cat-card')) {
-        console.warn('[SongApp] 网络失败，保留已有内容');
-        var fm = document.getElementById('footerMeta');
-        if (fm) fm.textContent = '⚠ 网络不可用，显示缓存内容';
+      if (grid.querySelector('.sg-cat-card[data-idx]')) {
+        console.warn('[SongApp] 目录索引获取失败，保留已渲染的缓存内容');
         _revealApp();
         return;
       }
       grid.innerHTML =
-        '<div class="home-status error"><div class="home-status-icon">❌</div>' +
-        '<div>加载失败</div><button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
+        '<div class="home-status error"><div class="home-status-icon">📶</div>' +
+        '<div>目录尚未缓存</div>' +
+        '<div style="font-size:12px;color:var(--text-muted);margin:6px 0 12px;line-height:1.6">' +
+          '离线阅读需先联网完成一次缓存<br>请检查网络后重试' +
+        '</div>' +
+        '<button onclick="location.reload()" class="home-retry-btn">重试</button></div>';
       _showDownloadTip();
       _revealApp();
     }
@@ -248,6 +251,93 @@
       timer = setTimeout(function () { reject(new Error((label || '操作') + ' 超时 (' + ms + 'ms)')); }, ms);
     });
     return Promise.race([promise, timeout]).then(function (val) { clearTimeout(timer); return val; }, function (err) { clearTimeout(timer); throw err; });
+  }
+
+  // ── 目录索引：离线优先加载 ────────────────────────────────────────────────
+  // 首屏绝不能被网络请求阻塞：本机（PWA 缓存 / APK 内置）有数据就立刻渲染，
+  // 网络只用于后台静默刷新。旧实现把网络当唯一数据源 + 5s 硬超时：
+  // 弱网时冷启动白屏 5 秒，无缓存时直接落到「加载失败」，与“支持离线”相悖。
+  var _INDEX_TIMEOUT_MS = 8000;
+
+  /** 带真实中断的超时 fetch（_withTimeout 只放弃等待，不终止请求/不释放连接） */
+  function _fetchIndexJson(initOpts, timeoutMs) {
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var opts = {};
+    if (initOpts) { for (var k in initOpts) opts[k] = initOpts[k]; }
+    if (ctrl) opts.signal = ctrl.signal;
+    var timer = null;
+    var req = fetch('songs/index.json', opts).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+    if (ctrl) {
+      var timeout = new Promise(function (_, reject) {
+        timer = setTimeout(function () {
+          ctrl.abort();
+          reject(new Error('加载目录索引 超时 (' + timeoutMs + 'ms)'));
+        }, timeoutMs);
+      });
+      req = Promise.race([req, timeout]);
+    }
+    return req.then(function (v) { if (timer) clearTimeout(timer); return v; },
+                    function (e) { if (timer) clearTimeout(timer); throw e; });
+  }
+
+  /** 读 Cache Storage 里的目录索引（跨版本桶，SW 切换桶后可命中） */
+  function _readCachedIndex() {
+    if (!('caches' in window)) return Promise.resolve(null);
+    return caches.match('songs/index.json').then(function (r) {
+      return (r && r.ok) ? r.json() : null;
+    }).catch(function () { return null; });
+  }
+
+  /** 把后台刷新到的最新目录索引写回数据桶，保证下次冷启动首屏数字也是新的。
+   *  只写已存在的 cx-data 桶（桶名由 pwaCache.install 维护），不新建桶，
+   *  避免与 SW 的版本化桶生命周期冲突。 */
+  function _writeCachedIndex(data) {
+    if (!('caches' in window)) return Promise.resolve();
+    return caches.keys().then(function (keys) {
+      var bucket = null;
+      try { bucket = localStorage.getItem('cx_pwa_bucket'); } catch (e) {}
+      if (!bucket || keys.indexOf(bucket) === -1) {
+        bucket = keys.filter(function (k) { return k.indexOf('cx-data-') === 0; })[0] || null;
+      }
+      if (!bucket) return;
+      return caches.open(bucket).then(function (cache) {
+        return cache.put('songs/index.json', new Response(JSON.stringify(data), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8' }
+        }));
+      });
+    }).catch(function () { /* 写缓存失败不影响本次使用 */ });
+  }
+
+  /** 目录索引 → 首页分类卡片。动态分类（已安装的个人包）后到，到了再补渲染。
+   *  firstRender=false 时（后台刷新/切换桶）只重绘卡片，不再恢复上次歌曲，避免打断阅读。 */
+  function _renderIndex(data, dynCatsPromise, firstRender) {
+    songsData = data;
+    renderHomeCategories();
+    if (dynCatsPromise) {
+      dynCatsPromise.then(function (dynCats) {
+        if (!dynCats || !dynCats.length) return;
+        var added = 0;
+        dynCats.forEach(function (cat) {
+          if (!songsData.categories.some(function (c) { return c.id === cat.id; })) {
+            cat.group = 'personal';
+            songsData.categories.push(cat);
+            _CAT_LETTERS[cat.name] = cat.letter;
+            added++;
+          }
+        });
+        if (!added) return;
+        renderHomeCategories();
+        if (window.SongPlayer && window.SongPlayer.registerCat) {
+          dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
+        }
+      }).catch(function () {});
+    }
+    if (firstRender === false) return;
+    _tryRestoreLastSong();
+    _prefetchTopCats();
   }
 
   // ── 共享引用数据（作者档案 / 经节文本，懒加载）─────────────────────────
@@ -481,69 +571,53 @@
     openTocOverlay();
     // P0-1: 并行预加载 PDF.js（与 fetch index.json 并行，不阻塞首屏）
     if (typeof loadPdfJs === 'function') loadPdfJs().catch(function () {});
-    // 并行获取静态索引和动态分类，统一渲染避免"标语诗歌慢一拍"
-    // 关闭自动检查更新时（明确存 '0'）：优先读 SW 缓存（cache-only），避免启动网络请求
-    // 默认开启（未设置过 = 开启）：正常网络优先，保证目录数据随版本更新
+    // 目录索引加载：缓存优先、后台刷新（见 _fetchIndexJson 上方说明）
+    // 关闭自动检查更新时（明确存 '0'）：只读本地缓存，不产生任何网络请求
     var _noAutoUpdate = false;
     try { _noAutoUpdate = localStorage.getItem('cx_auto_check_update') === '0'; } catch(e) {}
-    var _indexOpts = _noAutoUpdate
-      ? { headers: { 'X-Cache-Only': '1' }, cache: 'force-cache' }
-      : {};
-    var indexPromise = _withTimeout(fetch('songs/index.json', _indexOpts), 5000, '加载目录索引')
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    var _cachedOpts = { headers: { 'X-Cache-Only': '1' }, cache: 'force-cache' };
     var dynCatsPromise = (window.SongResources && window.SongResources.getDynamicCats)
       ? window.SongResources.getDynamicCats().catch(function () { return []; })
       : Promise.resolve([]);
 
-    indexPromise.then(function (data) {
-      songsData = data;
-      // 将动态分类注入 songsData，再统一渲染一次
-      return dynCatsPromise.then(function (dynCats) {
-        if (dynCats && dynCats.length) {
-          dynCats.forEach(function (cat) {
-            if (!songsData.categories.some(function (c) { return c.id === cat.id; })) {
-              cat.group = 'personal';
-              songsData.categories.push(cat);
-              _CAT_LETTERS[cat.name] = cat.letter;
+    var _cachedIndexP = _readCachedIndex();
+    var _netIndexP = null;
+    function _netIndex() {
+      if (!_netIndexP) {
+        _netIndexP = _fetchIndexJson(_noAutoUpdate ? _cachedOpts : { cache: 'no-cache' }, _INDEX_TIMEOUT_MS);
+        // 无人 await 时的失败不能变成 unhandledrejection（缓存已渲染场景）
+        _netIndexP.catch(function () {});
+      }
+      return _netIndexP;
+    }
+
+    _cachedIndexP.then(function (cached) {
+      if (cached) {
+        // splash 盖住直到首页渲染好；PDF 首帧后由 _revealApp 揭除
+        _renderIndex(cached, dynCatsPromise, true);
+        // 缓存已渲染 → 后台静默刷新（离线/弱网失败静默忽略，绝不回退到错误页）
+        if (!_noAutoUpdate && navigator.onLine !== false) {
+          _netIndex().then(function (fresh) {
+            if (!fresh) return;
+            var changed = fresh.total !== cached.total ||
+                          fresh.generated !== cached.generated ||
+                          JSON.stringify(fresh.categories) !== JSON.stringify(cached.categories);
+            if (changed) {
+              _writeCachedIndex(fresh);
+              _renderIndex(fresh, dynCatsPromise, false);
             }
-          });
+          }).catch(function () { /* 后台刷新失败：继续用缓存 */ });
         }
-        renderHomeCategories();
-        // splash 盖住直到页面完全渲染好再退出（_revealApp 在 PDF 首帧后调用）
-        // 此处不再提前调 _revealApp，避免首页阶段 #app 显示空白骨架
-        if (dynCats && dynCats.length && window.SongPlayer && window.SongPlayer.registerCat) {
-          dynCats.forEach(function (cat) { window.SongPlayer.registerCat(cat.name, cat.letter); });
-        }
+        return;
+      }
+      // 本机无缓存（APK 首启 / PWA 未完成安装）：只能等一次网络
+      return _netIndex().then(function (data) {
+        _renderIndex(data, dynCatsPromise, true);
       });
-    })
-      .then(function () {
-        var fm = document.getElementById('footerMeta');
-        if (fm) fm.textContent = '共 ' + songsData.total + ' 首 · ' + songsData.generated;
-        // P0-2: 静默恢复上次歌曲（splash 已隐藏，不阻塞首屏交互）
-        _tryRestoreLastSong();
-        _prefetchTopCats();
-      })
-      .catch(function (e) {
-        console.error('[SongApp]', e);
-        // 网络失败：先尝试 Cache API 回退，不替换已有内容
-        if ('caches' in window) {
-          caches.match('songs/index.json').then(function (cached) {
-            if (cached && cached.ok) {
-              cached.json().then(function (data) {
-                songsData = data;
-                renderHomeCategories();
-                var fm = document.getElementById('footerMeta');
-                if (fm) fm.textContent = '⚠ 网络不可用，显示缓存内容 · 共 ' + (songsData.total || 0) + ' 首';
-                _revealApp();
-              }).catch(function () { _showLoadError(); });
-            } else {
-              _showLoadError();
-            }
-          }).catch(function () { _showLoadError(); });
-        } else {
-          _showLoadError();
-        }
-      });
+    }).catch(function (e) {
+      console.error('[SongApp]', e);
+      _showLoadError();
+    });
   }
 
   // ── 首页分类卡片 ────────────────────────────────────────────────────────
@@ -653,10 +727,16 @@
   }
 
   // 加载全部未加载的分类（搜索时调用）
+  // 单个分类失败不能拖垮整次搜索（离线时某个分类 JSON 未缓存是常态）：
+  // 逐条吞掉失败，能搜到的分类照常出结果，失败分类下次搜索自动重试。
   function loadAllCats() {
     if (!songsData) return Promise.resolve();
     var pending = songsData.categories.filter(function (c) { return !catCache[c.name]; });
-    return Promise.all(pending.map(loadCat));
+    return Promise.all(pending.map(function (c) {
+      return loadCat(c).catch(function (e) {
+        console.warn('[SongApp] 分类加载失败（已跳过）:', c.name, e && e.message);
+      });
+    }));
   }
 
   function findSongInCache(path) {
@@ -688,7 +768,10 @@
         renderCatList(cat);
       }).catch(function (e) {
         var c2 = document.getElementById('sgSongCards');
-        if (c2) c2.innerHTML = '<div class="sg-loading error">加载失败，请重试</div>';
+        if (c2) {
+          c2.innerHTML = '<div class="sg-loading error">该分类尚未缓存<br>' +
+            '<span style="font-size:12px;opacity:.8">联网打开一次即可离线阅读</span></div>';
+        }
         console.error('[SongApp]', e);
       });
     }
@@ -898,6 +981,9 @@
     document.getElementById('sgBottomNav').addEventListener('click', revealBars);
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
     _trackEl = document.getElementById('sgCarouselTrack');
+    // center 槽滚动事件：条隐藏后挂起的腾位在安全时机收缩（收缩不触发 clamp）
+    var _cInner = _slotEl('center');
+    if (_cInner) _cInner.addEventListener('scroll', function () { _tryShrinkBarsPad(_cInner); });
     setupSwipe(document.getElementById('sgCanvasWrap'));
     // 注入随机导航回调
     if (window.SongPlayer) {
@@ -924,6 +1010,76 @@
     }
   }
 
+  // ── 底部条遮挡让位（滚动末端动态腾出条高）────────────────────────────────
+  // 画布是全屏沉浸式（内容延伸到底部条下面），底部工具栏/播放条显示时会盖住
+  // 最后一页尾部，且原滚动范围已顶死、拉不下去。按当前可见条高动态给
+  // .sg-pdf-inner 写 --sg-bars-pad（叠加在 CSS 底部安全 padding 上）：
+  // 条显示 → 滚到尽头时尾部抬到条上方；条隐藏 → 收回腾位。
+  // 收回若恰在底部则挂起到下一次滚动再收（避免 scrollTop 被 clamp 突跳）。
+  var _BARS_PAD_PROP = '--sg-bars-pad';
+  var _SLOT_NAMES = ['left', 'center', 'right'];
+
+  /** 当前底部浮层覆盖跨度（自屏幕底沿向上，仅计入可见中的）：
+   *  仅工具栏 = 槽高；含播放条 = 槽高 + 播放条高（播放条悬在工具栏槽位上方，
+   *  即使工具栏自身隐藏，播放条可见时其下方仍占着整条槽位跨度）。 */
+  function _barsOverlayH() {
+    var nav = document.getElementById('sgBottomNav');
+    var pb = document.getElementById('sgPlayerBar');
+    // 槽高恒可测（工具栏 display:flex 常驻，仅用透明度/pointer-events 切换显隐）
+    var slotH = nav ? (nav.offsetHeight || 0) : 0;
+    var pbShown = pb ? (pb.style.display !== 'none' && pb.classList.contains('visible')) : false;
+    if (pbShown) return slotH + (pb.offsetHeight || 0);
+    return (nav && nav.classList.contains('visible')) ? slotH : 0;
+  }
+
+  function _applyBarsPad(inner, extra) {
+    if (extra > 0) inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
+    else inner.style.removeProperty(_BARS_PAD_PROP);
+    inner._barsPad = extra;
+    inner._pendBarsPad = 0;
+  }
+
+  /** 条显隐后调用：各槽底部腾位对齐当前条高（center 防跳处理，离屏槽直接应用） */
+  function _syncBarsClearance() {
+    var extra = _barsOverlayH();
+    for (var i = 0; i < _SLOT_NAMES.length; i++) {
+      var name = _SLOT_NAMES[i];
+      var inner = _slotEl(name);
+      if (!inner) continue;
+      var old = inner._barsPad || 0;
+      if (old === extra) continue;
+      if (name === 'center') {
+        if (extra > old) {
+          // 增腾位：恰在底部的同步上滚一个条高，尾部抬到条上方（不被盖）
+          var atBottom = inner.scrollTop >= inner.scrollHeight - inner.clientHeight - 1;
+          _applyBarsPad(inner, extra);
+          if (atBottom) inner.scrollTop = inner.scrollHeight - inner.clientHeight;
+        } else {
+          // 收缩：滚动位置在收缩后范围内立即收；恰在底部则挂起等下次滚动再收
+          var shrink = old - extra;
+          if (inner.scrollTop <= inner.scrollHeight - inner.clientHeight - shrink + 1) {
+            _applyBarsPad(inner, extra);
+          } else {
+            inner._pendBarsPad = shrink;
+          }
+        }
+      } else {
+        _applyBarsPad(inner, extra); // 离屏槽：直接应用（clamp 不可见）
+      }
+      _syncInnerCenter(inner);
+    }
+  }
+
+  /** center 槽滚动事件：收缩不会触发 clamp 时才收挂起的腾位 */
+  function _tryShrinkBarsPad(inner) {
+    var pend = inner._pendBarsPad || 0;
+    if (!pend) return;
+    if (inner.scrollTop <= inner.scrollHeight - inner.clientHeight - pend + 1) {
+      _applyBarsPad(inner, (inner._barsPad || 0) - pend);
+      _syncInnerCenter(inner);
+    }
+  }
+
   function hideBars() {
     clearTimeout(_barHideTimer);
     var b = document.getElementById('sgViewerBar');
@@ -932,6 +1088,7 @@
     if (b) b.classList.remove('visible');
     if (n) n.classList.remove('visible');
     if (p) p.classList.remove('visible');
+    _syncBarsClearance();
   }
 
   function revealBars() {
@@ -943,6 +1100,7 @@
     if (player && window.SongPlayer && window.SongPlayer.isActive()) player.classList.add('visible');
     clearTimeout(_barHideTimer);
     _barHideTimer = setTimeout(hideBars, 5000);
+    _syncBarsClearance();
   }
 
   function openPdf(songOrPath, label) {
@@ -2601,14 +2759,14 @@
       if (inner.style.paddingTop) inner.style.paddingTop = '';
       return;
     }
-    // 内容不足一屏：累计子元素高度，上下各补一半（clientHeight 已含 padding-bottom）
+    // 内容不足一屏：累计子元素高度，可用高度 = clientHeight - padding-bottom，上下各补一半
     var kids = inner.children;
     var h = 0;
     for (var i = 0; i < kids.length; i++) {
       var r = kids[i].getBoundingClientRect();
       if (r.height > 0) h += r.height;
     }
-    var extra = inner.clientHeight - h;
+    var extra = inner.clientHeight - padB - h;
     inner.style.paddingTop = extra > 2 ? Math.round(extra / 2) + 'px' : '';
   }
 
@@ -3671,5 +3829,5 @@
   // 全局兜底：5 秒内若 splash 仍未移除（任何异常导致 _revealApp 未执行），强制隐藏
   setTimeout(function () { _revealApp(); }, 5000);
 
-  window.SongApp = { openPdf: openPdf, searchSongs: searchSongs };
+  window.SongApp = { openPdf: openPdf, searchSongs: searchSongs, syncBarsClearance: _syncBarsClearance };
 })();

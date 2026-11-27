@@ -123,12 +123,25 @@ self.addEventListener('fetch', event => {
   const normalizedUrl = normalizeUrl(request.url);
 
   // 版本/目录文件：网络优先，离线时才降级缓存
+  // index.json 额外加 3s 竞速：弱网/半断网时网络可能长时间不返回，旧实现把页面请求
+  // 一起挂住，首屏只能干等；3s 内没拿到就先用缓存，网络结果到达后仍会写回缓存。
   if (isNetworkOnly(request.url)) {
     event.respondWith((async () => {
+      const isIndexJson = new URL(request.url).pathname.endsWith('/index.json');
+      const cachedP = caches.match(request).then(r => r || caches.match(normalizedUrl)).catch(() => null);
       try {
-        return await fetch(request, { cache: 'no-store' });
+        if (!isIndexJson) return await fetch(request, { cache: 'no-store' });
+        const fetchP = fetch(request, { cache: 'no-store' });
+        const fresh = await Promise.race([
+          fetchP.then(r => ({ r })).catch(() => null),
+          new Promise(resolve => setTimeout(() => resolve(null), 3000)),
+        ]);
+        if (fresh && fresh.r && fresh.r.ok) return fresh.r;
+        const cached = await cachedP;
+        if (cached) return cached;          // 弱网：先用缓存，不等网络
+        return await fetchP;                // 无缓存：只能等真实响应
       } catch (e) {
-        const cached = await caches.match(request) || await caches.match(normalizedUrl);
+        const cached = await cachedP;
         if (cached) return cached;
         throw e;
       }
