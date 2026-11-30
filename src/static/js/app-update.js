@@ -1422,7 +1422,12 @@ var blob, downloadUrl;
                         if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
                             window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
                         } else if (window.CX && window.CX.pwaCache) {
-                            window.CX.pwaCache.install('update', null, remoteVersion).then(function() { window.location.reload(); });
+                            // 兜底路径（无进度框）：重写数据桶后清壳层桶，否则同版本
+                            // 重新部署拿不到新 JS/CSS（SW 缓存优先，旧桶一直在）
+                            var pc = window.CX.pwaCache;
+                            pc.install('update', null, remoteVersion).then(function() {
+                                return pc.clearShellCaches ? pc.clearShellCaches() : null;
+                            }).then(function() { window.location.reload(); });
                         } else {
                             window.location.replace(root + 'index.html');
                         }

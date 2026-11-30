@@ -966,6 +966,20 @@
   var _BARS_PAD_PROP = '--sg-bars-pad';
   var _SLOT_NAMES = ['left', 'center', 'right'];
 
+  var _safeBottomProbe = null;
+  /** 设备真实的底部安全区（未压缩）。工具栏槽高只占用 min(12px, env)，但
+   *  .sg-pdf-inner 的基础 padding 仍按完整 env 留白，腾位必须扣真实 env
+   *  而不是工具栏实际 padding-bottom，否则 iOS 上会算多（重复留白）。 */
+  function _envBottomInset() {
+    if (!_safeBottomProbe) {
+      _safeBottomProbe = document.createElement('div');
+      _safeBottomProbe.setAttribute('aria-hidden', 'true');
+      _safeBottomProbe.style.cssText = 'position:fixed;left:-9999px;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden';
+      document.body.appendChild(_safeBottomProbe);
+    }
+    return parseFloat(getComputedStyle(_safeBottomProbe).paddingBottom) || 0;
+  }
+
   /** 当前底部浮层需额外腾出的跨度（自屏幕底沿向上，仅计入可见中的；
    *  已扣除基础 padding 里已含的 env(safe-area-inset-bottom)：工具栏槽高与播放条
    *  定位都含安全区，不扣会重复留白（iOS 上会多出一条空白带）。 */
@@ -982,7 +996,7 @@
       var t = vh - pb.getBoundingClientRect().top; // 播放条悬在工具栏槽上方
       if (t > span) span = t;
     }
-    var envB = nav ? (parseFloat(getComputedStyle(nav).paddingBottom) || 0) : 0;
+    var envB = _envBottomInset();
     return Math.max(0, Math.round(span - envB));
   }
 

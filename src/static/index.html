@@ -184,7 +184,7 @@
                 .sg-pdf-skeleton{display:flex;flex-direction:column;align-items:center;padding:16px 0 8px}
                 .sg-skel-page{width:94%;aspect-ratio:0.707;background:var(--page-bg);border:1px solid var(--border);border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
                 /* 播放条 */
-                .sg-player-bar{position:fixed;bottom:calc(60px + env(safe-area-inset-bottom,0px));left:0;right:0;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+                .sg-player-bar{position:fixed;bottom:calc(60px + env(safe-area-inset-bottom,0px));bottom:calc(60px + min(12px,env(safe-area-inset-bottom,0px)));left:0;right:0;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
                 .sg-player-bar.visible{transform:translateY(0);opacity:1;pointer-events:auto}
                 .sg-player-row-info{display:flex;align-items:center;gap:6px}
                 .sg-player-title{flex:1;font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
@@ -209,7 +209,10 @@
                 .sg-player-seek::-webkit-slider-runnable-track{height:3px;border-radius:2px}
                 .sg-player-seek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--brand);border:none;cursor:pointer}
                 .sg-player-seek::-moz-range-track{height:3px;border-radius:2px;background:var(--border)}
-                .sg-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;height:calc(60px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .25s}
+                /* 底部工具栏：安全区只用 12px（iPhone 全面屏 env=34px），避免图标下方
+                   空出整条 34px 空白带；home indicator 仍在下方，文字距底约 24px 不压手势条。
+                   先写 env 版做旧内核回退，再用 min() 覆盖。 */
+                .sg-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;height:calc(60px + env(safe-area-inset-bottom,0px));height:calc(60px + min(12px,env(safe-area-inset-bottom,0px)));padding-bottom:env(safe-area-inset-bottom,0px);padding-bottom:min(12px,env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .25s}
                 .sg-bottom-nav.visible{opacity:1;pointer-events:auto}
                 .sg-bottom-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:60px;padding:0;background:none;border:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--text-muted)}
                 .sg-bottom-btn:active{background:var(--nav-hover)}
@@ -879,6 +882,19 @@
             doReload();
         }
 
+        // 清除壳层缓存桶（cx-main / cx-main-*）
+        // 同版本号重新部署时 sw.js 字节不变，浏览器不会认为 SW 有更新，而 SW 是缓存
+        // 优先：只要旧桶还在，就永远不回源，「重新缓存」刷新不到壳层代码（JS/CSS/HTML）。
+        // 这里手动清桶，重载后 SW 缓存未命中 → 回源 → 用新代码重建桶。
+        // 只清 cx-main*，不动数据桶 cx-data-*（那些由 install 重写）。
+        function clearShellCaches(){
+            if(!('caches' in window)) return Promise.resolve();
+            return caches.keys().then(function(keys){
+                var shell = keys.filter(function(k){ return k === 'cx-main' || k.indexOf('cx-main-') === 0; });
+                return Promise.all(shell.map(function(k){ return caches.delete(k).catch(function(){}); }));
+            }).catch(function(){});
+        }
+
         // 检查远端版本（共享 CX.getVersionJson 去重）
         function fetchRemoteVersion(){
             return (window.CX.getVersionJson ? window.CX.getVersionJson() : Promise.resolve(null))
@@ -1025,6 +1041,16 @@
             if(closeEl) closeEl.addEventListener('click', dlg.close);
             if(laterEl) laterEl.addEventListener('click', dlg.close);
 
+            // 更新完成后的收尾：先清壳层缓存桶，再让新 SW 接管并重载。
+            // 同版本「重新缓存」没有新 SW 可接管，靠清桶让缓存优先的 SW 回源拿新代码；
+            // 版本升级时清桶无副作用（新 SW 的桶本来就是空的）。
+            var _reloading = false;
+            function _finishUpdateReload(){
+                if(_reloading) return;   // 按钮点击与 2s 自动重载可能都触发
+                _reloading = true;
+                clearShellCaches().then(_reloadWithFreshSW, _reloadWithFreshSW);
+            }
+
             // 对话框由用户主动触发（install 首次安装 / update 点"立即更新/重新缓存"），
             // 两种模式都直接执行缓存；update 模式通过"稍后再说"按钮可中途关闭
             install(mode, function(ratio, done, total, phase, rd, rt){
@@ -1052,13 +1078,12 @@
                     closeEl.style.display = '';
                     if(mode === 'update') {
                         // 更新模式：需要重载页面才能使用新版本。
-                        // 重载前先让新 SW 接管：当前页由旧 SW 控制时，普通 reload 会用
-                        // 缓存优先命中旧静态桶资源；activate 已清旧桶，但本页会话内
-                        // caches.match 仍可能命中旧条目。等待 controllerchange 后再 reload
-                        // 确保重载后的请求全部落入新版本桶。
+                        // 重载前先清壳层桶并让新 SW 接管：当前页由旧 SW 控制时，普通 reload
+                        // 会用缓存优先命中旧静态桶资源。同版本重新部署时浏览器不会更新 SW，
+                        // 只能靠 clearShellCaches() 清桶，重载后才回源拿到新壳层代码。
                         closeEl.textContent = '完成 · 重新加载';
-                        closeEl.onclick = function(){ _reloadWithFreshSW(); };
-                        setTimeout(function(){ _reloadWithFreshSW(); }, 2000);
+                        closeEl.onclick = _finishUpdateReload;
+                        setTimeout(_finishUpdateReload, 2000);
                     }
                 }
             }).catch(function(e){
@@ -1067,7 +1092,7 @@
             });
         }
 
-        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress, reloadWithFreshSW: _reloadWithFreshSW };
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress, clearShellCaches: clearShellCaches, reloadWithFreshSW: _reloadWithFreshSW };
     })();
 
     // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
