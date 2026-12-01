@@ -172,9 +172,7 @@
                    滚到尽头最后一页底部仍差一截（iOS PWA 反馈的“最下面拉不下去”）。
                    改为块级排列，居中由 JS（_syncInnerCenter）用 padding-top 补偿，
                    滚动范围直接等于真实内容高度；底部留白由 ::after 占位块撑出
-                   （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位块说明。
-                   --sg-bars-pad 由 JS（_syncBarsClearance）按底部工具栏/播放条当前
-                   可见高度动态写入：条显示时滚到尽头，内容尾部抬到条上方不被盖住。 */
+                   （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位块说明。 */
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
                 /* 底部留白用真实占位块，不用 padding-bottom：
                    iOS 在 -webkit-overflow-scrolling:touch 的滚动容器里常把 padding-bottom

@@ -959,11 +959,9 @@
 
   // ── 底部条遮挡让位（滚动末端动态腾出条高）────────────────────────────────
   // 画布是全屏沉浸式（内容延伸到底部条下面），底部工具栏/播放条显示时会盖住
-  // 最后一页尾部，且原滚动范围已顶死、拉不下去。按当前可见条高动态给
-  // .sg-pdf-inner 写 --sg-bars-pad（叠加在 CSS 底部占位块上）：
-  // 条显示 → 滚到尽头时尾部抬到条上方；条隐藏 → 收回腾位。
-  // 收回若恰在底部则挂起到下一次滚动再收（避免 scrollTop 被 clamp 突跳）。
-  var _BARS_PAD_PROP = '--sg-bars-pad';
+  // 最后一页尾部，且原滚动范围已顶死、拉不下去。按当前可见条高动态写
+  // --sg-tail-base（底部占位块基础高度）：
+  // 条显示 → 滚到尽头时尾部抬到条上方；条隐藏 → 收回腾位、内容贴屏底。
   var _SLOT_NAMES = ['left', 'center', 'right'];
 
   var _safeBottomProbe = null;
@@ -1012,7 +1010,9 @@
   }
 
   var _TAIL_EXTRA_PROP = '--sg-tail-extra';
-  var _TAIL_EXTRA_MAX = 60; // 补高上限，防测量异常把内容撑飞
+  // 必须覆盖「工具栏+播放条双显」时的应有留白（实测 tailBase≈125px，iOS 约 130-140px），
+  // 否则双条状态下兜底被上限掐断、永远补不到位；240 再留余量防测量异常
+  var _TAIL_EXTRA_MAX = 240;
 
   /** 到底可达性自检：核对「滚到尽头时内容末尾能否停在底部留白之上」。
    *  只调整底部占位块高度，绝不移动 scrollTop（用户明确否决程序化滚动联动）。
@@ -1054,13 +1054,13 @@
 
   var _TAIL_BASE_PROP = '--sg-tail-base';
 
+  // 只写 --sg-tail-base（底部占位块基础高度）；条状态记在 inner._barsPad
+  // （_ensureTailReach / _syncBarsClearance 判变化用），不再经 CSS 变量传递。
   function _applyBarsPad(inner, extra) {
     if (extra > 0) {
-      inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
-      // 条显示：占位块基础 = 2px + env + bars-pad，把内容末尾抬到条上沿（0.5.34 验证过的行为）
+      // 条显示：2px + env + bars-pad，把内容末尾抬到条上沿（0.5.34 验证过的行为）
       inner.style.setProperty(_TAIL_BASE_PROP, (2 + _envBottomInset() + extra) + 'px');
     } else {
-      inner.style.removeProperty(_BARS_PAD_PROP);
       // 条隐藏：占位块基础 = 0，内容贴屏幕最底（用户确认条隐藏时不要留白）
       inner.style.removeProperty(_TAIL_BASE_PROP);
     }
