@@ -1012,11 +1012,12 @@
   }
 
   var _TAIL_EXTRA_PROP = '--sg-tail-extra';
-  var _TAIL_EXTRA_MAX = 160; // 补高上限，防测量异常把内容撑飞
+  var _TAIL_EXTRA_MAX = 60; // 补高上限，防测量异常把内容撑飞
 
   /** 到底可达性自检：核对「滚到尽头时内容末尾能否停在底部留白之上」。
    *  只调整底部占位块高度，绝不移动 scrollTop（用户明确否决程序化滚动联动）。
-   *  仅在内核少算可滚动范围时按差额补高，补到足够即停（不累加、不来回抖）；
+   *  可自我纠正：余量已够时清掉历史补高（渐进渲染中途误补后，内容渲染完测量
+   *  恢复正常，残留的补高必须回落，否则底边出现多余空白）。
    *  槽位重新渲染（换歌）时作废上次的补高，避免污染下一首。 */
   function _ensureTailReach(inner) {
     if (!inner || !inner.lastElementChild || !inner.clientHeight) return;
@@ -1031,25 +1032,38 @@
       inner.style.removeProperty(_TAIL_EXTRA_PROP);
       return;
     }
-    var innerRect = inner.getBoundingClientRect();
     var contentTotal = inner.lastElementChild.getBoundingClientRect().bottom
-      - innerRect.top + inner.scrollTop;
+      - inner.getBoundingClientRect().top + inner.scrollTop;
     if (!(contentTotal > 0)) return;
+    // 应有留白：条显示时 2px+env+bars-pad（内容末尾抬到条上沿）；条隐藏时为 0（贴屏幕最底）
+    var barsPad = inner._barsPad || 0;
+    var base = barsPad > 0 ? (2 + _envBottomInset() + barsPad) : 0;
     // 容器底沿比可视区更低时（内核把容器算得比屏幕高），这段同样会遮住尾部
-    var overshoot = Math.max(0, innerRect.bottom - (window.innerHeight || 0));
-    var base = 2 + _envBottomInset() + (inner._barsPad || 0) + overshoot;
+    base += Math.max(0, inner.getBoundingClientRect().bottom - (window.innerHeight || 0));
     var slack = inner.scrollHeight - contentTotal;  // 滚到尽头实际能留出的余量
     var miss = base - slack;
-    if (miss <= 1) return;                          // 余量已够
     var cur = parseFloat(inner.style.getPropertyValue(_TAIL_EXTRA_PROP)) || 0;
+    if (miss <= 1) {                               // 余量已够：清掉历史补高
+      if (cur > 0) inner.style.removeProperty(_TAIL_EXTRA_PROP);
+      return;
+    }
     var next = Math.min(_TAIL_EXTRA_MAX, Math.round(cur + miss));
     if (next <= Math.round(cur)) return;
     inner.style.setProperty(_TAIL_EXTRA_PROP, next + 'px');
   }
 
+  var _TAIL_BASE_PROP = '--sg-tail-base';
+
   function _applyBarsPad(inner, extra) {
-    if (extra > 0) inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
-    else inner.style.removeProperty(_BARS_PAD_PROP);
+    if (extra > 0) {
+      inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
+      // 条显示：占位块基础 = 2px + env + bars-pad，把内容末尾抬到条上沿（0.5.34 验证过的行为）
+      inner.style.setProperty(_TAIL_BASE_PROP, (2 + _envBottomInset() + extra) + 'px');
+    } else {
+      inner.style.removeProperty(_BARS_PAD_PROP);
+      // 条隐藏：占位块基础 = 0，内容贴屏幕最底（用户确认条隐藏时不要留白）
+      inner.style.removeProperty(_TAIL_BASE_PROP);
+    }
     inner._barsPad = extra;
   }
 
