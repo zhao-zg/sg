@@ -33,6 +33,19 @@
     if (!r2) return [];
     return Array.isArray(r2) ? r2 : [r2];
   })();
+  // 恢复完成后补一次 persist()：此刻用户刚完成恢复交互，grant 率最高；
+  // 未 grant 也不影响流程（启动时的初始请求仍可能已生效）。
+  // 函数声明在 IIFE 内整体提升，两处 finishWithPacks 成功路径可直接调用
+  function _requestPersistAfterRestore() {
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().then(function (granted) {
+          if (granted) console.log('[SongResources] 恢复后持久化存储已授权');
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
   var PACKS_JSON_PATH = '/resource-packs.json';
   var DB_NAME    = 'sg-resources';
   var DB_VERSION = 2;
@@ -2307,6 +2320,11 @@
           if (_pendingShareOpts && _pendingShareOpts.type === 'web' && _pendingShareOpts.url) {
             try { URL.revokeObjectURL(_pendingShareOpts.url); } catch (e) {}
           }
+          // OPFS 备份副本兑底清理：分享完成后（或用户放弃）关闭弹框时移除，
+          // 避免与 IDB 资源长期双占用同一 origin 配额；失败静默（下次同名覆盖重建）
+          if (_pendingShareOpts && _pendingShareOpts.type === 'web' && _pendingShareOpts.file) {
+            _cleanupOpfsBackup(_pendingShareOpts.filename || filename);
+          }
           _pendingShareOpts = null;
         },
       });
@@ -2351,18 +2369,23 @@
           }
         } else if (opts.type === 'web') {
           try {
-            var blob = opts.blob;
-            var file = new File([blob], opts.filename, { type: 'application/zip' });
+            // 优先用 OPFS 磁盘引用（零内存拷贝）；内存 Blob 路径才构造 File
+            var file = opts.file || new File([opts.blob], opts.filename, { type: 'application/zip' });
             if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-              navigator.share({ files: [file], title: opts.filename }).catch(function (e) {
+              navigator.share({ files: [file], title: opts.filename }).then(function () {
+                // 分享完成：文件已交给系统面板，OPFS 副本可立即清理
+                if (opts.file) _cleanupOpfsBackup(opts.filename);
+              }).catch(function (e) {
                 if (e && e.name !== 'AbortError') console.warn('分享失败:', e);
               });
             } else {
-              // fallback: 下载
-              var url = opts.url || URL.createObjectURL(blob);
+              // fallback: 下载（OPFS File 同样可 createObjectURL，避免 blob 未定义报错）
+              var src = opts.blob || opts.file;
+              var url = opts.url || URL.createObjectURL(src);
               var a = document.createElement('a');
               a.href = url; a.download = opts.filename;
               document.body.appendChild(a); a.click(); document.body.removeChild(a);
+              if (!opts.url && opts.file) setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e2) {} }, 5000);
             }
           } catch (e) { console.warn('分享失败:', e); }
         }
@@ -2372,7 +2395,7 @@
         if (progEl) progEl.value = Math.round(ratio * 100);
         if (msgEl) msgEl.textContent = '正在打包… ' + Math.round(ratio * 100) + '%';
       }
-      // shareOpts: { type:'native', uri, filename } | { type:'web', blob, filename, url? } | undefined
+      // shareOpts: { type:'native', uri, filename } | { type:'web', blob|file, filename, url? } | undefined
       function onDone(msg, shareOpts) {
         if (_cancelRequested) return; // 已取消：不覆盖「已取消备份」状态
         dlg.setRunning(false); // 任务结束：解除误关保护与屏幕常亮
@@ -2406,12 +2429,19 @@
         if (isCapacitorEnv) {
           // Capacitor：流式写盘，彻底绕过 Blob，峰值内存 ≈ 1 文件大小
           _streamExportCapacitor(filename, selectedIds, filePrefixes, onProg, onDone, onErr, _token);
+        } else if (navigator.storage && navigator.storage.getDirectory) {
+          // Web/iOS PWA：OPFS 流式写盘（Safari 16.4+），峰值内存 ≈ 1 文件大小；
+          // 不可用时 onFallback 回落内存 Blob（现状行为）
+          _streamExportOpfs(filename, selectedIds, filePrefixes, onProg, onDone, onErr, _token, fallbackBlobInMemory);
         } else {
-          exportBackup(onProg, selectedIds, filePrefixes, _token).then(function (blob) {
-            if (_cancelRequested) return; // 已取消：丢弃内存中的 Blob
-            _saveBlobBackup(blob, filename, false, onDone, onErr, msgEl);
-          }).catch(onErr);
+          fallbackBlobInMemory();
         }
+      }
+      function fallbackBlobInMemory() {
+        exportBackup(onProg, selectedIds, filePrefixes, _token).then(function (blob) {
+          if (_cancelRequested) return; // 已取消：丢弃内存中的 Blob
+          _saveBlobBackup(blob, filename, false, onDone, onErr, msgEl);
+        }).catch(onErr);
       }
 
       if (pickerPromise) {
@@ -2671,6 +2701,7 @@
           });
           return Promise.all(promises).then(function () {
             _restoreGuardUntil = Date.now() + 10 * 1000; // 全部记录已写入，保留 10s 防抖后解除
+            _requestPersistAfterRestore(); // 用户刚完成恢复交互，此刻 grant 率最高
             if (progEl) progEl.value = 100;
             if (msgEl) msgEl.textContent = '✅ 恢复完成！共 ' + fileCount + ' 个文件，' + Object.keys(inferred).length + ' 个资源包';
             _needsReload = true;
@@ -3865,6 +3896,154 @@ _buildExportZip(
     });
   }
 
+  // ── Web/OPFS 流式导出（iOS PWA / 不支持文件选择器的浏览器）────────────────
+  //
+  // 背景：iOS Safari 与添加到主屏幕的独立 PWA 均无 showSaveFilePicker，
+  // 旧路径只能走 exportBackup() 把整个 ZIP 在内存里累积成 Blob——全量备份
+  // 可达数 GB，WKWebView 进程内存预算远不够，会被 Jetsam 直接杀掉（页面
+  // 重载、备份静默丢失）。本路径对齐 Android _streamExportCapacitor 的架构：
+  // OPFS（Origin Private File System，Safari 16.4+ / 2023-03 起广泛可用）
+  // 流式写盘，内存峰值 ≈ 1 个文件大小；完成后拿到磁盘引用（File），
+  // 由用户手势点「分享文件」→ 系统分享面板「存储到文件」导出——全程零
+  // GB 级内存驻留。
+  //
+  // 兼容链：OPFS 不可用（<16.4 或非安全上下文）→ onFallback 回落内存 Blob
+  //（现状行为，无回归）；准备期失败同样回落；写入期失败（含 QuotaExceeded，
+  // IDB 资源与 OPFS 备份同属一个 origin 配额，GB 级副本可能触发）→ 明确报错
+  // + 分包指引，不回落。
+  //
+  // 注意：OPFS 对用户不可见（沙盒内）；副本是临时中转，分享完成后由
+  // _cleanupOpfsBackup 清理（见下），进度弹框 onClose 兜底。
+  function _streamExportOpfs(filename, selectedIds, filePrefixes, onProg, onDone, onErr, token, onFallback) {
+    var root = null, handle = null, writer = null;
+    var _bytesQueued = 0;     // 预期写入字节，完成后与 file.size 比对（同 Capacitor stat 校验）
+    var _started = false;     // 是否已进入写入阶段（准备期 vs 写入期失败分流依据）
+    // 跨文件攒批：不足阈值不落盘，继续攒到下一文件再一并写入，减少小块 IO
+    //（对齐 _streamExportCapacitor 的 BATCH_THRESHOLD）；final 时强制刷全
+    var pendingChunks = [];
+    var BATCH_THRESHOLD = 3 * 1024 * 1024;
+
+    function _cancelled() { return !!(token && token.cancelled); }
+
+    // 背压：合并攒批后写入 FileSystemWritableFileStream。
+    // OPFS 的 createWritable 写 swap 文件、close 时原子替换，无需手动 truncate
+    function _flushPending() {
+      if (_cancelled()) return Promise.reject(new Error('已取消备份'));
+      var chunks = pendingChunks.splice(0);
+      if (chunks.length === 0) return Promise.resolve();
+      var totalLen = chunks.reduce(function (s, c) { return s + c.length; }, 0);
+      var buf = new Uint8Array(totalLen);
+      var off = 0;
+      chunks.forEach(function (c) { buf.set(c, off); off += c.length; });
+      _bytesQueued += totalLen;
+      return writer.write(buf);
+    }
+
+    function _shouldFlush() {
+      var buffered = pendingChunks.reduce(function (s, c) { return s + c.length; }, 0);
+      return buffered >= BATCH_THRESHOLD;
+    }
+
+    var _opfsP = null;
+    try {
+      if (!(navigator.storage && navigator.storage.getDirectory)) throw new Error('OPFS 不可用');
+      _opfsP = navigator.storage.getDirectory();
+    } catch (e) {
+      _opfsP = Promise.reject(e);
+    }
+
+    _opfsP.then(function (r) {
+      root = r;
+      // 备份中转目录独立于根，避免与未来可能的 OPFS 用途互相干扰
+      return root.getDirectoryHandle('sg-backup', { create: true });
+    }).then(function (dir) {
+      return dir.getFileHandle(filename, { create: true });
+    }).then(function (h) {
+      handle = h;
+      return handle.createWritable();
+    }).then(function (w) {
+      writer = w;
+      _started = true; // 进入写入期：此后失败不再回落（避免半写状态污染重试）
+      return _buildExportZip(
+        function (chunk) { if (!_cancelled()) pendingChunks.push(chunk.slice()); },
+        onProg, selectedIds, filePrefixes,
+        /* onChunkAsync */ function () {
+          if (_shouldFlush()) return _flushPending();
+          return Promise.resolve(); // 攒批未达阈值：跨文件继续累积
+        },
+        token
+      );
+    }).then(function () {
+      if (_cancelled()) throw new Error('已取消备份');
+      return _flushPending().then(function () { return writer.close(); });
+    }).then(function () {
+      if (_cancelled()) throw new Error('已取消备份');
+      // 落盘完整性校验：磁盘字节数必须与写入字节数完全一致（对齐
+      // _streamExportCapacitor 的 stat 校验语义；Web Blob 路径无过桥中间
+      // 环节故不需要，OPFS 写盘属于落盘介质，需要校验）
+      return handle.getFile();
+    }).then(function (file) {
+      if (_cancelled()) throw new Error('已取消备份');
+      if (file.size !== _bytesQueued) {
+        throw new Error('备份写入不完整（磁盘 ' + file.size + ' 字节 / 预期 ' + _bytesQueued + ' 字节），备份文件已损坏；请重新备份');
+      }
+      // File 是磁盘文件引用，不会在内存里展开；交由用户手势分享导出。
+      // _pendingShareOpts 持有 { type:'web', file }，分享按钮直接用 File。
+      onDone('✅ 备份已就绪' +
+        '<br><small style="color:#e67e22">请点「分享文件」，在系统面板选「存储到文件」/「保存到"文件"」完成导出</small>',
+        { type: 'web', file: file, filename: filename });
+    }).catch(function (err) {
+      // 统一失败清理：abort 丢 swap 文件之外，还必须删掉 getFileHandle({create:true})
+      // 已创建的 0 字节文件条目（实测残留：取消后 sg-backup 目录留一个空 .zip）。
+      // 各失败分支都调用，删除失败静默（下次同名备份覆盖重建）
+      var _cleanupFail = function () {
+        try { _cleanupOpfsBackup(filename); } catch (e) {}
+      };
+      if (_cancelled()) {
+        // 取消：依规范 abort 丢弃 swap 文件（原文件不被替换），再删残留条目
+        var _ab = Promise.resolve();
+        try { if (writer && writer.abort) _ab = writer.abort(); } catch (e) {}
+        _ab.catch(function () {}).then(function () {
+          _cleanupFail();
+          onErr(new Error('已取消备份'));
+        });
+        return;
+      }
+      if (!_started) {
+        // 准备期失败（OPFS 不支持/被拒/句柄不可建）：清理残留后回落内存 Blob 路径
+        if (writer) { try { writer.abort(); } catch (e) {} }
+        _cleanupFail();
+        if (onFallback) { onFallback(); return; }
+        onErr(err);
+        return;
+      }
+      // 写入期失败：QuotaExceeded 单独识别（IDB 资源与 OPFS 备份同配额，
+      // GB 级备份可能触发），给出分包指引；其余按原错误报出，均不回落
+      var msg = (err && err.name === 'QuotaExceededError')
+        ? '存储空间不足：请在备份选择中分批勾选资源包（分次备份）'
+        : ((err && err.message) || 'OPFS 写入失败');
+      var _ab2 = Promise.resolve();
+      try { if (writer && writer.abort) _ab2 = writer.abort(); } catch (e) {}
+      _ab2.catch(function () {}).then(function () {
+        _cleanupFail();
+        onErr(new Error(msg));
+      });
+    });
+  }
+
+  // OPFS 备份副本清理：分享完成（分享按钮已把文件交给系统）或进度弹框关闭时的
+  // 兜底。失败静默（下次同名备份 createWritable 覆盖重建，长期残留上限 = 一次）
+  function _cleanupOpfsBackup(filename) {
+    try {
+      if (!(navigator.storage && navigator.storage.getDirectory)) return;
+      navigator.storage.getDirectory().then(function (root) {
+        return root.getDirectoryHandle('sg-backup').then(function (dir) {
+          return dir.removeEntry(filename).catch(function () {});
+        }).catch(function () {});
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
   // ── 标准 ZIP 写入器（STORE 不压缩）────────────────────────────────────────
   //
   // 为什么不再用 fflate.Zip + ZipPassThrough：它写出的条目是「数据描述符」格式——
@@ -4239,6 +4418,7 @@ _buildExportZip(
             });
             return Promise.all(promises).then(function () {
               _restoreGuardUntil = Date.now() + 10 * 1000; // 全部记录已写入，保留 10s 防抖后解除
+              _requestPersistAfterRestore(); // 用户刚完成恢复交互，此刻 grant 率最高
               Object.keys(_objectUrls).forEach(function (k) { URL.revokeObjectURL(_objectUrls[k]); });
               _objectUrls = {};
               if (onProgress) onProgress(1);
