@@ -89,6 +89,67 @@
         return row;
     }
 
+    // ── PDF 底部遮挡诊断（song-app.js 尾部留白问题专用）────────────────────
+    // 在真机无调试器的环境里，把关键几何量打日志：视口/容器/末元素/占位块/条状态。
+    function _runTailDiag() {
+        var inner = document.querySelector('.sg-pdf-inner[data-slot="center"]')
+                 || document.querySelector('.sg-pdf-inner');
+        function ln(t) { console.log('[tailDiag] ' + t); }
+        if (!inner) { ln('未找到 .sg-pdf-inner（请先打开一首歌再诊断）'); return; }
+        var vv = window.visualViewport;
+        var ir = inner.getBoundingClientRect();
+        var last = inner.lastElementChild;
+        var st = inner.scrollTop;
+        // 用探针元素直接量 env(safe-area-inset-bottom)，不依赖 song-app 内部函数
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;left:-9999px;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+        document.body.appendChild(probe);
+        var envB = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+        if (probe.parentNode) probe.parentNode.removeChild(probe);
+        ln('viewport: innerHeight=' + window.innerHeight +
+            (vv ? (' vvH=' + vv.height.toFixed(1) + ' vvTop=' + vv.offsetTop.toFixed(1) + ' vvScale=' + (vv.scale || 1)) : ' (无visualViewport)') +
+            ' dpr=' + (window.devicePixelRatio || 1) + ' env安全区=' + envB);
+        ln('standalone=' + ((window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)));
+        ln('inner: clientH=' + inner.clientHeight + ' scrollH=' + inner.scrollHeight +
+            ' scrollTop=' + st.toFixed(1) + ' maxScroll=' + (inner.scrollHeight - inner.clientHeight));
+        ln('innerRect: top=' + ir.top.toFixed(1) + ' bottom=' + ir.bottom.toFixed(1) +
+            ' (bottom−innerHeight=' + (ir.bottom - window.innerHeight).toFixed(1) + ')');
+        var app = document.getElementById('app');
+        if (app) {
+            var ar = app.getBoundingClientRect();
+            ln('#app: top=' + ar.top.toFixed(1) + ' bottom=' + ar.bottom.toFixed(1) + ' h=' + ar.height.toFixed(1));
+        }
+        var track = document.getElementById('sgCarouselTrack');
+        if (track) {
+            var tr = track.getBoundingClientRect();
+            ln('#track: top=' + tr.top.toFixed(1) + ' bottom=' + tr.bottom.toFixed(1) + ' h=' + tr.height.toFixed(1));
+        }
+        if (last) {
+            var lr = last.getBoundingClientRect();
+            var contentTotal = lr.bottom - ir.top + st;
+            ln('lastEl: ' + (last.tagName || '?') + ' bottom视口=' + lr.bottom.toFixed(1) +
+                ' h=' + lr.height.toFixed(1) + ' contentTotal=' + contentTotal.toFixed(1) +
+                ' scrollH−contentTotal=' + (inner.scrollHeight - contentTotal).toFixed(1));
+        } else {
+            ln('inner 无子元素');
+        }
+        var cs = getComputedStyle(inner, '::after');
+        ln('spacer: ::after.height=' + (cs.height || '?') + ' display=' + cs.display +
+            ' content=' + JSON.stringify(cs.content) +
+            ' tailBase=' + JSON.stringify(inner.style.getPropertyValue('--sg-tail-base')) +
+            ' tailExtra=' + JSON.stringify(inner.style.getPropertyValue('--sg-tail-extra')) +
+            ' _barsPad=' + inner._barsPad);
+        var nav = document.getElementById('sgBottomNav');
+        var pb = document.getElementById('sgPlayerBar');
+        ln('bars: nav.visible=' + (nav ? nav.classList.contains('visible') : '无') +
+            ' player.visible=' + (pb ? (pb.style.display !== 'none' && pb.classList.contains('visible')) : '无') +
+            ' player.display=' + (pb ? pb.style.display : '无'));
+        // 滚回最底再量一次末元素（用户若没滚到底，给出“到最底后”的预测值）
+        if (inner.scrollHeight > inner.clientHeight + 2) {
+            inner.scrollTop = inner.scrollHeight;
+        }
+    }
+
     function init() {
         if (document.getElementById('cx-dev-console')) return;
         var el = document.createElement('div');
@@ -99,6 +160,7 @@
             '  <span id="cx-dev-console-title">DEV ▲</span>',
             '  <div id="cx-dev-console-actions">',
             '    <button class="cx-dev-btn" id="cx-dev-clear">清除</button>',
+            '    <button class="cx-dev-btn" id="cx-dev-tail">尾部诊断</button>',
             '    <button class="cx-dev-btn" id="cx-dev-copy">复制</button>',
             '    <button class="cx-dev-btn" id="cx-dev-close">✕</button>',
             '  </div>',
@@ -137,6 +199,16 @@
             e.stopPropagation();
             body.innerHTML = '';
             _devLogBuf = [];
+        });
+
+        // 底部遮挡诊断（点一次打一组；滚动到目标位置后再点，数字即当前状态）
+        document.getElementById('cx-dev-tail').addEventListener('click', function(e) {
+            e.stopPropagation();
+            _runTailDiag();
+            el.classList.remove('collapsed');
+            el.classList.add('expanded');
+            document.getElementById('cx-dev-console-title').textContent = 'DEV ▼';
+            body.scrollTop = body.scrollHeight;
         });
 
         // 复制
