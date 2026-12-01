@@ -134,11 +134,13 @@
             ln('inner 无子元素');
         }
         var cs = getComputedStyle(inner, '::after');
-        ln('spacer: ::after.height=' + (cs.height || '?') + ' display=' + cs.display +
-            ' content=' + JSON.stringify(cs.content) +
-            ' tailBase=' + JSON.stringify(inner.style.getPropertyValue('--sg-tail-base')) +
-            ' tailExtra=' + JSON.stringify(inner.style.getPropertyValue('--sg-tail-extra')) +
-            ' _barsPad=' + inner._barsPad);
+        var spacerEl = inner.querySelector(':scope > .sg-tail-spacer');
+        ln('spacer: 元素=' + (spacerEl ? ('有 h=' + spacerEl.offsetHeight + ' 在末尾=' + (spacerEl === inner.lastElementChild)) : '无')
+            + ' ::after.height=' + (cs.height || '?')
+            + ' tailBase=' + JSON.stringify(inner.style.getPropertyValue('--sg-tail-base'))
+            + ' tailExtra=' + JSON.stringify(inner.style.getPropertyValue('--sg-tail-extra'))
+            + ' _barsPad=' + inner._barsPad
+            + ' --app-h=' + JSON.stringify(getComputedStyle(document.documentElement).getPropertyValue('--app-h')));
         var nav = document.getElementById('sgBottomNav');
         var pb = document.getElementById('sgPlayerBar');
         ln('bars: nav.visible=' + (nav ? nav.classList.contains('visible') : '无') +

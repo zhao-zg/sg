@@ -523,6 +523,7 @@
   function init() {
     // 伪装页不初始化，彻底阻止 JSON 等资源的 fetch
     if (document.documentElement.classList.contains('cx-disguise')) return;
+    _applyAppH(); // 先定容器高度（iOS 100vh≠可见视口，见函数说明）
     buildCatView();
     buildViewer();
     _bindHomeGrid();
@@ -998,15 +999,40 @@
     return Math.max(0, Math.round(span - envB));
   }
 
-  /** 底部占位块（.sg-pdf-inner::after）的实际高度。
-   *  底部留白用真实元素而非 padding-bottom：iOS 在 -webkit-overflow-scrolling:touch
-   *  容器里常把 padding-bottom 排除在 scrollHeight 之外，滚到尽头最后一行压在屏幕下沿
-   *  （要下拉不松手才看得到）。占位块是普通内容，一定计入可滚动范围。 */
+  /** #app 高度令 #app/画布/滚动容器等于真实可见视口（--app-h）。
+   *  iOS 主屏 PWA（standalone）下 100vh 解析为 large viewport，比 window.innerHeight
+   *  高（真机实测 852 vs 793），容器会高出屏幕近 60px 且永久不可见不可滚到。
+   *  JS 按实测 window.innerHeight 写 --app-h，避免依赖任何 vh 语义。 */
+  var _appH = 0;
+  function _applyAppH() {
+    var h = window.innerHeight || 0;
+    if (!(h > 0) || Math.abs(h - _appH) < 1) return;
+    _appH = h;
+    document.documentElement.style.setProperty('--app-h', h + 'px');
+  }
+
+  /** 底部占位元素（.sg-tail-spacer）：真实 DOM 元素，由 _ensureTailSpacer 维护在
+   *  .sg-pdf-inner 末尾。padding-bottom 与 ::after 伪元素在 iOS
+   *  -webkit-overflow-scrolling:touch 容器上都不计入真实滚动上限（真机诊断：
+   *  scrollH 含 74px 伪元素，但实际只能滚到 内容底−clientH，74px 拉不到），
+   *  真实元素一定计入。渲染路径 innerHTML 重置 / appendChild(canvas) 都会把
+   *  spacer 挤离末尾，故每次布局同步前重新挂到末尾。 */
+  function _ensureTailSpacer(inner) {
+    var sp = inner.lastElementChild;
+    if (sp && sp.classList && sp.classList.contains('sg-tail-spacer')) return sp;
+    sp = inner.querySelector(':scope > .sg-tail-spacer');
+    if (!sp) {
+      sp = document.createElement('div');
+      sp.className = 'sg-tail-spacer';
+      sp.setAttribute('aria-hidden', 'true');
+    }
+    inner.appendChild(sp); // 已存在时等价于移动到末尾
+    return sp;
+  }
+
   function _tailGap(inner) {
-    try {
-      var cs = getComputedStyle(inner, '::after');
-      return (cs && parseFloat(cs.height)) || 0;
-    } catch (e) { return 0; }
+    var sp = inner.querySelector(':scope > .sg-tail-spacer');
+    return sp ? sp.offsetHeight : 0;
   }
 
   var _TAIL_EXTRA_PROP = '--sg-tail-extra';
@@ -1021,6 +1047,10 @@
    *  槽位重新渲染（换歌）时作废上次的补高，避免污染下一首。 */
   function _ensureTailReach(inner) {
     if (!inner || !inner.lastElementChild || !inner.clientHeight) return;
+    var spacer = _ensureTailSpacer(inner);
+    if (!spacer) return;
+    // 占位元素不计入内容：自检测的是最后一个真实内容元素的底沿
+    var lastContent = spacer.previousElementSibling || null;
     // 换歌/重渲染后旧补高作废（_slotRenderGen 每次槽位重渲染自增）
     var slot = inner.getAttribute('data-slot') || '';
     var gen = slot ? (_slotRenderGen[slot] || 0) : 0;
@@ -1032,7 +1062,8 @@
       inner.style.removeProperty(_TAIL_EXTRA_PROP);
       return;
     }
-    var contentTotal = inner.lastElementChild.getBoundingClientRect().bottom
+    if (!lastContent) return; // 只有 spacer 无内容（骨架态），跳过
+    var contentTotal = lastContent.getBoundingClientRect().bottom
       - inner.getBoundingClientRect().top + inner.scrollTop;
     if (!(contentTotal > 0)) return;
     // 应有留白：条显示时 2px+env+bars-pad（内容末尾抬到条上沿）；条隐藏时为 0（贴屏幕最底）
@@ -2753,7 +2784,8 @@
   // 真实内容高度，居中只在“内容不满一屏”时用 padding-top 补，溢出时归零。
   function _syncInnerCenter(inner) {
     if (!inner || inner.nodeType !== 1) return;
-    var gap = _tailGap(inner); // ::after 底部占位块高度（原 padding-bottom）
+    _ensureTailSpacer(inner); // 渲染路径（innerHTML 重置/appendChild canvas）会把 spacer 挤离末尾
+    var gap = _tailGap(inner); // 底部占位元素高度
     // 内容溢出（scrollHeight 不会被 clamp 到 clientHeight）时无需居中，直接清补偿；
     // 这样渐进渲染多页时每页只读一次 scrollHeight，避免逐页遍历子元素强制 reflow。
     if (inner.scrollHeight - gap > inner.clientHeight + 1) {
@@ -2762,11 +2794,13 @@
       return;
     }
     // 内容不足一屏：累计子元素高度，按整屏高度居中（不扣底部腾位）。
-    // 居中只由内容高决定，所以底部条显/隐（padB 变化）不会带动短歌上下位移。
+    // 居中只由内容高决定，所以底部条显/隐不会带动短歌上下位移（spacer 是留白不是内容，不计入）。
     var kids = inner.children;
     var h = 0;
     for (var i = 0; i < kids.length; i++) {
-      var r = kids[i].getBoundingClientRect();
+      var k = kids[i];
+      if (k.classList && k.classList.contains('sg-tail-spacer')) continue; // 留白不计入内容高
+      var r = k.getBoundingClientRect();
       if (r.height > 0) h += r.height;
     }
     var extra = inner.clientHeight - h;
@@ -3795,6 +3829,7 @@
     window.addEventListener('resize', function () {
       clearTimeout(_resizeTimer);
       _resizeTimer = setTimeout(function () {
+        _applyAppH(); // 视口高度变化（横竖屏/系统条变化）时刷新容器高度
         var newWidth = window.innerWidth;
         if (newWidth === _lastWidth) {
           // 宽度未变但高度变了（iOS 主屏 PWA 安全区/工具栏、横竖屏回弹）：

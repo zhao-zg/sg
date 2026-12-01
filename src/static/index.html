@@ -133,7 +133,11 @@
                 .sg-song-card-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.3}
                 .sg-song-card-lyrics{font-size:13px;color:var(--text-muted);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
                 /* PDF 查看器（常驻，初始透明，首帧后淡入） */
-                #app{position:fixed;inset:0;overflow:hidden;opacity:0;transition:opacity .25s;background:var(--page-bg)}
+                /* 高度用 --app-h（JS 写入实测 window.innerHeight）。不能用 100vh/100% 链：
+                   iOS 主屏 PWA 的 100vh 解析为 large viewport(852)，而实际可见视口只有
+                   793（诊断实测 innerHeight=793 vs 100vh=852）——容器会比屏幕高 59px，
+                   底部 59px 永久不可见也不可滚到（真机诊断：bottom−innerHeight=59）。 */
+                #app{position:fixed;inset:0;height:var(--app-h,100dvh);overflow:hidden;opacity:0;transition:opacity .25s;background:var(--page-bg)}
                 .sg-viewer-bar{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm);opacity:0;pointer-events:none;transition:opacity .25s}
                 .sg-viewer-bar.visible{opacity:1;pointer-events:auto}
                 .sg-viewer-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
@@ -171,18 +175,18 @@
                    auto margin 按负剩余空间分配成负 margin：多页时内容总高被压低，
                    滚到尽头最后一页底部仍差一截（iOS PWA 反馈的“最下面拉不下去”）。
                    改为块级排列，居中由 JS（_syncInnerCenter）用 padding-top 补偿，
-                   滚动范围直接等于真实内容高度；底部留白由 ::after 占位块撑出
-                   （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位块说明。 */
+                   滚动范围直接等于真实内容高度；底部留白由 .sg-tail-spacer 占位元素撑出
+                   （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位元素说明。 */
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-                /* 底部留白用真实占位块，不用 padding-bottom：
-                   iOS 在 -webkit-overflow-scrolling:touch 的滚动容器里常把 padding-bottom
-                   排除在可滚动范围之外（scrollHeight 少算这段），滚到尽头最后一行正好压在
-                   屏幕下沿、要下拉不松手才看得到。占位块是普通内容，一定计入 scrollHeight。
+                /* 底部留白用真实 DOM 占位元素（.sg-tail-spacer，由 JS 维护在 .sg-pdf-inner 末尾），
+                   不用 padding-bottom 也不用 ::after 伪元素：iOS -webkit-overflow-scrolling:touch
+                   容器上，padding-bottom 与伪元素都不计入真实滚动上限（真机诊断：scrollH 含 74px
+                   伪元素，但实际只能滚到 内容底−clientH，74px 拉不到）。真实元素一定计入。
                    高度 = --sg-tail-base + --sg-tail-extra：
-                   base 由 JS 按底部条状态写——条显示时 2px+env+bars-pad（内容末尾抬到
-                   条上沿），条隐藏时 0（内容贴屏幕最底，用户确认不留白）；
-                   extra 由 _ensureTailReach 兜底写入：到底仍被裁时按差额补高（不移动 scrollTop）。 */
-                .sg-pdf-inner::after{content:'';display:block;width:100%;height:calc(var(--sg-tail-base,0px) + var(--sg-tail-extra,0px))}
+                   base 由 JS 按条状态写——条显示时 2px+env+bars-pad（内容末尾抬到条上沿），
+                   条隐藏时 0（内容贴屏幕最底，用户确认不留白）；
+                   extra 由 _ensureTailReach 兜底：到底仍被裁时按差额补高（不移动 scrollTop）。 */
+                .sg-tail-spacer{display:block;width:100%;height:calc(var(--sg-tail-base,0px) + var(--sg-tail-extra,0px));margin:0;padding:0;border:0;flex-shrink:0}
                 /* width:calc(100% + 2px) 用于修复 Android WebView/Chrome 的 subpixel 渲染缝隙（右侧一像素白边漏底） */
                 .sg-pdf-page{display:block;width:calc(100% + 2px);margin-left:-1px;height:auto;border-bottom:0}
                 .sg-loading{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:14px}
@@ -357,7 +361,7 @@
         #cxOfflineBanner.show{display:block}
         #cxOfflineBanner .cx-banner-dismiss{background:rgba(255,255,255,.25);border:none;color:#fff;padding:3px 10px;border-radius:4px;margin-left:8px;font-size:12px;cursor:pointer;vertical-align:middle;-webkit-tap-highlight-color:transparent}
         /* 章节/批次视图容器 */
-        #app{min-height:100vh}        /* 冷启动加载面 */
+        #app{min-height:var(--app-h,100dvh)}        /* 冷启动加载面：同上，不用 100vh */
         #sgSplash{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--surface,#fafbff);transition:opacity .45s ease;pointer-events:none}
         #sgSplash.hide{opacity:0}
         .sg-splash-inner{text-align:center;padding:20px 18px;max-width:320px}
