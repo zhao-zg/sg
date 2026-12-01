@@ -960,7 +960,7 @@
   // ── 底部条遮挡让位（滚动末端动态腾出条高）────────────────────────────────
   // 画布是全屏沉浸式（内容延伸到底部条下面），底部工具栏/播放条显示时会盖住
   // 最后一页尾部，且原滚动范围已顶死、拉不下去。按当前可见条高动态给
-  // .sg-pdf-inner 写 --sg-bars-pad（叠加在 CSS 底部安全 padding 上）：
+  // .sg-pdf-inner 写 --sg-bars-pad（叠加在 CSS 底部占位块上）：
   // 条显示 → 滚到尽头时尾部抬到条上方；条隐藏 → 收回腾位。
   // 收回若恰在底部则挂起到下一次滚动再收（避免 scrollTop 被 clamp 突跳）。
   var _BARS_PAD_PROP = '--sg-bars-pad';
@@ -1000,6 +1000,53 @@
     return Math.max(0, Math.round(span - envB));
   }
 
+  /** 底部占位块（.sg-pdf-inner::after）的实际高度。
+   *  底部留白用真实元素而非 padding-bottom：iOS 在 -webkit-overflow-scrolling:touch
+   *  容器里常把 padding-bottom 排除在 scrollHeight 之外，滚到尽头最后一行压在屏幕下沿
+   *  （要下拉不松手才看得到）。占位块是普通内容，一定计入可滚动范围。 */
+  function _tailGap(inner) {
+    try {
+      var cs = getComputedStyle(inner, '::after');
+      return (cs && parseFloat(cs.height)) || 0;
+    } catch (e) { return 0; }
+  }
+
+  var _TAIL_EXTRA_PROP = '--sg-tail-extra';
+  var _TAIL_EXTRA_MAX = 160; // 补高上限，防测量异常把内容撑飞
+
+  /** 到底可达性自检：核对「滚到尽头时内容末尾能否停在底部留白之上」。
+   *  只调整底部占位块高度，绝不移动 scrollTop（用户明确否决程序化滚动联动）。
+   *  仅在内核少算可滚动范围时按差额补高，补到足够即停（不累加、不来回抖）；
+   *  槽位重新渲染（换歌）时作废上次的补高，避免污染下一首。 */
+  function _ensureTailReach(inner) {
+    if (!inner || !inner.lastElementChild || !inner.clientHeight) return;
+    // 换歌/重渲染后旧补高作废（_slotRenderGen 每次槽位重渲染自增）
+    var slot = inner.getAttribute('data-slot') || '';
+    var gen = slot ? (_slotRenderGen[slot] || 0) : 0;
+    if (inner._tailGen !== gen) {
+      inner._tailGen = gen;
+      inner.style.removeProperty(_TAIL_EXTRA_PROP);
+    }
+    if (inner.scrollHeight - inner.clientHeight < 2) { // 内容不满一屏，无需底部余量
+      inner.style.removeProperty(_TAIL_EXTRA_PROP);
+      return;
+    }
+    var innerRect = inner.getBoundingClientRect();
+    var contentTotal = inner.lastElementChild.getBoundingClientRect().bottom
+      - innerRect.top + inner.scrollTop;
+    if (!(contentTotal > 0)) return;
+    // 容器底沿比可视区更低时（内核把容器算得比屏幕高），这段同样会遮住尾部
+    var overshoot = Math.max(0, innerRect.bottom - (window.innerHeight || 0));
+    var base = 2 + _envBottomInset() + (inner._barsPad || 0) + overshoot;
+    var slack = inner.scrollHeight - contentTotal;  // 滚到尽头实际能留出的余量
+    var miss = base - slack;
+    if (miss <= 1) return;                          // 余量已够
+    var cur = parseFloat(inner.style.getPropertyValue(_TAIL_EXTRA_PROP)) || 0;
+    var next = Math.min(_TAIL_EXTRA_MAX, Math.round(cur + miss));
+    if (next <= Math.round(cur)) return;
+    inner.style.setProperty(_TAIL_EXTRA_PROP, next + 'px');
+  }
+
   function _applyBarsPad(inner, extra) {
     if (extra > 0) inner.style.setProperty(_BARS_PAD_PROP, extra + 'px');
     else inner.style.removeProperty(_BARS_PAD_PROP);
@@ -1012,9 +1059,11 @@
     for (var i = 0; i < _SLOT_NAMES.length; i++) {
       var inner = _slotEl(_SLOT_NAMES[i]);
       if (!inner) continue;
-      if ((inner._barsPad || 0) === extra) continue;
-      _applyBarsPad(inner, extra);
-      _syncInnerCenter(inner);
+      if ((inner._barsPad || 0) !== extra) {
+        _applyBarsPad(inner, extra);
+        _syncInnerCenter(inner);
+      }
+      _ensureTailReach(inner); // 腾位变化后重新核对尽头可达性
     }
   }
 
@@ -2690,11 +2739,12 @@
   // 真实内容高度，居中只在“内容不满一屏”时用 padding-top 补，溢出时归零。
   function _syncInnerCenter(inner) {
     if (!inner || inner.nodeType !== 1) return;
-    var padB = parseFloat(getComputedStyle(inner).paddingBottom) || 0;
+    var gap = _tailGap(inner); // ::after 底部占位块高度（原 padding-bottom）
     // 内容溢出（scrollHeight 不会被 clamp 到 clientHeight）时无需居中，直接清补偿；
     // 这样渐进渲染多页时每页只读一次 scrollHeight，避免逐页遍历子元素强制 reflow。
-    if (inner.scrollHeight - padB > inner.clientHeight + 1) {
+    if (inner.scrollHeight - gap > inner.clientHeight + 1) {
       if (inner.style.paddingTop) inner.style.paddingTop = '';
+      _ensureTailReach(inner);
       return;
     }
     // 内容不足一屏：累计子元素高度，按整屏高度居中（不扣底部腾位）。
@@ -2707,6 +2757,7 @@
     }
     var extra = inner.clientHeight - h;
     inner.style.paddingTop = extra > 2 ? Math.round(extra / 2) + 'px' : '';
+    _ensureTailReach(inner);
   }
 
 // cachedPage1: _pdfPageCache 条目（{canvas,vp,dpr}），已被 doRender 提前 append
