@@ -614,19 +614,41 @@
         })();
 
         // ── 顾念微工 ────────────────────────────────────────────────────────
-        // 赞助按钮默认可见（5 分钟后），远程 sponsor 配置延迟到用户点击对话框时再拉取
+        // 赞助按钮默认可见（5 分钟后），远程 sponsor 配置延迟到用户点击对话框时再拉取。
+        // 远程开关：检查更新链路拉取 version.json 时把 sponsor.enable 回写进
+        // cx_sponsor_enabled（'0' = 远程已关闭）覆盖本地默认值——远程改 false 后
+        // 无需发版即可动态隐藏顾念微工，改回 true 则在下次检查更新后恢复显示。
         (function() {
-            function showSponsorBtn() {
-                var sponsorBtn = document.getElementById('sponsorBtn');
-                if (sponsorBtn) {
-                    sponsorBtn.style.display = 'inline-flex';
-                    sponsorBtn.addEventListener('click', showSponsorDialog);
-                }
-            }
+            var sponsorBtn = document.getElementById('sponsorBtn');
+            if (!sponsorBtn) return;
+            // 点击只绑定一次：后续显隐切换不重复挂监听
+            sponsorBtn.addEventListener('click', showSponsorDialog);
             // 保留原有5分钟冷却逻辑
             var firstUse = parseInt(localStorage.getItem('cx_first_use') || '0', 10);
             var elapsed = firstUse ? (Date.now() - firstUse) : 0;
-            if (elapsed >= 5 * 60 * 1000) showSponsorBtn();
+            var cooled = elapsed >= 5 * 60 * 1000;
+
+            function refresh() {
+                // 从未同步过（无键）= 默认开启，与历史行为一致
+                var enabled = true;
+                try { enabled = localStorage.getItem('cx_sponsor_enabled') !== '0'; } catch(e) {}
+                sponsorBtn.style.display = (cooled && enabled) ? 'inline-flex' : 'none';
+            }
+
+            // 供检查更新链路调用（index.html getVersionJson / app-update.js 各检查点）：
+            // 用远程 version.json 的 sponsor.enable 覆盖本地缓存并即时刷新按钮。
+            // 字段缺失或非布尔时不覆盖（老 version.json / 异常数据），只按现值刷新。
+            window.CX.applySponsorState = function(versionInfo) {
+                try {
+                    var sp = versionInfo && versionInfo.sponsor;
+                    if (sp && typeof sp.enable === 'boolean') {
+                        localStorage.setItem('cx_sponsor_enabled', sp.enable ? '1' : '0');
+                    }
+                } catch(e) {}
+                refresh();
+            };
+
+            refresh();
         })();
 
         // ── 反馈问题（所有页面）──────────────────────────────────────

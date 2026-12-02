@@ -1264,6 +1264,8 @@ var blob, downloadUrl;
                     timestamp: Date.now(),
                     netType: _getNetType()
                 };
+                // 检查更新顺带维护远程赞助开关（version.json → 顾念微工显隐）
+                if (window.CX && window.CX.applySponsorState) window.CX.applySponsorState(result.versionInfo);
                 
                 var serverUrl = result.serverUrl;
                 var versionInfo = result.versionInfo;
@@ -1406,6 +1408,8 @@ var blob, downloadUrl;
                 .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
         fetchP.then(function(v) {
                 if (!v) { statusEl.innerHTML = '❌ 检查失败: 无法获取版本信息'; return; }
+                // 检查更新顺带维护远程赞助开关（version.json → 顾念微工显隐）
+                if (window.CX && window.CX.applySponsorState) window.CX.applySponsorState(v);
                 var remoteVersion = v.version || v.apk_version || '';
                 var comparison = currentVersion
                     ? AppUpdate.compareVersion(remoteVersion, currentVersion)
@@ -1530,6 +1534,8 @@ var blob, downloadUrl;
                         timestamp: Date.now(),
                         netType: _getNetType()
                     };
+                    // 检查更新顺带维护远程赞助开关（version.json → 顾念微工显隐）
+                    if (window.CX && window.CX.applySponsorState) window.CX.applySponsorState(result.versionInfo);
                     var latest = result.versionInfo.apk_version || result.versionInfo.version || '';
                     if (!latest) return;
                     var cmp = AppUpdate.compareVersion(latest.replace('v', ''), currentVersion.replace('v', ''));
