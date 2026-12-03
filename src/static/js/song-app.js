@@ -3618,6 +3618,32 @@
         _searchResultsEl.style.paddingBottom = kbHeight > 50 ? kbHeight + 'px' : '';
       });
     }
+    // iOS PWA：软键盘展开时，WebKit 会把对 div 结果项/历史项的第一次点按当作
+    // 「收起键盘」手势吞掉（不派发 click），用户必须先点一下收起键盘、再点一下
+    // 才能选中（真 button 如返回/清空/删除不受影响）。修复：touchend 时对无位移
+    // 的 tap 调 preventDefault，阻止系统吞掉这次点按，主动 blur 收起键盘并手动
+    // 派发 click 走下方统一的委托逻辑——一次点按即选中。
+    var _tapStartX = 0, _tapStartY = 0, _tapMulti = false;
+    _searchResultsEl.addEventListener('touchstart', function (e) {
+      _tapMulti = e.touches.length !== 1; // 多指不视为 tap
+      if (!_tapMulti) {
+        _tapStartX = e.touches[0].clientX;
+        _tapStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+    _searchResultsEl.addEventListener('touchend', function (e) {
+      if (_tapMulti || e.changedTouches.length !== 1) return;
+      var t = e.changedTouches[0];
+      // 位移超过 10px 视为滚动/滑动手势，不处理（touchend 不拦滚动）
+      if (Math.abs(t.clientX - _tapStartX) > 10 || Math.abs(t.clientY - _tapStartY) > 10) return;
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest('button')) return; // 删除/清空等真按钮不拦截，交还原生行为
+      var item = e.target.closest('.sg-search-result-item, .sg-search-history-item');
+      if (!item) return;
+      e.preventDefault();                       // 阻止 iOS 把这次点按吞成收键盘手势
+      if (_searchInputEl) _searchInputEl.blur(); // 主动收起软键盘（touchend 仍在用户手势上下文）
+      item.click();                             // 手动派发，preventDefault 已阻止合成 click，无双触发
+    }, { passive: false });
     _searchResultsEl.addEventListener('click', function (e) {
       // 清空历史按钮
       var clearBtn = e.target.closest('[data-action="clear-history"]');
