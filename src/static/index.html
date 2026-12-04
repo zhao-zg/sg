@@ -100,6 +100,11 @@
                 #tocOverlay.open{display:flex}
                 #tocOverlay>.toc-bg{position:absolute;inset:0;background:rgba(0,0,0,.5)}
                 .toc-panel{position:relative;z-index:1;width:100%;max-height:88vh;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -4px 24px rgba(0,0,0,.15)}
+                /* 搜索视图为固定高面板：矮面板时输入条落在键盘遮挡区，iOS 主屏 PWA 聚焦瞬间
+                   WKWebView 会整体上移页面以露出输入框，position:fixed 的本面板跟着被抬起——
+                   顶部越过屏幕顶、最上面几条结果被切掉。固定 88vh（与 max-height 一致）后输入条
+                   恒在屏顶，聚焦时系统无需上移；顺带消除「出结果时面板从矮长高」的跳变。 */
+                #tocOverlay.search-open .toc-panel{min-height:88vh}
                 /* 隐藏 theme-toggle.js 注入的浮动按鈕（齿轮已移至内容页工具栏） */
                 .theme-toggle-btn{display:none!important}
                 #tocHomeLevel{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
