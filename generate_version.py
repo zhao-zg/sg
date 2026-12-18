@@ -7,7 +7,8 @@ import json
 import os
 from datetime import datetime
 
-def generate_version_file(output_dir='output', app_version=None, apk_file=None, apk_size=None, sponsor=None, usage_stats=None):
+def generate_version_file(output_dir='output', app_version=None, apk_file=None, apk_size=None,
+                          sponsor_enabled=True, sponsor_schedule=None, usage_stats=None):
     """生成 version.json 文件"""
     
     # 从 package.json 读取版本号（唯一真实来源）
@@ -41,9 +42,12 @@ def generate_version_file(output_dir='output', app_version=None, apk_file=None, 
     if apk_size is not None:
         version_info['apk_size'] = apk_size
     
-    # 添加赞助配置（如果提供）
-    if sponsor is not None:
-        version_info['sponsor'] = sponsor
+    # 赞助开关：前端检查更新时据此动态隐藏/显示顾念微工入口
+    version_info['sponsor_enabled'] = sponsor_enabled
+
+    # 顾念微工定时开放：前端检查更新时覆盖本地 sponsorSchedule
+    if isinstance(sponsor_schedule, dict):
+        version_info['sponsor_schedule'] = sponsor_schedule
 
     # 添加使用统计配置（如果提供）
     if usage_stats is not None:

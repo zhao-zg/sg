@@ -604,52 +604,57 @@
         if (section) section.style.display = 'block';
         var statusEl = document.getElementById('actionStatus');
 
-        // ── 使用时长跟踪：记录首次启动时间 ─────────────────────────
+        // ── 顾念微工：累计前台使用时长 + 定时开放（通用逻辑见 sponsor-core.js，四端同一份）──
+        // 显示条件：sponsorEnabled 开启、处于开放时间窗，且累计前台活跃时长 ≥ sponsorShowMinutes。
+        // 升级迁移：旧版只记录首次启动墙钟时间，这里一次性折算为活跃时长并按当前门槛封顶。
+        window.CX = window.CX || {};
         (function() {
             try {
-                if (!localStorage.getItem('cx_first_use')) {
-                    localStorage.setItem('cx_first_use', Date.now().toString());
+                if (!localStorage.getItem('sg_active_ms')) {
+                    var firstUse = parseInt(localStorage.getItem('cx_first_use') || '0', 10);
+                    if (firstUse > 0) {
+                        var cfg = window.CX_SERVERS || {};
+                        var minutes = parseInt(cfg.sponsorShowMinutes, 10);
+                        if (!isFinite(minutes)) minutes = parseInt(cfg.sponsor_show_minutes, 10);
+                        if (!isFinite(minutes)) minutes = 0;
+                        var threshold = Math.max(0, minutes) * 60000;
+                        var seed = Math.min(Math.max(0, Date.now() - firstUse), threshold);
+                        localStorage.setItem('sg_active_ms', String(seed));
+                    }
                 }
             } catch(e) {}
         })();
 
-        // ── 顾念微工 ────────────────────────────────────────────────────────
-        // 赞助按钮默认可见（5 分钟后），远程 sponsor 配置延迟到用户点击对话框时再拉取。
-        // 远程开关：检查更新链路拉取 version.json 时把 sponsor.enable 回写进
-        // cx_sponsor_enabled（'0' = 远程已关闭）覆盖本地默认值——远程改 false 后
-        // 无需发版即可动态隐藏顾念微工，改回 true 则在下次检查更新后恢复显示。
-        (function() {
-            var sponsorBtn = document.getElementById('sponsorBtn');
-            if (!sponsorBtn) return;
-            // 点击只绑定一次：后续显隐切换不重复挂监听
-            sponsorBtn.addEventListener('click', showSponsorDialog);
-            // 保留原有5分钟冷却逻辑
-            var firstUse = parseInt(localStorage.getItem('cx_first_use') || '0', 10);
-            var elapsed = firstUse ? (Date.now() - firstUse) : 0;
-            var cooled = elapsed >= 5 * 60 * 1000;
+        window.CX.applySponsorState = function(versionInfo) {
+            try {
+                if (window.CXSponsor && window.CXSponsor.applySponsorConfig) {
+                    window.CXSponsor.applySponsorConfig(window.CX_SERVERS, versionInfo);
+                }
+            } catch(e) {}
+            if (window.CX.evaluateSponsor) window.CX.evaluateSponsor();
+        };
 
-            function refresh() {
-                // 从未同步过（无键）= 默认开启，与历史行为一致
-                var enabled = true;
-                try { enabled = localStorage.getItem('cx_sponsor_enabled') !== '0'; } catch(e) {}
-                sponsorBtn.style.display = (cooled && enabled) ? 'inline-flex' : 'none';
+        if (window.CXSponsor && window.CXSponsor.createSponsor) {
+            if (!window.CX.sponsor) {
+                window.CX.sponsor = window.CXSponsor.createSponsor({
+                    servers: function() { return window.CX_SERVERS || {}; },
+                    entryId: 'sponsorBtn',
+                    entryDisplay: 'inline-flex',
+                    closeId: 'cxSponsorClose',
+                    activeKey: 'sg_active_ms',
+                    linkClass: 'cx-sponsor-link',
+                    linksClass: 'cx-sponsor-links',
+                    onOpen: function() { showSponsorDialog(); }
+                });
+                window.CX.activeTimeTracker = window.CX.sponsor.tracker;
+                window.CX.isSponsorOpen = function() { return window.CX.sponsor.isOpen(); };
+                window.CX.sponsorEntryVisible = function() { return window.CX.sponsor.entryVisible(); };
+                window.CX.evaluateSponsor = function() { window.CX.sponsor.evaluate(); };
+                window.CX.sponsor.start();
+            } else {
+                window.CX.sponsor.evaluate();
             }
-
-            // 供检查更新链路调用（index.html getVersionJson / app-update.js 各检查点）：
-            // 用远程 version.json 的 sponsor.enable 覆盖本地缓存并即时刷新按钮。
-            // 字段缺失或非布尔时不覆盖（老 version.json / 异常数据），只按现值刷新。
-            window.CX.applySponsorState = function(versionInfo) {
-                try {
-                    var sp = versionInfo && versionInfo.sponsor;
-                    if (sp && typeof sp.enable === 'boolean') {
-                        localStorage.setItem('cx_sponsor_enabled', sp.enable ? '1' : '0');
-                    }
-                } catch(e) {}
-                refresh();
-            };
-
-            refresh();
-        })();
+        }
 
         // ── 反馈问题（所有页面）──────────────────────────────────────
         (function() {
@@ -912,14 +917,14 @@
                 try {
                     var theme = localStorage.getItem('readingTheme');
                     var highlights = localStorage.getItem('cx_highlights');
-                    var firstUse = localStorage.getItem('cx_first_use');  // 保留赞助显示时间
+                    var activeMs = localStorage.getItem('sg_active_ms');  // 保留赞助前台活跃时长
                     var footprints = localStorage.getItem('sg_footprints'); // 保留足迹
                     for (var i = localStorage.length - 1; i >= 0; i--) {
                         var k = localStorage.key(i); if (k) localStorage.removeItem(k);
                     }
                     if (theme)      localStorage.setItem('readingTheme', theme);
                     if (highlights) localStorage.setItem('cx_highlights', highlights);
-                    if (firstUse)   localStorage.setItem('cx_first_use', firstUse);
+                    if (activeMs)   localStorage.setItem('sg_active_ms', activeMs);
                     if (footprints) localStorage.setItem('sg_footprints', footprints);
                 } catch(ex) {}
                 Promise.all(steps).then(function() {
@@ -937,19 +942,17 @@
 
     // 赞助对话框
     function showSponsorDialog() {
-        var SPONSOR_SERVERS = (window.CX_SERVERS && window.CX_SERVERS.appPages) || [];
-        // 如果启动时跳过了远程配置拉取（关闭自动检查更新），在此补拉取
-        if (!window.CX_SPONSOR_CFG && window.CX && window.CX.getVersionJson) {
-            window.CX.getVersionJson().then(function(v) {
-                if (v && v.sponsor) window.CX_SPONSOR_CFG = v.sponsor;
-            }).catch(function() {});
-        }
-        var remoteCfg = window.CX_SPONSOR_CFG || {};
-        var remoteQr = remoteCfg.qr_urls || {};
+        // 定时开放：窗口外不弹框（入口本应隐藏，此处为二次防护）
+        if (window.CX.isSponsorOpen && !window.CX.isSponsorOpen()) return;
+        var SPONSOR_SERVERS = (window.CX_SERVERS && (window.CX_SERVERS.cloudflare || window.CX_SERVERS.appPages)) || [];
+        var SPONSOR_IMAGES = (window.CX_SERVERS && window.CX_SERVERS.sponsorImages) || {};
+        // 兜底：remote-config 未下发图片路径时用旧路径（兼容老版本配置）
         var imgFiles = {
-            wx: remoteQr.wx || 'image/zanzhu-wx.png',
-            zfb: remoteQr.zfb || 'image/zanzhu-zfb.jpg'
+            wx: SPONSOR_IMAGES.wx || 'image/zanzhu-wx.png',
+            zfb: SPONSOR_IMAGES.zfb || 'image/zanzhu-zfb.jpg'
         };
+        // 底部快捷链接：多链接 HEAD 竞速择优跳转（sponsor-core.js 统一实现）
+        var linksHtml = window.CX.sponsor ? window.CX.sponsor.linksHtml() : '';
 
         var dlg = window.CX.openDialog({
             id: 'cxSponsorMask',
@@ -963,6 +966,7 @@
                 '    <button class="cx-sponsor-tab" data-type="zfb">🔵 支付宝</button>',
                 '  </div>',
                 '  <div class="cx-sponsor-img-wrap" id="cxSponsorImgWrap"></div>',
+                linksHtml,
                 '</div>'
             ].join('')
         });
@@ -977,6 +981,13 @@
                 dlg.mask.querySelectorAll('.cx-sponsor-tab').forEach(function(b) { b.classList.remove('active'); });
                 tab.classList.add('active');
                 loadImg(tab.dataset.type);
+                return;
+            }
+            // 外部链接点击：多链接竞速择优跳转
+            var linkBtn = t.closest ? t.closest('.cx-sponsor-link') : (t.classList.contains('cx-sponsor-link') ? t : null);
+            if (linkBtn && linkBtn.dataset.idx != null) {
+                e.preventDefault();
+                if (window.CX.sponsor) window.CX.sponsor.openLink(parseInt(linkBtn.dataset.idx, 10));
             }
         });
 
@@ -1003,6 +1014,7 @@
         // 初始加载微信
         loadImg('wx');
     }
+    window.CX.showSponsorDialog = showSponsorDialog;
 
     // 反馈问题对话框
     function showFeedbackDialog() {

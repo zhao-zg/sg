@@ -8,6 +8,7 @@
     "build:data": "npm run scan:songs && npm run merge:hymns",
     "pack:resources": "node tools/pack-resources.js",
     "pack:combined": "node tools/pack-resources.js --combined-only",
+    "test:sponsor": "node --test tests/sponsor-schedule.test.js tests/sponsor-links.test.js",
     "cap:sync": "npx cap sync",
     "cap:open": "npx cap open android",
     "android:build": "npm run cap:sync && cd android && ./gradlew assembleRelease",
@@ -32,6 +33,7 @@
     "@capacitor/cli": "^6.0.0",
     "archiver": "^5.3.2",
     "javascript-obfuscator": "^4.1.0",
+    "jsdom": "^22.1.0",
     "pdf-parse": "^1.1.4"
   }
 }

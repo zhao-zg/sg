@@ -75,6 +75,9 @@ output/js_original/
 *.temp.js
 app-update.js.backup
 
+# 构建生成的 Cloudflare Pages Functions 赞助定时中间件
+functions/_middleware.js
+
 # IDE
 .vscode/
 .idea/

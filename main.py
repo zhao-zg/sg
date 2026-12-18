@@ -23,6 +23,14 @@ APP_VERSION = _pkg.get('version', '0.0.0')
 APP_NAME    = _pkg.get('app_name', '诗歌')
 APP_ID      = _pkg.get('app_id',   'com.hymn.offline')
 
+# 顾念微工：配置归一化 / 中间件生成的通用实现位于项目根目录 sponsor_schedule.py
+# （与 cx / books / bible 共用同一份源码，项目差异仅通过参数传入）
+from sponsor_schedule import (
+    normalize_sponsor_schedule,
+    sponsor_images_from_config,
+    sync_middleware,
+)
+
 DEFAULT_USAGE_STATS_ENDPOINT = 'https://usage.1189.dpdns.org/v1/report'
 DEFAULT_USAGE_STATS_ENDPOINTS = [
     DEFAULT_USAGE_STATS_ENDPOINT,
@@ -114,6 +122,62 @@ def usage_stats_remote_config(usage_cfg):
     }
 
 
+def sponsor_remote_config(config):
+    """将 config.yaml 的赞助配置转换为运行时注入使用的 camelCase 结构。"""
+    show_minutes = 5
+    if isinstance(config.get('sponsor_show_minutes'), (int, float, str)):
+        try:
+            show_minutes = max(0, int(config.get('sponsor_show_minutes')))
+        except (TypeError, ValueError):
+            show_minutes = 5
+
+    links = []
+    raw_links = config.get('sponsor_links') or []
+    if isinstance(raw_links, list):
+        for item in raw_links:
+            if not isinstance(item, dict):
+                continue
+            links.append({
+                'text': item.get('text', '') if isinstance(item.get('text'), str) else '',
+                'url': item.get('url', '') if isinstance(item.get('url'), str) else '',
+            })
+
+    images = {}
+    raw_images = config.get('sponsor_images') or {}
+    if isinstance(raw_images, dict):
+        for key, value in raw_images.items():
+            if isinstance(value, str) and value.strip():
+                images[str(key)] = value.strip()
+
+    return {
+        'sponsorEnabled': config.get('sponsor_enabled', True) is not False,
+        'sponsorShowMinutes': show_minutes,
+        'sponsorLinks': links,
+        'sponsorImages': images,
+        'sponsorSchedule': normalize_sponsor_schedule(config.get('sponsor_schedule')),
+    }
+
+
+def generate_sponsor_middleware(config, project_root='.', output_dir=None):
+    """根据 sponsor_schedule 生成 Pages Functions 的 _middleware.js。
+
+    时间窗只作用于「顾念微工」二维码图片，站点其它请求（含 version.json 等检查更新接口）一律放行。
+    文件名前缀使用 sg 的 zanzhu-，图片路径前缀使用 /image/。
+    """
+    schedule = normalize_sponsor_schedule(config.get('sponsor_schedule'))
+    paths = [os.path.join(str(project_root), 'functions', '_middleware.js')]
+    if output_dir:
+        paths.append(os.path.join(str(output_dir), 'functions', '_middleware.js'))
+    return sync_middleware(
+        schedule,
+        paths,
+        image_prefix='/image/',
+        image_names=sponsor_images_from_config(config),
+        name_prefix='zanzhu-',
+        sponsor_enabled=config.get('sponsor_enabled', True) is not False,
+    )
+
+
 def generate_app_config():
     """从 package.json 生成 output/app_config.json（浏览器运行时读取）"""
     OUTPUT.mkdir(exist_ok=True)
@@ -166,10 +230,10 @@ def copy_functions():
     fn_dst = OUTPUT / 'functions'
     if not fn_src.exists():
         return
-    # 先清空旧副本防残留（与 books 项目 generator.py 同款策略）
+    # 先清空旧副本防残留；_middleware.js 由 generate_sponsor_middleware 单独生成/清理
     if fn_dst.exists():
         shutil.rmtree(fn_dst)
-    shutil.copytree(fn_src, fn_dst)
+    shutil.copytree(fn_src, fn_dst, ignore=shutil.ignore_patterns('_middleware.js'))
     print(f'✓ functions/ → output/functions/')
 
 
@@ -278,11 +342,16 @@ def scan_songs(rescan=False):
         print('✓ output/songs/ → src/static/songs/ 已同步')
 
 
-def generate_version(sponsor=None, usage_stats=None):
+def generate_version(sponsor_enabled=True, sponsor_schedule=None, usage_stats=None):
     """生成 output/version.json"""
     try:
         from generate_version import generate_version_file
-        generate_version_file(str(OUTPUT), sponsor=sponsor, usage_stats=usage_stats)
+        generate_version_file(
+            str(OUTPUT),
+            sponsor_enabled=sponsor_enabled,
+            sponsor_schedule=sponsor_schedule,
+            usage_stats=usage_stats,
+        )
     except Exception as e:
         print(f'⚠ generate_version 失败: {e}')
 
@@ -315,6 +384,13 @@ def inject_servers(usage_stats=None):
         'window.CX_SERVERS.usageStats = %s;'
         % json.dumps(usage_stats_remote_config(usage_stats), ensure_ascii=False)
     )
+    sponsor_cfg = sponsor_remote_config(config)
+    for key in ('sponsorEnabled', 'sponsorShowMinutes', 'sponsorLinks',
+                'sponsorImages', 'sponsorSchedule'):
+        lines.append(
+            'window.CX_SERVERS.%s = %s;'
+            % (key, json.dumps(sponsor_cfg[key], ensure_ascii=False))
+        )
     script_content = ' '.join(lines)
     with open(index_path, 'r', encoding='utf-8') as f:
         html = f.read()
@@ -379,25 +455,31 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     print('🔨 开始构建诗歌 App...')
+    config = {}
+    try:
+        import yaml as _yaml
+        with open(ROOT / 'config.yaml', 'r', encoding='utf-8') as f:
+            config = _yaml.safe_load(f) or {}
+    except Exception:
+        pass
     generate_app_config()
     copy_static()
     copy_changelog()
     copy_functions()
+    generate_sponsor_middleware(config, project_root=ROOT, output_dir=OUTPUT)
     copy_pdfjs()
     copy_templates()
     scan_songs(rescan=args.rescan)
-    # 从 config.yaml 读取 sponsor / usage_stats 传给 generate_version
-    sponsor = None
-    usage_stats = None
-    try:
-        import yaml as _yaml
-        with open(ROOT / 'config.yaml', 'r', encoding='utf-8') as f:
-            _cfg = _yaml.safe_load(f) or {}
-        sponsor = _cfg.get('sponsor') if _cfg else None
-        usage_stats = normalize_usage_stats_config(_cfg)
-    except Exception:
-        pass
-    generate_version(sponsor=sponsor, usage_stats=usage_stats)
+    sponsor_schedule = (
+        normalize_sponsor_schedule(config.get('sponsor_schedule'))
+        if config.get('sponsor_schedule') else None
+    )
+    usage_stats = normalize_usage_stats_config(config) if config else None
+    generate_version(
+        sponsor_enabled=config.get('sponsor_enabled', True) is not False,
+        sponsor_schedule=sponsor_schedule,
+        usage_stats=usage_stats,
+    )
     inject_servers(usage_stats=usage_stats)
     inject_app_version()
     obfuscate_js()

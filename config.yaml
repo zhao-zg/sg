@@ -44,12 +44,32 @@ servers:
     - https://myip.ipip.net
     - https://ipinfo.io/json
 
-# 赞助配置（构建时写入 version.json，运行时远程拉取）
-sponsor:
-  enable: true
-  qr_urls:
-    wx: image/zanzhu-wx.png     # 相对路径，基于 appPages CDN 拼接
-    zfb: image/zanzhu-zfb.jpg
+# 赞助功能（关闭后不发布二维码图片，前端自动隐藏顾念微工入口）
+sponsor_enabled: true
+# 顾念微工入口显示条件：累计前台使用时长达到该分钟数后才显示
+sponsor_show_minutes: 5
+# 顾念微工弹框中的外部链接（同文字多镜像合并为一条展示，点击时竞速择优跳转）
+sponsor_links:
+  - text: "软件维护合辑"
+    url: "https://apk.xzdjx.dpdns.org/"
+  - text: "软件维护合辑"
+    url: "https://apk.1189.dpdns.org/"
+  - text: "软件维护合辑"
+    url: "https://apk.zzgxxx.eu.org/"
+  - text: "软件维护合辑"
+    url: "https://apk.bxg.dpdns.org/"
+# 赞助二维码图片路径（相对 appPages CDN 拼接）
+sponsor_images:
+  wx: image/zanzhu-wx.png
+  zfb: image/zanzhu-zfb.jpg
+# 顾念微工定时开放（北京时间 UTC+8）
+sponsor_schedule:
+  enabled: false
+  timezone_offset: 8
+  allow_start: 1
+  allow_end: 23
+  allow_days: [0, 1, 2, 3, 4, 5, 6]
+  daily_schedule: {}
 
 # ── 匿名使用统计（每天首次打开上报，设备 ID 随系统）──────────────────
 # enabled=false 时完全不发送；运行时可被 version.json / 注入的 servers 配置覆盖。
