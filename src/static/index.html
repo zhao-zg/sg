@@ -473,7 +473,7 @@
     <!-- 构建注入 APP_VERSION（main.py 替换），供 pwaCache 无网络建桶 -->
     <script>/* CX_APP_VERSION_INJECT */</script>
     <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
-    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/song-app.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/song-app.js','js/usage-stats-core.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
 
     <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){
@@ -499,7 +499,7 @@
         './version.json','./songs/index.json',
         './css/style.css',
         './js/song-app.js','./js/dev-console.js','./js/theme-toggle.js','./js/speech.js',
-        './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/app-update.js',
+        './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/app-update.js','./js/usage-stats-core.js',
         './vendor/localforage.min.js','./vendor/fflate.min.js','./vendor/audio-pitch-shifter.min.js',
         './vendor/pdfjs/pdf.min.js','./vendor/pdfjs/pdf.worker.min.js',
         './icons/icon-192.png','./icons/icon-512.png'
@@ -1179,6 +1179,28 @@
             window._pwaInstallPrompt=null;p.prompt();
         };
     });
+    </script>
+
+    <!-- 使用统计：仅构建/远程配置开启时上报；异步且失败静默，不阻塞应用 -->
+    <script>
+    (function(){
+        if (document.documentElement.classList.contains('cx-disguise')) return;
+        function begin(attempt){
+            if(window.CXUsage&&typeof window.CXUsage.start==='function'&&window.CX_SERVERS){
+                try{
+                    window.CXUsage.start({
+                        app:'sg',
+                        servers:window.CX_SERVERS,
+                        version:window.CX_APP_VERSION||'',
+                        root:window.CX_ROOT||'./'
+                    });
+                }catch(e){}
+                return;
+            }
+            if(attempt<30){setTimeout(function(){begin(attempt+1);},100);}
+        }
+        window.addEventListener('load',function(){begin(0);});
+    })();
     </script>
 
     <!-- 阅读进度条 JS -->

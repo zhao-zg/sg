@@ -8,6 +8,8 @@ on:
       - 'src/static/**'
       - 'src/templates/**'
       - 'main.py'
+      - 'generate_version.py'
+      - 'config.yaml'
       - 'functions/**'
       - 'tools/scan-songs.js'
       - 'tools/merge-hymn-info.js'
@@ -259,4 +261,3 @@ jobs:
           echo "  CF Pages resource:          已禁用自动部署，需本地手动发布"
           echo "  GitHub Pages:                 ${{ needs.deploy-github-pages.result }}"
           echo "=========================================="
-

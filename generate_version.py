@@ -7,7 +7,7 @@ import json
 import os
 from datetime import datetime
 
-def generate_version_file(output_dir='output', app_version=None, apk_file=None, apk_size=None, sponsor=None):
+def generate_version_file(output_dir='output', app_version=None, apk_file=None, apk_size=None, sponsor=None, usage_stats=None):
     """生成 version.json 文件"""
     
     # 从 package.json 读取版本号（唯一真实来源）
@@ -44,6 +44,10 @@ def generate_version_file(output_dir='output', app_version=None, apk_file=None, 
     # 添加赞助配置（如果提供）
     if sponsor is not None:
         version_info['sponsor'] = sponsor
+
+    # 添加使用统计配置（如果提供）
+    if usage_stats is not None:
+        version_info['usage_stats'] = usage_stats
     
     # 保存到文件
     version_file = os.path.join(output_dir, 'version.json')

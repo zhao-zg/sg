@@ -1,4 +1,4 @@
-﻿/* Shared speech controls for CX site
+/* Shared speech controls for CX site
    Engines:
    - NativeTTS (Capacitor Foreground Service) -- Android APK, background-safe
    - Web Speech API                           -- browser / PWA fallback
@@ -296,6 +296,11 @@
         }
         playPauseBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
         updateMediaSessionState(playing);
+        try {
+          if (window.CXUsage && typeof window.CXUsage.setSpeechPlaying === 'function') {
+            window.CXUsage.setSpeechPlaying(!!(playing && useNativeTTS));
+          }
+        } catch (e) {}
       }
 
       function updateLoopButton() {
