@@ -26,11 +26,6 @@
   // ── 常量 ──────────────────────────────────────────────────────────────────
 
   var ACC_GLYPH = { '#': '\u266F', 'b': '\u266D', 'n': '\u266E' };  // ♯ ♭ ♮
-  var CN_NUM = ['', '\u4E00', '\u4E8C', '\u4E09', '\u56DB', '\u4E94',
-                '\u516D', '\u4E03', '\u516B', '\u4E5D', '\u5341',
-                '\u5341\u4E00', '\u5341\u4E8C', '\u5341\u4E09', '\u5341\u56DB',
-                '\u5341\u4E94', '\u5341\u516D', '\u5341\u4E03', '\u5341\u516B',
-                '\u5341\u4E5D', '\u4E8C\u5341'];
 
   // ── DOM 工具 ──────────────────────────────────────────────────────────────
 
@@ -138,7 +133,8 @@
     return s;
   }
 
-  /** 音符格：.jp-n 列 = [上方标注(绝对定位)] 高音点 行=acc+数字+附点+增时线 低音点 减时线 歌词字 */
+  /** 音符格：.jp-n 列 = [上方标注(绝对定位)] [高音点(绝对定位)]
+   *  行=acc+数字+附点+增时线 → 减时线 → 低音点（简谱惯例：低音点在减时线之下）→ 歌词字 */
   function makeNote(note, sylChars, chord) {
     var wrap = el('span', 'jp-n');
     var n = (note && typeof note.n === 'number') ? note.n : 0;
@@ -168,6 +164,7 @@
 
     // 数字行
     var dig = el('span', 'jp-dig');
+    if (note && note.hold) dig.className += ' jp-has-hold';
     if (note && note.acc) dig.appendChild(el('span', 'jp-acc', ACC_GLYPH[note.acc] || note.acc));
     dig.appendChild(el('span', 'jp-num', rest ? '0' : String(n)));
     if (note && note.dot) dig.appendChild(el('span', 'jp-dot', repeatStr('.', note.dot)));
@@ -182,15 +179,15 @@
     }
     wrap.appendChild(dig);
 
+    // 减时线：紧贴数字之下（在低音点之上）
+    var u = (note && note.u) || 0;
+    for (var ui = 0; ui < u && ui < 3; ui++) wrap.appendChild(el('span', 'jp-und'));
+
     if (o < 0 && !rest) {
       var lo = makeOctDots(-o);
       lo.className = 'jp-oct-lo';
       wrap.appendChild(lo);
     }
-
-    // 减时线（紧贴低音点/数字之下）
-    var u = (note && note.u) || 0;
-    for (var ui = 0; ui < u && ui < 3; ui++) wrap.appendChild(el('span', 'jp-und'));
 
     if (sylChars) wrap.appendChild(el('span', 'jp-syl', sylChars));
     return { wrap: wrap, dig: dig };
@@ -433,8 +430,10 @@
     }
     if (!preps.length) return;
 
-    // 全局 k：优先大 k；接受「违规行 + 段末整小节余量」占总行数 ≤20% 的方案
+    // 全局 k：优先大 k；接受「违规行 + 段末整小节余量」占总行数 ≤30% 的方案
     // （个别异常小节/末行略短不影响整体整齐；占比过高时换小 k 换取更均齐）
+    // 30%：增时线按整拍占位后长音小节变宽，部分行只能容纳较少小节，
+    // 适度放宽避免整体退化成每行仅 2 小节（sparse）
     var chosen = null;
     var bestOk = null;
     for (var k = 4; k >= 1; k--) {
@@ -446,7 +445,7 @@
         totalL += r.lines.length;
       }
       var ratio = totalL ? bad / totalL : 0;
-      if (ratio <= 0.2) { chosen = res; break; }
+      if (ratio <= 0.3) { chosen = res; break; }
       if (!bestOk || ratio < bestOk.ratio) bestOk = { res: res, ratio: ratio };
     }
     if (!chosen) {
@@ -487,8 +486,20 @@
 
     var root = el('div', 'jp-score');
 
-    // 头部：1=♭E　大调　4/4（降/升号格式化；缺失 mode 则不显示）
+    // 头部：序号 + 歌名（序号取索引 no/book，与歌曲列表/原谱一致的曲目编号）
     var meta = data.meta || ed.meta || {};
+    var noText = '';
+    var rawNo = (data.no !== undefined && data.no !== null && data.no !== '') ? data.no : ed.no;
+    if (rawNo !== undefined && rawNo !== null && rawNo !== '') {
+      noText = String(rawNo);
+      if (/^-\d+$/.test(noText)) noText = '\u9644' + noText.slice(1);
+    }
+    if (meta.title || noText) {
+      var titleEl = el('div', 'jp-title');
+      if (noText) titleEl.appendChild(el('span', 'jp-no', noText));
+      if (meta.title) titleEl.appendChild(el('span', 'jp-title-text', String(meta.title).replace('\u8abf', '\u8c03')));
+      root.appendChild(titleEl);
+    }
     var headParts = [];
     if (meta.key) {
       var kd = String(meta.key).replace(/^b/, '\u266D').replace(/^#/, '\u266F');
@@ -496,18 +507,38 @@
     }
     if (meta.mode) headParts.push(String(meta.mode).replace('\u8abf', '\u8c03'));
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
-    // 歌名（v4 meta.title，来自歌曲索引全量补全；有则置顶显示）
-    if (meta.title) root.appendChild(el('div', 'jp-title', String(meta.title).replace('\u8abf', '\u8c03')));
     if (headParts.length) root.appendChild(el('div', 'jp-head', headParts.join('\u3000\u3000')));
 
-    // 段落（openEnd 连段：上一系统 openEnd 时本系统接续同段）
+    // 多联（逐节展开）判定：有多个 verse 时每联开头加序号标识
+    var verseSet = {};
+    var verseCount = 0;
+    for (var vs = 0; vs < ed.systems.length; vs++) {
+      var vSys = ed.systems[vs];
+      if (vSys && vSys.verse !== undefined && vSys.verse !== null && !verseSet[vSys.verse]) {
+        verseSet[vSys.verse] = 1;
+        verseCount++;
+      }
+    }
+
+    // 段落（openEnd 连段：上一系统 openEnd 时本系统接续同段；换联强制另起一段）
     var paras = [];
     var prevOpen = false;
+    var curVerse = null;
     for (var si = 0; si < ed.systems.length; si++) {
       var sys = ed.systems[si];
       if (!sys || !sys.notes || !sys.notes.length) continue;
+      var newStanza = false;
+      if (sys.verse !== undefined && sys.verse !== null && sys.verse !== curVerse) {
+        curVerse = sys.verse;
+        newStanza = true;
+      }
       var para;
-      if (!paras.length || !prevOpen) {
+      if (!paras.length || !prevOpen || newStanza) {
+        if (newStanza && verseCount > 1) {
+          var stEl = el('div', 'jp-stanza');
+          stEl.appendChild(el('span', 'jp-stanza-no', String(curVerse) + '.'));
+          root.appendChild(stEl);
+        }
         para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [] };
         para.svg = svgEl('svg');
         para.svg.setAttribute('class', 'jp-ov');
@@ -527,10 +558,10 @@
       var vtWrap = el('div', 'jp-vts');
       for (var vi = 0; vi < vts.length; vi++) {
         var vt = vts[vi];
-        var label = vt.verse ? (CN_NUM[vt.verse] || vt.verse) :
+        var label = vt.verse ? String(vt.verse) + '.' :
                     (vt.page !== undefined ? '\u9875' + vt.page : '');
         var p = el('p', 'jp-vt');
-        if (label) p.appendChild(el('b', null, label));
+        if (label) p.appendChild(el('b', 'jp-vt-no', label));
         p.appendChild(document.createTextNode(vt.text || ''));
         vtWrap.appendChild(p);
       }
