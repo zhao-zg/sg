@@ -215,11 +215,24 @@ def parse_pdf(path):
         for ymid, chars in bands:
             if not any(g in NOTE for g, *_ in [(c[0],) for c in chars]):
                 continue
-            # 注入旋律带内 Latin 增时线（MinionPro 混排 "--"）
+            # 注入旋律带内 Latin 增时线（MinionPro/Arial/Garamond 混排 "--"）
+            # 仅接收谱面常见排版字体、与谱行基线同高（<0.45dh）的短横：
+            # 歌词行标点（如“创造-神智”的连字符）、页间分隔线（约 0.8-1.0dh）
+            # 以及楷体等非谱面长横都不再误当增时线。
             merged = list(chars)
+            note_boxes = [(c[1], c[2], c[3], c[4]) for c in chars if c[0] in NOTE]
             for d in dash_latin:
-                if abs((d[2]+d[4])/2 - ymid) < dh * 0.9:
-                    merged.append((d[0], d[1], d[2], d[3], d[4]))
+                dx0, dy0, dx1, dy1 = d[1], d[2], d[3], d[4]
+                fname = d[5] or ''
+                if not any(fm in fname for fm in ('Garamond', 'Arial', 'MinionPro', 'SimpMusicBasePSMT', 'SimHei')):
+                    continue
+                if abs((dy0 + dy1) / 2 - ymid) >= dh * 0.45:
+                    continue
+                # 与单个音符字形同宽且完全重合的短横是叠印残留，不是独立增时线
+                if any(dx0 >= bx0 - 0.5 and dx1 <= bx1 + 0.5 and (dx1 - dx0) >= (bx1 - bx0) * 0.8
+                       for bx0, by0, bx1, by1 in note_boxes):
+                    continue
+                merged.append((d[0], dx0, dy0, dx1, dy1))
             merged.sort(key=lambda c: c[1])
             stream = ''.join(c[0] for c in merged)
             if not any(c[0] in NOTE for c in merged):
