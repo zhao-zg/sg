@@ -35,6 +35,7 @@
   var _jpDataCache = {};        // url → v2 JSON 数据 / null（404 缺失）
   var _jpHandle = null;         // CXJianpu 渲染句柄 {el, refresh, destroy}
   var _jpRenderToken = 0;       // 简谱渲染竞态令牌
+  var _jpPendingScroll = null;  // 蓝↔白切版时保留的滚动位置（下次渲染 mount 时恢复）
   try { _jpViewPref = localStorage.getItem('sg_jianpu_view') === '1'; } catch (e) {}
   var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
@@ -1121,6 +1122,12 @@
       }
       _ensureTailReach(inner); // 腾位变化后重新核对尽头可达性
     }
+    // 简谱容器底部留白随条高动态调整（工具栏/播放条显示时末行不被遮挡；条隐藏时贴底）
+    var jpWrapC = document.getElementById('sgJianpuWrap');
+    if (jpWrapC && isJianpuMode) {
+      var envBC = _envBottomInset();
+      jpWrapC.style.paddingBottom = (extra > 0 ? Math.round(extra + envBC + 16) : 16) + 'px';
+    }
   }
 
   function hideBars() {
@@ -1195,6 +1202,15 @@
     if (!ent) return false;
     var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
     return ent.white.indexOf(stem) >= 0;
+  }
+
+  /** 该曲是否有蓝版（投影）简谱数据 */
+  function _jpBlueAvailable(song) {
+    var ent = _jpEntryOf(song);
+    if (!ent) return false;
+    var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
+    if (!ent.blue) return true; // 旧索引无 blue 列表：有数据即视为有蓝版
+    return ent.blue.indexOf(stem) >= 0;
   }
 
   /** 切换简谱视图（PDF 默认；偏好写 localStorage 记忆；无数据曲不允许进入） */
@@ -1295,6 +1311,8 @@
         jpBtn.textContent = isWhiteMode ? '蓝版' : '白版';
         jpBtn.classList.toggle('active', isWhiteMode);
       }
+      var jpWrapNow = document.getElementById('sgJianpuWrap');
+      _jpPendingScroll = jpWrapNow ? jpWrapNow.scrollTop : 0; // 切版保留阅读位置
       _renderJianpuView();
       return;
     }
@@ -2022,8 +2040,8 @@
     var wBtn = document.getElementById('sgBtnWhite');
     if (!wBtn) return;
     if (isJianpuMode) {
-      // 简谱视图：白版按钮对应「白版（吉他手）简谱数据」可用性
-      if (song && _jpWhiteAvailable(song)) {
+      // 简谱视图：仅蓝/白双版本曲显示切版按钮（单版曲无从切换，隐藏）
+      if (song && _jpBlueAvailable(song) && _jpWhiteAvailable(song)) {
         wBtn.textContent = isWhiteMode ? '蓝版' : '白版';
         wBtn.classList.toggle('active', isWhiteMode);
         wBtn.style.visibility = 'visible';
@@ -2333,6 +2351,9 @@
       numTouches = e.touches.length;
       pinching = false; panScrolling = false;
       if (numTouches >= 2) {
+        // 简谱视图不做双指缩放（无 PDF 画布）：不 preventDefault、不置 pinch 状态，
+        // 交还原生滚动；否则 applyPdfZoom 会把 _pdfZoom 抬到 >1，锁死边滑切歌
+        if (isJianpuMode) { dx = 0; trackH = false; decided = false; return; }
         // 双指手势从一开始就接管：preventDefault 阻止浏览器启动原生 pan-y 滚动。
         // 关键：原生滚动一旦 latch 建立，后续 preventDefault 无效且页面收到
         // touchcancel，JS 手势整体作废——真机"捏合只下移不放大"的根因。
@@ -2365,6 +2386,7 @@
         return;
       }
       if (e.touches.length >= 2) {
+        if (isJianpuMode) return; // 简谱视图不接管双指（同 touchstart 说明）
         // 未判定阶段抢先 preventDefault：双指 move 第一帧就必须拦下原生滚动
         // （touchstart 单指落下时未阻止，第二指在 move 中补上）。放大态同样拦截：
         // 捏合/双指平移均由 JS 接管，不放行原生滚动避免 latch 后 touchcancel 作废。
@@ -3174,10 +3196,13 @@
     if (!wrap || !currentSong) return;
     var token = ++_renderToken;   // 共用 PDF 的竞态令牌：切回 PDF 后挂起回调自动过期
     var jt = ++_jpRenderToken;
+    var keepScroll = _jpPendingScroll; // 切版保留滚动位置（换歌时为 null → 回顶）
+    _jpPendingScroll = null;
     if (_jpHandle) { try { _jpHandle.destroy(); } catch (e) {} _jpHandle = null; }
     if (_trackEl) _trackEl.style.display = 'none';
     wrap.style.display = 'block';
     wrap.scrollTop = 0;
+    _syncBarsClearance(); // 底部留白对齐当前条高（工具栏/播放条）
     wrap.innerHTML = '';
     if (!(window.CXJianpu && _jpAvailable(currentSong))) { _setJianpuMode(false); return; }
     // 所选版本不可用（无白版数据）时回落蓝版并复位状态
@@ -3190,6 +3215,7 @@
       try { h = window.CXJianpu.render(wrap, data, { edition: isWhiteMode ? 'white' : 'blue' }); } catch (e) { h = null; }
       if (!h) { _setJianpuMode(false); return; }
       _jpHandle = h;
+      if (keepScroll) wrap.scrollTop = keepScroll; // 切版后恢复原阅读位置
     };
     if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) {
       if (_jpDataCache[url]) mount(_jpDataCache[url]); else _setJianpuMode(false);
