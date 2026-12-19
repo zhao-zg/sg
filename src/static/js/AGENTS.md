@@ -18,7 +18,7 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Pri
 | `dev-console.js` | 177 | Dev overlay panel; `window.CXDevConsole`; driven by theme-toggle.js dev mode toggle |
 | `nav-stack.js` | 158 | Android back-button stack (`CX.backStack`) |
 | `resource-pack.js` | 22 | **Thin wrapper** — delegates to `SongResources.showDialog()`; `window.CXResourcePack` |
-| `jianpu-renderer.js` | 419 | 简谱渲染器（v4 单版本数据 systems 直出：蓝版逐节展开+白版和弦/节词合入；歌名/调号调式拍号页头、SVG 弧线跨行拆分/三连音括号；兼容 v3/v2）；`window.CXJianpu`；零依赖 ES5 |
+| `jianpu-renderer.js` | 419 | 简谱渲染器（v4 单版本数据 systems 直出：蓝版逐节展开+白版和弦/节词合入；**整齐节拍分行** layoutAll 按 k 小节/行统一拍数 T；歌名/调号调式拍号页头、SVG 弧线跨行拆分/三连音括号；兼容 v3/v2）；`window.CXJianpu`；零依赖 ES5 |
 | `vendor/` | — | jszip.min.js + other vendored libs |
 
 ## WINDOW.CX GLOBAL API (defined in theme-toggle.js)

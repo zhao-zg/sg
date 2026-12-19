@@ -769,7 +769,13 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-score{max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
 .jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 .9em .35em;letter-spacing:.06em;font-weight:500}
 .jp-title{font-size:1.05em;font-weight:600;color:var(--heading);margin:0 0 .35em .3em;line-height:1.35;letter-spacing:.01em}
-.jp-sys{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:.32em;row-gap:2.05em;margin:0 0 1.45em}
+.jp-sys{position:relative;display:block;margin:0 0 1.45em}
+/* 行容器：由渲染器按整齐节拍（k 小节/行）显式分组（layoutAll），不再依赖 flex 自动折行 */
+.jp-line{display:flex;flex-wrap:nowrap;align-items:flex-start;column-gap:.32em}
+.jp-line > *{flex-shrink:0}
+/* 行内小节线水平间距交给 column-gap，避免自带左右 margin 叠加导致宽度预测偏差 */
+.jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
+.jp-line + .jp-line{margin-top:2.05em}
 .jp-ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .jp-m{display:inline-flex;align-items:flex-start;flex-wrap:nowrap}
 .jp-n{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:1.45em;flex:0 0 auto}
