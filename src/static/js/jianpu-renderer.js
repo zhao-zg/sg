@@ -1,17 +1,21 @@
 /* ============================================================
    jianpu-renderer.js — 简谱渲染器（零依赖 ES5）
    window.CXJianpu.render(container, data, opts) → handle
-     data = pack-jianpu.py 产出的 v2 单谱面 JSON：
-           {v:2, book, no, meta, systems, verseTexts?, repeatPages?}
-     （谱子冲突以白版为准：白版可解码时 systems 取白版基底，
-       歌词/文本已打包期统一转为简体）
+     data = pack-jianpu.py 产出的 v3 双版本 JSON：
+           {v:3, book, no, meta,
+            editions:{blue:{systems, verseTexts?, repeatPages?},
+                      white:{systems, verseTexts?}}}
+           （蓝版=投影：逐节展开、无和弦；白版=吉他手：单遍+和弦+多节词；
+             歌词/文本已打包期统一转为简体）
+           兼容 v2 单谱面 {v:2, meta, systems, verseTexts?}
+     opts.edition = 'blue'（默认，投影）| 'white'（吉他手）| 'auto'（缺版回退另一版）
    数据契约（见 tools/pack-jianpu.py）：
      meta{key,mode,time,timeInferred,title,ref}
      systems[]{verse,repeatOf,openEnd,notes,bars,syls,slurs,marks,chords}
        notes[]{n,o,u,d,dot,hold,r,acc,trip,mk:[ferm|endN]}   n:0-7，o:±八度，u:减时线，hold:增时线
        bars[]{at,t:bar|end|rstart|rend}   at = 该索引音符之后画线（0 = 行首线）
-       syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]
-       marks[]{g,i}（蓝版基底三连音 g='three'；其余结构残迹不渲染）
+       syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]（白版）
+       marks[]{g,i}（蓝版三连音 g='three'；其余结构残迹不渲染）
    渲染策略：DOM+CSS 流式重排——系统=段落（openEnd 连段），小节=不折行组，
    弧线/三连音括号用段内 SVG 覆盖层（布局后按 offsetLeft/Top 计算几何）。
    ============================================================ */
@@ -49,9 +53,31 @@
 
   // ── 数据准备 ──────────────────────────────────────────────────────────────
 
-  /** v2 单谱面数据有效性（供调用方决定简谱入口显隐） */
+  /** 数据有效性（v3 双版本或 v2 单谱面）：供调用方决定简谱入口显隐 */
   function validData(data) {
-    return !!(data && data.systems && data.systems.length);
+    if (!data) return false;
+    if (data.editions) {
+      var e = data.editions;
+      return !!((e.blue && e.blue.systems && e.blue.systems.length) ||
+                (e.white && e.white.systems && e.white.systems.length));
+    }
+    return !!(data.systems && data.systems.length);
+  }
+
+  /** 选择渲染版本：v3 editions 按 opts.edition 取（缺版回退另一版）；v2 单谱面兼容 */
+  function pickEdition(data, want) {
+    if (!data) return null;
+    if (data.editions) {
+      var eds = data.editions;
+      var ed;
+      if (want === 'white') ed = eds.white || eds.blue;
+      else if (want === 'blue') ed = eds.blue || eds.white;
+      else ed = eds.blue || eds.white;
+      if (ed && ed.systems && ed.systems.length) return ed;
+      return null;
+    }
+    if (data.systems && data.systems.length) return data; // v2 旧数据
+    return null;
   }
 
   /** 按音符索引聚合（syls 连字 / chords 首个） */
@@ -147,7 +173,15 @@
     if (note && note.acc) dig.appendChild(el('span', 'jp-acc', ACC_GLYPH[note.acc] || note.acc));
     dig.appendChild(el('span', 'jp-num', rest ? '0' : String(n)));
     if (note && note.dot) dig.appendChild(el('span', 'jp-dot', repeatStr('.', note.dot)));
-    if (note && note.hold) dig.appendChild(el('span', 'jp-hold', repeatStr('\u2014', note.hold)));
+    if (note && note.hold) {
+      // 增时线按拍分段：短横用 CSS 画（宽度/间距可控，避免字形过宽粘连）；>8 连增回退紧凑防溢出
+      var holdEl = el('span', 'jp-hold');
+      var compactHold = note.hold > 8;
+      for (var hu = 0; hu < note.hold; hu++) {
+        holdEl.appendChild(compactHold ? el('i', 'jp-hold-c', '\u2014') : el('i', 'jp-hold-u'));
+      }
+      dig.appendChild(holdEl);
+    }
     wrap.appendChild(dig);
 
     if (o < 0 && !rest) {
@@ -312,13 +346,13 @@
   function render(container, data, opts) {
     opts = opts || {};
     if (!container) return null;
-    if (!validData(data)) return null;
-    var ed = data;
+    var ed = pickEdition(data, opts.edition || 'blue');
+    if (!ed) return null;
 
     var root = el('div', 'jp-score');
 
-    // 头部：1=D　4/4
-    var meta = ed.meta || {};
+    // 头部：1=D　4/4（v3 meta 在顶层；v2 兼容取 ed.meta）
+    var meta = data.meta || ed.meta || {};
     var headParts = [];
     if (meta.key) headParts.push('1=' + meta.key);
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);

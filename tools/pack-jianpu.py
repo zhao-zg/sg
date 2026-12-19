@@ -13,7 +13,8 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
     src/static/songs/<书>.json                   歌曲索引（条目覆盖自检用）
 
   输出（目录 src/static/jianpu/ 为本脚本产物，每次运行整体重建）：
-    src/static/jianpu/<letter>/<stem>.json       v2 单曲 JSON
+    src/static/jianpu/<letter>/<stem>.json       v3 单曲 JSON（editions.blue / editions.white）
+    src/static/jianpu/index.json                可用性索引 {v:2, books:{letter:{all:[stem], white:[stem]}}}
       运行时路径：'jianpu/<letter>/<stem>.json'（relative to CX_ROOT）
       letter：d 大本 / b 补充本 / x 新歌颂咏 / q 青年诗歌 / e 儿童诗歌 / c 唱诗人
       stem  ：songs 条目 path 的 PDF 文件名（与蓝版 JSON 文件名一一对应）
@@ -211,7 +212,8 @@ def build_letter(letter):
             white[canon(f.stem)] = f
 
     packs = {}
-    n_white_base = n_blue_base = b_skip = w_skip = w_notime = 0
+    white_stems = []
+    n_both = n_blue_only = n_white_only = b_skip = w_skip = w_notime = 0
     keys = sorted(set(blue) | set(white))
     for key in keys:
         bj = wj = None
@@ -229,21 +231,33 @@ def build_letter(letter):
                 w_skip += 1
         if not bj and not wj:
             continue
-        # 谱面基底：白版优先（冲突以白版为准）
-        base_j = wj if wj else bj
+        # v3 双版本并存：蓝版（投影：逐节展开、无和弦）与白版（吉他手：单遍+和弦+节词）
+        # 各自忠于原版；meta 为共享合并结果（key 白优先、mode 蓝、time 非推断优先）
         meta = merge_meta(bj, wj)
-        obj = {'v': 2, 'book': book, 'no': key,
-               'meta': meta,
-               'systems': slim_systems(base_j, meta.get('time'))}
-        vts = slim_verse_texts(base_j)
-        if vts:
-            obj['verseTexts'] = vts
-        if base_j is bj and bj.get('repeatPages'):
-            obj['repeatPages'] = bj['repeatPages']
+        tm = meta.get('time')
+        editions = {}
+        if bj:
+            ed = {'systems': slim_systems(bj, tm)}
+            vts = slim_verse_texts(bj)
+            if vts:
+                ed['verseTexts'] = vts
+            if bj.get('repeatPages'):
+                ed['repeatPages'] = bj['repeatPages']
+            editions['blue'] = ed
         if wj:
-            n_white_base += 1
+            ed = {'systems': slim_systems(wj, tm)}
+            vts = slim_verse_texts(wj)
+            if vts:
+                ed['verseTexts'] = vts
+            editions['white'] = ed
+            white_stems.append(key)
+        obj = {'v': 3, 'book': book, 'no': key, 'meta': meta, 'editions': editions}
+        if bj and wj:
+            n_both += 1
+        elif bj:
+            n_blue_only += 1
         else:
-            n_blue_base += 1
+            n_white_only += 1
         if not meta.get('time'):
             w_notime += 1
         packs[key] = obj
@@ -265,9 +279,9 @@ def build_letter(letter):
         (out_letter / (stem + '.json')).write_bytes(data)
         raw_total += len(data)
 
-    print('  [%s] %s: 打包 %d 曲（白版基底 %d / 蓝版基底 %d）；'
+    print('  [%s] %s: 打包 %d 曲（双版本 %d / 仅蓝 %d / 仅白 %d）；'
           '跳过 蓝NO_SYS %d、白NO_SYS %d'
-          % (letter, book, len(packs), n_white_base, n_blue_base, b_skip, w_skip))
+          % (letter, book, len(packs), n_both, n_blue_only, n_white_only, b_skip, w_skip))
     if w_notime:
         print('        无拍号 %d 首（渲染器按 4/4 回退）' % w_notime)
     print('        条目缺包 %d（= 蓝白均不可渲染曲，简谱按钮将隐藏）；孤儿包 %d'
@@ -276,7 +290,8 @@ def build_letter(letter):
         print('        ⚠ 孤儿：%s' % ', '.join(orphan[:10]))
     print('        直链目录 %.2f MB' % (raw_total / 1048576))
     return {'letter': letter, 'book': book, 'count': len(packs),
-            'bytes': raw_total, 'stems': sorted(packs)}
+            'bytes': raw_total, 'stems': sorted(packs),
+            'white_stems': sorted(white_stems)}
 
 
 def main():
@@ -284,7 +299,7 @@ def main():
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
-    print('=== pack-jianpu.py — 简谱 JSON 打包（v2 单谱面，白版优先，随 App 打包）===\n')
+    print('=== pack-jianpu.py — 简谱 JSON 打包（v3 双版本：蓝投影/白吉他手，随 App 打包）===\n')
 
     # 重建脚本自有的输出目录（只允许清除纯 JSON 内容，防误删）
     if OUT_DIR.exists():
@@ -302,8 +317,10 @@ def main():
 
     total = sum(s['count'] for s in stats)
     total_b = sum(s['bytes'] for s in stats)
-    # 可用性索引：运行时 song-app 同步判定 _jpIndex[letter].indexOf(stem)（免 404 探测）
-    idx = {'v': 1, 'books': {s['letter']: s['stems'] for s in stats}}
+    # 可用性索引：运行时 song-app 同步判定（免 404 探测）
+    # books[letter] = {all:[有任一版数据的 stem], white:[有白版数据的 stem]}
+    idx = {'v': 2, 'books': {s['letter']: {'all': s['stems'], 'white': s['white_stems']}
+                             for s in stats}}
     (OUT_DIR / 'index.json').write_bytes(
         json.dumps(idx, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
     print('\n=== 汇总 ===')

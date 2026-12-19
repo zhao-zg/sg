@@ -15,7 +15,7 @@ Six scripts forming the song data and deployment pipeline. Run via `npm run` scr
 | `upload-r2.js` | (direct) | Uploads `cdn-dist/` to Cloudflare R2 via AWS SDK S3-compat API |
 | `upload-pages.js` | (direct) | Uploads `resource/` directory directly to Cloudflare Pages |
 | `split_white_pdfs.py` | (direct: `python tools/split_white_pdfs.py`) | Splits `resource/white/*.pdf` → per-song PDFs in `resource/white/split/{letter}/{NNN}.pdf` |
-| `pack-jianpu.py` | (direct: `python -X utf8 tools/pack-jianpu.py`) | Merges/slims `resource/jianpu-json/{蓝版,白版}/` → v2 single-notation JSON in `src/static/jianpu/{letter}/{stem}.json`（随 App 静态打包，白版优先合并、歌词繁转简；需 `.temp/pylibs` 下 zhconv） |
+| `pack-jianpu.py` | (direct: `python -X utf8 tools/pack-jianpu.py`) | Merges/slims `resource/jianpu-json/{蓝版,白版}/` → v3 dual-edition JSON (`editions.blue`=投影逐节展开 / `editions.white`=吉他手单遍+和弦) in `src/static/jianpu/{letter}/{stem}.json` + `index.json`（随 App 静态打包；歌词繁转简；需 `.temp/pylibs` 下 zhconv） |
 
 ## PIPELINE ORDER
 

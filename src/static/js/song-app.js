@@ -1147,7 +1147,7 @@
   }
 
   // ── 简谱视图（CXJianpu）───────────────────────────────────────────────────
-  /** 拉取可用性索引 jianpu/index.json：{ books: { letter: [stems...] } } */
+  /** 拉取可用性索引 jianpu/index.json：{ v:2, books: { letter: { all:[stems], white:[stems] } } } */
   function _loadJpIndex() {
     if (_jpIndex) return;
     _jpIndex = {}; // 先占位避免并发重复请求
@@ -1170,15 +1170,31 @@
     return (window.CX_ROOT || './') + 'jianpu/' + letter + '/' + stem + '.json';
   }
 
-  /** 该曲是否有简谱数据（同步判定，基于 index.json；蓝白均不可渲染曲为 false） */
-  function _jpAvailable(song) {
-    if (!song || !song.path || !_jpIndex) return false;
+  /** 取该曲在 index.json 中的书目条目 {all:[], white:[]}（无则 null） */
+  function _jpEntryOf(song) {
+    if (!song || !song.path || !_jpIndex) return null;
     var m = song.path.match(/^\.\.\/resource\/([^/]+)\//);
     var letter = m ? (_CAT_LETTERS[m[1]] || '') : '';
-    if (!letter) return false;
+    if (!letter) return null;
     var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
-    var arr = _jpIndex[letter];
-    return !!(arr && arr.indexOf(stem) >= 0);
+    var ent = _jpIndex[letter];
+    if (!ent) return null;
+    if (ent.all) return ent.all.indexOf(stem) >= 0 ? ent : null; // v2: {all,white}
+    if (ent.indexOf && ent.indexOf(stem) >= 0) return { all: ent, white: [] }; // 旧数组兼容
+    return null;
+  }
+
+  /** 该曲是否有任一版本简谱数据（同步判定，基于 index.json） */
+  function _jpAvailable(song) {
+    return !!_jpEntryOf(song);
+  }
+
+  /** 该曲是否有白版（吉他手）简谱数据 */
+  function _jpWhiteAvailable(song) {
+    var ent = _jpEntryOf(song);
+    if (!ent) return false;
+    var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
+    return ent.white.indexOf(stem) >= 0;
   }
 
   /** 切换简谱视图（PDF 默认；偏好写 localStorage 记忆；无数据曲不允许进入） */
@@ -1190,6 +1206,7 @@
     try { localStorage.setItem('sg_jianpu_view', on ? '1' : '0'); } catch (e) {}
     if (on) resetPdfZoom();
     _centerCarousel(); // 分派：简谱重渲染 / PDF 三槽重建
+    _updateWhiteBtn(currentSong); // 视图语义切换后刷新蓝/白按钮显隐（简谱↔PDF 判定口径不同）
     revealBars();
     return true;
   }
@@ -1269,7 +1286,18 @@
 
   function toggleWhiteMode() {
     if (!currentSong) return;
-    if (isJianpuMode) return; // 简谱视图下蓝/白版切换无意义（视图与蓝白 PDF 无关）
+    if (isJianpuMode) {
+      // 简谱视图：蓝版=投影（逐节展开）、白版=吉他手（单遍+和弦）
+      if (!isWhiteMode && !_jpWhiteAvailable(currentSong)) return;
+      isWhiteMode = !isWhiteMode;
+      var jpBtn = document.getElementById('sgBtnWhite');
+      if (jpBtn) {
+        jpBtn.textContent = isWhiteMode ? '蓝版' : '白版';
+        jpBtn.classList.toggle('active', isWhiteMode);
+      }
+      _renderJianpuView();
+      return;
+    }
     var wBtn = document.getElementById('sgBtnWhite');
     if (isWhiteMode) {
       isWhiteMode = false;
@@ -1966,6 +1994,7 @@
     _catSongIdx = idx;
     currentSong = s;
     isJianpuMode = _jpViewPref && _jpAvailable(s);
+    if (isJianpuMode && isWhiteMode && !_jpWhiteAvailable(s)) isWhiteMode = false;
     // 白版模式：若新歌有白版则保持，否则切回蓝版
     if (isWhiteMode && !s.whitePdf) isWhiteMode = false;
     var titleEl = document.getElementById('sgViewerTitle');
@@ -1992,7 +2021,17 @@
   function _updateWhiteBtn(song) {
     var wBtn = document.getElementById('sgBtnWhite');
     if (!wBtn) return;
-    if (isJianpuMode) { wBtn.style.visibility = 'hidden'; return; } // 简谱视图不显示蓝/白切换
+    if (isJianpuMode) {
+      // 简谱视图：白版按钮对应「白版（吉他手）简谱数据」可用性
+      if (song && _jpWhiteAvailable(song)) {
+        wBtn.textContent = isWhiteMode ? '蓝版' : '白版';
+        wBtn.classList.toggle('active', isWhiteMode);
+        wBtn.style.visibility = 'visible';
+      } else {
+        wBtn.style.visibility = 'hidden';
+      }
+      return;
+    }
     if (!song || !song.whitePdf) {
       wBtn.style.visibility = 'hidden';
       return;
@@ -3140,14 +3179,15 @@
     wrap.style.display = 'block';
     wrap.scrollTop = 0;
     wrap.innerHTML = '';
-    var wBtn = document.getElementById('sgBtnWhite');
-    if (wBtn) wBtn.style.visibility = 'hidden';
     if (!(window.CXJianpu && _jpAvailable(currentSong))) { _setJianpuMode(false); return; }
+    // 所选版本不可用（无白版数据）时回落蓝版并复位状态
+    if (isWhiteMode && !_jpWhiteAvailable(currentSong)) isWhiteMode = false;
+    _updateWhiteBtn(currentSong);
     var url = _jpUrlOf(currentSong);
     var mount = function (data) {
       wrap.innerHTML = '';
       var h = null;
-      try { h = window.CXJianpu.render(wrap, data); } catch (e) { h = null; }
+      try { h = window.CXJianpu.render(wrap, data, { edition: isWhiteMode ? 'white' : 'blue' }); } catch (e) { h = null; }
       if (!h) { _setJianpuMode(false); return; }
       _jpHandle = h;
     };
