@@ -18,7 +18,7 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Pri
 | `dev-console.js` | 177 | Dev overlay panel; `window.CXDevConsole`; driven by theme-toggle.js dev mode toggle |
 | `nav-stack.js` | 158 | Android back-button stack (`CX.backStack`) |
 | `resource-pack.js` | 22 | **Thin wrapper** — delegates to `SongResources.showDialog()`; `window.CXResourcePack` |
-| `jianpu-renderer.js` | 419 | 简谱渲染器（v3 双版本数据 editions.blue/white → DOM+CSS 流式重排，弧线/三连音用 SVG 覆盖层；缺版回退、兼容 v2 单谱面）；`window.CXJianpu`；零依赖 ES5 |
+| `jianpu-renderer.js` | 419 | 简谱渲染器（v4 单版本数据 systems 直出：蓝版逐节展开+白版和弦/节词合入；歌名/调号调式拍号页头、SVG 弧线跨行拆分/三连音括号；兼容 v3/v2）；`window.CXJianpu`；零依赖 ES5 |
 | `vendor/` | — | jszip.min.js + other vendored libs |
 
 ## WINDOW.CX GLOBAL API (defined in theme-toggle.js)
@@ -42,7 +42,7 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Pri
 | `window.CXSpeech` | `speech.js` | TTS engine (NativeTTS / Web Speech) |
 | `window.CXDevConsole` | `dev-console.js` | Dev log panel |
 | `window.CXResourcePack` | `resource-pack.js` | Thin wrapper → `SongResources.showDialog()` |
-| `window.CXJianpu` | `jianpu-renderer.js` | 简谱渲染：`render(container, data, {edition:'blue'|'white'}) → {el, refresh, destroy}`（蓝=投影逐节展开、白=吉他手单遍+和弦）；`hasEdition(data)`。数据源 `src/static/jianpu/{letter}/{stem}.json` + `index.json`（{all,white} 可用性，随 App 打包；song-app.js 内 `_renderJianpuView` 按 isWhiteMode 选 version） |
+| `window.CXJianpu` | `jianpu-renderer.js` | 简谱渲染：`render(container, data) → {el, refresh, destroy}`（v4 单版本 = 蓝版逐节展开 + 白版和弦/节词/歌名合入）；`hasEdition(data)`。数据源 `src/static/jianpu/{letter}/{stem}.json` + `index.json`（{all} 可用性，随 App 打包；song-app.js 内 `_renderJianpuView` 渲染，简谱视图无蓝/白切换） |
 
 ## DIALOG PATTERN — ALWAYS USE openDialog FIRST
 

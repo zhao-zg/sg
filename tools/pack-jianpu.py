@@ -13,8 +13,8 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
     src/static/songs/<书>.json                   歌曲索引（条目覆盖自检用）
 
   输出（目录 src/static/jianpu/ 为本脚本产物，每次运行整体重建）：
-    src/static/jianpu/<letter>/<stem>.json       v3 单曲 JSON（editions.blue / editions.white）
-    src/static/jianpu/index.json                可用性索引 {v:2, books:{letter:{all:[stem], blue:[stem], white:[stem]}}}
+    src/static/jianpu/<letter>/<stem>.json       v4 单曲 JSON（单谱面 + 合并白版和弦/节词）
+    src/static/jianpu/index.json                可用性索引 {v:2, books:{letter:{all:[stem]}}}
       运行时路径：'jianpu/<letter>/<stem>.json'（relative to CX_ROOT）
       letter：d 大本 / b 补充本 / x 新歌颂咏 / q 青年诗歌 / e 儿童诗歌 / c 唱诗人
       stem  ：songs 条目 path 的 PDF 文件名（与蓝版 JSON 文件名一一对应）
@@ -42,6 +42,7 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
 
   用法：python -X utf8 tools/pack-jianpu.py
 """
+import difflib
 import json
 import re
 import shutil
@@ -210,6 +211,80 @@ def entry_stems(book):
     return stems
 
 
+def align_chords(blue_systems, white_systems):
+    """把白版 chords（白版音符索引）映射到蓝版系统。
+    白版=单遍谱面（带和弦），蓝版=逐节展开（前缀）；以音高序列 (n,o) 做
+    SequenceMatcher 对齐，匹配率 < 80% 或白版更长则放弃（返回 None）。
+    返回 {blue_system_index: [{'c','i'}]}（i 为蓝版系统内音符索引）。"""
+    if not any(s.get('chords') for s in white_systems):
+        return None
+
+    def flat(syss):
+        out = []
+        for s in syss:
+            for n in (s.get('notes') or []):
+                out.append((n.get('n', 0), n.get('o', 0) or 0))
+        return out
+
+    wn = flat(white_systems)
+    bn = flat(blue_systems)
+    if not wn or len(wn) > len(bn):
+        return None
+    w_off, acc = [], 0
+    for s in white_systems:
+        w_off.append(acc)
+        acc += len(s.get('notes') or [])
+    b_off, acc = [], 0
+    for s in blue_systems:
+        b_off.append(acc)
+        acc += len(s.get('notes') or [])
+
+    nwn = len(wn)
+    bpref = bn[: min(len(bn), nwn + 24)]
+    sm = difflib.SequenceMatcher(None, wn, bpref, autojunk=False)
+    ops = sm.get_opcodes()
+    matched = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops if tag == 'equal')
+    if matched < 0.80 * nwn:
+        return None
+
+    # 白版全局索引 → 蓝版全局索引
+    bmap = {}
+    for tag, i1, i2, j1, j2 in ops:
+        if tag == 'equal':
+            for k in range(i2 - i1):
+                bmap[i1 + k] = j1 + k
+        elif i2 > i1:  # replace / delete：按长度比例线性映射到对应段
+            span = max(1, j2 - j1)
+            for k in range(i2 - i1):
+                bmap[i1 + k] = j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))
+
+    out = {}
+    for si, s in enumerate(white_systems):
+        for ch in (s.get('chords') or []):
+            gi = w_off[si] + int(ch.get('i', 0))
+            bg = bmap.get(gi)
+            if bg is None or bg >= len(bn) or bg < 0:
+                continue
+            bi = 0
+            for k in range(len(b_off)):
+                if b_off[k] <= bg:
+                    bi = k
+                else:
+                    break
+            out.setdefault(bi, []).append({'c': ch.get('c'), 'i': bg - b_off[bi]})
+    for k in out:
+        out[k].sort(key=lambda x: x['i'])
+        seen = set()
+        uniq = []
+        for it in out[k]:
+            if it['i'] in seen:
+                continue
+            seen.add(it['i'])
+            uniq.append(it)
+        out[k] = uniq
+    return out or None
+
+
 def build_letter(letter):
     book = LETTER_MAP[letter]
     blue_dir = SRC / '蓝版' / book
@@ -227,10 +302,16 @@ def build_letter(letter):
         for f in white_dir.glob('*.json'):
             white[canon(f.stem)] = f
 
+    # 歌曲索引（title 权威字段：补全 meta 歌名；author/scripture 有则带上）
+    songs_meta = {}
+    sp = SONGS_DIR / (book + '.json')
+    if sp.exists():
+        for e in (load_json(sp).get('songs') or []):
+            songs_meta[Path(e['path']).stem] = e
+
     packs = {}
-    blue_stems = []
-    white_stems = []
     n_both = n_blue_only = n_white_only = b_skip = w_skip = w_notime = 0
+    chorded = 0
     keys = sorted(set(blue) | set(white))
     for key in keys:
         bj = wj = None
@@ -248,34 +329,50 @@ def build_letter(letter):
                 w_skip += 1
         if not bj and not wj:
             continue
-        # v3 双版本并存：蓝版（投影：逐节展开、无和弦）与白版（吉他手：单遍+和弦+节词）
-        # 各自忠于原版；meta 为共享合并结果（key 白优先、mode 蓝、time 非推断优先）
+        # v4 单版本（最多最详细）：蓝版逐节展开为基底（更全的歌词/音符），
+        # 合并白版的和弦（音符序列对齐映射到蓝版）、多节词 verseTexts、出处 ref；
+        # 蓝版缺失（扫描件）时以白版单独成谱。meta 为合并结果。
         meta = merge_meta(bj, wj)
+        ent = songs_meta.get(key) or {}
+        if ent.get('title'):
+            meta['title'] = ent['title']
+        for k2 in ('author', 'scripture'):
+            if ent.get(k2) and k2 not in meta:
+                meta[k2] = ent[k2]
         tm = meta.get('time')
-        editions = {}
+        systems = None
+        verse_texts = None
+        repeat_pages = None
         if bj:
-            ed = {'systems': slim_systems(bj, tm)}
-            vts = slim_verse_texts(bj)
-            if vts:
-                ed['verseTexts'] = vts
+            systems = slim_systems(bj, tm)
+            if wj:
+                cmap = align_chords(systems, slim_systems(wj, tm))
+                if cmap:
+                    for bi, lst in cmap.items():
+                        systems[bi]['chords'] = lst
+                    chorded += 1
+                wvts = slim_verse_texts(wj)
+                if wvts:
+                    verse_texts = wvts
             if bj.get('repeatPages'):
-                ed['repeatPages'] = bj['repeatPages']
-            editions['blue'] = ed
-            blue_stems.append(key)
-        if wj:
-            ed = {'systems': slim_systems(wj, tm)}
-            vts = slim_verse_texts(wj)
-            if vts:
-                ed['verseTexts'] = vts
-            editions['white'] = ed
-            white_stems.append(key)
-        obj = {'v': 3, 'book': book, 'no': key, 'meta': meta, 'editions': editions}
-        if bj and wj:
-            n_both += 1
-        elif bj:
-            n_blue_only += 1
+                repeat_pages = bj['repeatPages']
+            if not verse_texts:
+                bvts = slim_verse_texts(bj)
+                if bvts:
+                    verse_texts = bvts
+            if wj:
+                n_both += 1
+            else:
+                n_blue_only += 1
         else:
+            systems = slim_systems(wj, tm)
+            verse_texts = slim_verse_texts(wj) or None
             n_white_only += 1
+        obj = {'v': 4, 'book': book, 'no': key, 'meta': meta, 'systems': systems}
+        if verse_texts:
+            obj['verseTexts'] = verse_texts
+        if repeat_pages:
+            obj['repeatPages'] = repeat_pages
         if not meta.get('time'):
             w_notime += 1
         packs[key] = obj
@@ -297,9 +394,9 @@ def build_letter(letter):
         (out_letter / (stem + '.json')).write_bytes(data)
         raw_total += len(data)
 
-    print('  [%s] %s: 打包 %d 曲（双版本 %d / 仅蓝 %d / 仅白 %d）；'
+    print('  [%s] %s: 打包 %d 曲（蓝基底 %d，其中白版和弦合入 %d；仅蓝 %d / 仅白 %d）；'
           '跳过 蓝NO_SYS %d、白NO_SYS %d'
-          % (letter, book, len(packs), n_both, n_blue_only, n_white_only, b_skip, w_skip))
+          % (letter, book, len(packs), n_both + n_blue_only, chorded, n_blue_only, n_white_only, b_skip, w_skip))
     if w_notime:
         print('        无拍号 %d 首（渲染器按 4/4 回退）' % w_notime)
     print('        条目缺包 %d（= 蓝白均不可渲染曲，简谱按钮将隐藏）；孤儿包 %d'
@@ -308,9 +405,7 @@ def build_letter(letter):
         print('        ⚠ 孤儿：%s' % ', '.join(orphan[:10]))
     print('        直链目录 %.2f MB' % (raw_total / 1048576))
     return {'letter': letter, 'book': book, 'count': len(packs),
-            'bytes': raw_total, 'stems': sorted(packs),
-            'blue_stems': sorted(blue_stems),
-            'white_stems': sorted(white_stems)}
+            'bytes': raw_total, 'stems': sorted(packs)}
 
 
 def main():
@@ -318,7 +413,7 @@ def main():
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
-    print('=== pack-jianpu.py — 简谱 JSON 打包（v3 双版本：蓝投影/白吉他手，随 App 打包）===\n')
+    print('=== pack-jianpu.py — 简谱 JSON 打包（v4 单版本：蓝基底+白版和弦/节词合入，随 App 打包）===\n')
 
     # 重建脚本自有的输出目录（只允许清除纯 JSON 内容，防误删）
     if OUT_DIR.exists():
@@ -337,9 +432,8 @@ def main():
     total = sum(s['count'] for s in stats)
     total_b = sum(s['bytes'] for s in stats)
     # 可用性索引：运行时 song-app 同步判定（免 404 探测）
-    # books[letter] = {all:[有任一版], blue:[蓝版], white:[白版]}——蓝白双全才可切换版本
-    idx = {'v': 2, 'books': {s['letter']: {'all': s['stems'], 'blue': s['blue_stems'], 'white': s['white_stems']}
-                             for s in stats}}
+    # v4 单版本：books[letter] = {all:[有简谱数据的 stem]}
+    idx = {'v': 2, 'books': {s['letter']: {'all': s['stems']} for s in stats}}
     (OUT_DIR / 'index.json').write_bytes(
         json.dumps(idx, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
     print('\n=== 汇总 ===')

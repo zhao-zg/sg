@@ -1,14 +1,12 @@
 /* ============================================================
    jianpu-renderer.js — 简谱渲染器（零依赖 ES5）
    window.CXJianpu.render(container, data, opts) → handle
-     data = pack-jianpu.py 产出的 v3 双版本 JSON：
-           {v:3, book, no, meta,
-            editions:{blue:{systems, verseTexts?, repeatPages?},
-                      white:{systems, verseTexts?}}}
-           （蓝版=投影：逐节展开、无和弦；白版=吉他手：单遍+和弦+多节词；
-             歌词/文本已打包期统一转为简体）
-           兼容 v2 单谱面 {v:2, meta, systems, verseTexts?}
-     opts.edition = 'blue'（默认，投影）| 'white'（吉他手）| 'auto'（缺版回退另一版）
+     data = pack-jianpu.py 产出的 v4 单版本 JSON：
+           {v:4, book, no, meta, systems, verseTexts?, repeatPages?}
+           （蓝版逐节展开为基底 + 白版和弦（音符序列对齐映射）/多节词/出处/标题合入；
+             歌词/文本已打包期统一转为简体；meta.title 歌名来自歌曲索引全量补全）
+           兼容 v3 {editions:{blue,white}} 与 v2 单谱面
+     opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
    数据契约（见 tools/pack-jianpu.py）：
      meta{key,mode,time,timeInferred,title,ref}
      systems[]{verse,repeatOf,openEnd,notes,bars,syls,slurs,marks,chords}
@@ -371,6 +369,8 @@
     }
     if (meta.mode) headParts.push(String(meta.mode).replace('\u8abf', '\u8c03'));
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
+    // 歌名（v4 meta.title，来自歌曲索引全量补全；有则置顶显示）
+    if (meta.title) root.appendChild(el('div', 'jp-title', String(meta.title).replace('\u8abf', '\u8c03')));
     if (headParts.length) root.appendChild(el('div', 'jp-head', headParts.join('\u3000\u3000')));
 
     // 段落（openEnd 连段：上一系统 openEnd 时本系统接续同段）

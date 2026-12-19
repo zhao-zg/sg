@@ -1127,6 +1127,14 @@
     if (jpWrapC && isJianpuMode) {
       var envBC = _envBottomInset();
       jpWrapC.style.paddingBottom = (extra > 0 ? Math.round(extra + envBC + 16) : 16) + 'px';
+      // 顶部工具栏可见时留出顶栏高度（歌名/调号行不被遮挡）
+      var vbar = document.getElementById('sgViewerBar');
+      var topPad = 8;
+      if (vbar && vbar.classList.contains('visible')) {
+        var bb = vbar.getBoundingClientRect().bottom;
+        if (bb > 0) topPad = Math.round(bb + 10);
+      }
+      jpWrapC.style.paddingTop = topPad + 'px';
     }
   }
 
@@ -1199,7 +1207,7 @@
   /** 该曲是否有白版（吉他手）简谱数据 */
   function _jpWhiteAvailable(song) {
     var ent = _jpEntryOf(song);
-    if (!ent) return false;
+    if (!ent || !ent.white) return false;
     var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
     return ent.white.indexOf(stem) >= 0;
   }
@@ -1302,20 +1310,7 @@
 
   function toggleWhiteMode() {
     if (!currentSong) return;
-    if (isJianpuMode) {
-      // 简谱视图：蓝版=投影（逐节展开）、白版=吉他手（单遍+和弦）
-      if (!isWhiteMode && !_jpWhiteAvailable(currentSong)) return;
-      isWhiteMode = !isWhiteMode;
-      var jpBtn = document.getElementById('sgBtnWhite');
-      if (jpBtn) {
-        jpBtn.textContent = isWhiteMode ? '蓝版' : '白版';
-        jpBtn.classList.toggle('active', isWhiteMode);
-      }
-      var jpWrapNow = document.getElementById('sgJianpuWrap');
-      _jpPendingScroll = jpWrapNow ? jpWrapNow.scrollTop : 0; // 切版保留阅读位置
-      _renderJianpuView();
-      return;
-    }
+    if (isJianpuMode) return; // 简谱为单版本（已合并蓝白两版内容），无切版
     var wBtn = document.getElementById('sgBtnWhite');
     if (isWhiteMode) {
       isWhiteMode = false;
@@ -2012,7 +2007,6 @@
     _catSongIdx = idx;
     currentSong = s;
     isJianpuMode = _jpViewPref && _jpAvailable(s);
-    if (isJianpuMode && isWhiteMode && !_jpWhiteAvailable(s)) isWhiteMode = false;
     // 白版模式：若新歌有白版则保持，否则切回蓝版
     if (isWhiteMode && !s.whitePdf) isWhiteMode = false;
     var titleEl = document.getElementById('sgViewerTitle');
@@ -2039,17 +2033,7 @@
   function _updateWhiteBtn(song) {
     var wBtn = document.getElementById('sgBtnWhite');
     if (!wBtn) return;
-    if (isJianpuMode) {
-      // 简谱视图：仅蓝/白双版本曲显示切版按钮（单版曲无从切换，隐藏）
-      if (song && _jpBlueAvailable(song) && _jpWhiteAvailable(song)) {
-        wBtn.textContent = isWhiteMode ? '蓝版' : '白版';
-        wBtn.classList.toggle('active', isWhiteMode);
-        wBtn.style.visibility = 'visible';
-      } else {
-        wBtn.style.visibility = 'hidden';
-      }
-      return;
-    }
+    if (isJianpuMode) { wBtn.style.visibility = 'hidden'; return; } // 简谱单版本无蓝/白切换
     if (!song || !song.whitePdf) {
       wBtn.style.visibility = 'hidden';
       return;
@@ -3205,16 +3189,15 @@
     _syncBarsClearance(); // 底部留白对齐当前条高（工具栏/播放条）
     wrap.innerHTML = '';
     if (!(window.CXJianpu && _jpAvailable(currentSong))) { _setJianpuMode(false); return; }
-    // 所选版本不可用（无白版数据）时回落蓝版并复位状态
-    if (isWhiteMode && !_jpWhiteAvailable(currentSong)) isWhiteMode = false;
-    _updateWhiteBtn(currentSong);
+    _updateWhiteBtn(currentSong); // 简谱视图隐藏蓝/白按钮
     var url = _jpUrlOf(currentSong);
     var mount = function (data) {
       wrap.innerHTML = '';
       var h = null;
-      try { h = window.CXJianpu.render(wrap, data, { edition: isWhiteMode ? 'white' : 'blue' }); } catch (e) { h = null; }
+      try { h = window.CXJianpu.render(wrap, data); } catch (e) { h = null; }
       if (!h) { _setJianpuMode(false); return; }
       _jpHandle = h;
+      _revealApp(); // 简谱首帧就绪即揭掉启动经文闪屏（不等 5s 兜底）
       if (keepScroll) wrap.scrollTop = keepScroll; // 切版后恢复原阅读位置
     };
     if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) {
