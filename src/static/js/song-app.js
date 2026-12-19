@@ -28,6 +28,14 @@
   var _activePreloadTasks = []; // 正在进行的预加载 render 任务（主渲染开始前统一 cancel）
   var _activePreloadLoadingTasks = []; // 正在飞行的预加载 getDocument 任务（主渲染开始前统一 destroy）
   var _whiteBtnAvailCache = {}; // whitePdf path → true/false，白版可用性缓存，避免重复 HEAD 请求
+  // 简谱视图状态（数据 = src/static/jianpu 随 App 打包；PDF 默认，more 菜单切换）
+  var isJianpuMode = false;
+  var _jpViewPref = false;      // localStorage 记忆的偏好（sg_jianpu_view）
+  var _jpIndex = null;          // 可用性索引 {letter:[stems]}（jianpu/index.json）
+  var _jpDataCache = {};        // url → v2 JSON 数据 / null（404 缺失）
+  var _jpHandle = null;         // CXJianpu 渲染句柄 {el, refresh, destroy}
+  var _jpRenderToken = 0;       // 简谱渲染竞态令牌
+  try { _jpViewPref = localStorage.getItem('sg_jianpu_view') === '1'; } catch (e) {}
   var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
   // 拖拽兜底预取与相邻歌预加载共用一个在飞去重表（path → loadingTask），
@@ -894,6 +902,7 @@
           '<div class="sg-pdf-inner" data-slot="center">' + _SKEL_HTML + '</div>' +
           '<div class="sg-pdf-inner" data-slot="right">' + _SKEL_HTML + '</div>' +
         '</div>' +
+        '<div class="sg-jianpu-wrap" id="sgJianpuWrap"></div>' +
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
         '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
@@ -933,6 +942,7 @@
     document.getElementById('sgPlayerBar').addEventListener('click', revealBars);
     _trackEl = document.getElementById('sgCarouselTrack');
     setupSwipe(document.getElementById('sgCanvasWrap'));
+    _loadJpIndex(); // 简谱数据可用性索引（jianpu/index.json）
     // 注入随机导航回调
     if (window.SongPlayer) {
       window.SongPlayer.initControls();
@@ -944,6 +954,7 @@
         if (idx !== -1) {
           _catSongIdx = idx;
           currentSong = song;
+          isJianpuMode = _jpViewPref && _jpAvailable(song);
           var titleEl = document.getElementById('sgViewerTitle');
           if (titleEl) titleEl.textContent = song.label || '';
           updateNavButtons();
@@ -1135,6 +1146,54 @@
     _syncBarsClearance();
   }
 
+  // ── 简谱视图（CXJianpu）───────────────────────────────────────────────────
+  /** 拉取可用性索引 jianpu/index.json：{ books: { letter: [stems...] } } */
+  function _loadJpIndex() {
+    if (_jpIndex) return;
+    _jpIndex = {}; // 先占位避免并发重复请求
+    try {
+      fetch((window.CX_ROOT || './') + 'jianpu/index.json').then(function (r) {
+        return r.ok ? r.json() : null;
+      }).then(function (d) {
+        if (d && d.books) _jpIndex = d.books;
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /** 当前歌曲的简谱数据 URL（数据与 songs 索引同一发布通道；null=无对应分类） */
+  function _jpUrlOf(song) {
+    if (!song || !song.path) return null;
+    var m = song.path.match(/^\.\.\/resource\/([^/]+)\//);
+    var letter = m ? (_CAT_LETTERS[m[1]] || '') : '';
+    if (!letter) return null;
+    var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
+    return (window.CX_ROOT || './') + 'jianpu/' + letter + '/' + stem + '.json';
+  }
+
+  /** 该曲是否有简谱数据（同步判定，基于 index.json；蓝白均不可渲染曲为 false） */
+  function _jpAvailable(song) {
+    if (!song || !song.path || !_jpIndex) return false;
+    var m = song.path.match(/^\.\.\/resource\/([^/]+)\//);
+    var letter = m ? (_CAT_LETTERS[m[1]] || '') : '';
+    if (!letter) return false;
+    var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
+    var arr = _jpIndex[letter];
+    return !!(arr && arr.indexOf(stem) >= 0);
+  }
+
+  /** 切换简谱视图（PDF 默认；偏好写 localStorage 记忆；无数据曲不允许进入） */
+  function _setJianpuMode(on) {
+    on = !!on;
+    if (on && !(window.CXJianpu && _jpAvailable(currentSong))) return false;
+    isJianpuMode = on;
+    _jpViewPref = on;
+    try { localStorage.setItem('sg_jianpu_view', on ? '1' : '0'); } catch (e) {}
+    if (on) resetPdfZoom();
+    _centerCarousel(); // 分派：简谱重渲染 / PDF 三槽重建
+    revealBars();
+    return true;
+  }
+
   function openPdf(songOrPath, label) {
     var song = (typeof songOrPath === 'string') ? { path: songOrPath, whitePdf: null } : songOrPath;
     if (label && !song.label) song.label = label;
@@ -1178,6 +1237,7 @@
       if (fsHit && fsHit.song && fsHit.song.mp3Path) song.mp3Path = fsHit.song.mp3Path;
     }
     currentSong = song; isWhiteMode = false;
+    isJianpuMode = _jpViewPref && _jpAvailable(song); // 简谱偏好 + 本曲有简谱数据才进入简谱视图
     // 若歌曲携带了 catName 且该分类已缓存（搜索跳转时分类必已全量加载），
     // 重建扁平列表，保证左右滑动在跨分类跳转后依然可用
     if (song.catName && catCache[song.catName]) {
@@ -1209,6 +1269,7 @@
 
   function toggleWhiteMode() {
     if (!currentSong) return;
+    if (isJianpuMode) return; // 简谱视图下蓝/白版切换无意义（视图与蓝白 PDF 无关）
     var wBtn = document.getElementById('sgBtnWhite');
     if (isWhiteMode) {
       isWhiteMode = false;
@@ -1472,6 +1533,17 @@
               '</button>',
             '</div>',
           '</div>',
+          (window.CXJianpu && hasSong && _jpAvailable(currentSong) ? [
+            '<div class="sg-more-section">',
+              '<div class="sg-more-section-title">视图</div>',
+              '<div class="sg-more-grid">',
+                '<button class="sg-more-item" id="sgMoreJianpu">',
+                  '<span class="sg-more-item-icon">♬</span>',
+                  '<span class="sg-more-item-label">' + (isJianpuMode ? '返回乐谱' : '简谱视图') + '</span>',
+                '</button>',
+              '</div>',
+            '</div>'
+          ].join('') : ''),
           '<div class="sg-more-section">',
             '<div class="sg-more-section-title">分享</div>',
             '<div class="sg-more-grid">',
@@ -1490,6 +1562,11 @@
     });
     if (!dlg) return;
     document.getElementById('sgMoreClose').addEventListener('click', function() { dlg.close(); });
+    var _jpBtn = document.getElementById('sgMoreJianpu');
+    if (_jpBtn) _jpBtn.addEventListener('click', function() {
+      dlg.close();
+      _setJianpuMode(!isJianpuMode);
+    });
     document.getElementById('sgMoreFpAdd').addEventListener('click', function() {
       if (_addFootprint()) { dlg.close(); _showFpToast('已添加标记'); }
     });
@@ -1856,6 +1933,7 @@
     _catSongIdx = entry.catIdx;
     currentSong = entry.song;
     isWhiteMode = false;
+    isJianpuMode = _jpViewPref && _jpAvailable(currentSong);
     var titleEl = document.getElementById('sgViewerTitle');
     if (titleEl) titleEl.textContent = entry.label || '';
     var wBtn = document.getElementById('sgBtnWhite');
@@ -1887,6 +1965,7 @@
     var s = _catSongList[idx];
     _catSongIdx = idx;
     currentSong = s;
+    isJianpuMode = _jpViewPref && _jpAvailable(s);
     // 白版模式：若新歌有白版则保持，否则切回蓝版
     if (isWhiteMode && !s.whitePdf) isWhiteMode = false;
     var titleEl = document.getElementById('sgViewerTitle');
@@ -1913,6 +1992,7 @@
   function _updateWhiteBtn(song) {
     var wBtn = document.getElementById('sgBtnWhite');
     if (!wBtn) return;
+    if (isJianpuMode) { wBtn.style.visibility = 'hidden'; return; } // 简谱视图不显示蓝/白切换
     if (!song || !song.whitePdf) {
       wBtn.style.visibility = 'hidden';
       return;
@@ -1924,7 +2004,7 @@
 
     function _revealBtn() {
       var btn = document.getElementById('sgBtnWhite');
-      if (btn && currentSong && currentSong.path === songPath) {
+      if (btn && !isJianpuMode && currentSong && currentSong.path === songPath) {
         btn.style.visibility = 'visible';
       }
     }
@@ -2182,6 +2262,7 @@
     _saveLastSong(s, s.label || '');
     pushHistory(currentSong, s.label || '');
     if (window.SongPlayer) window.SongPlayer.updateSong(s, _catSongList);
+    if (isJianpuMode) _renderJianpuView(); // 简谱模式下（防御路径）直接重渲染当前曲
   }
 
   function setupSwipe(el) {
@@ -2310,7 +2391,7 @@
           if (adx > 8 || ady > 8) { decided = true; trackH = adx > ady * 1.2; }
         }
         // 已判定为水平滑动且未放大：进入跟手翻页（单指，右滑=上一首）
-        if (decided && trackH && numTouches === 1 && _pdfZoom <= 1.01 && !_drag) {
+        if (decided && trackH && numTouches === 1 && _pdfZoom <= 1.01 && !_drag && !isJianpuMode) {
           if (_beginDrag(el, sx, sy, 1)) {
             // 越界方向不允许启动跟手拖拽：列表已到头时手势保持原瞬时翻页行为
             _drag.canCommit = function (goNext) {
@@ -3038,9 +3119,61 @@
     });
   }
 
+  // ── 简谱视图渲染（CXJianpu，静态打包数据）────────────────────────────
+  /** 离开简谱视图回到 PDF：销毁句柄、隐藏容器、恢复轨道 */
+  function _teardownJianpuDom() {
+    _jpRenderToken++;
+    if (_jpHandle) { try { _jpHandle.destroy(); } catch (e) {} _jpHandle = null; }
+    var jpWrap = document.getElementById('sgJianpuWrap');
+    if (jpWrap) { jpWrap.style.display = 'none'; jpWrap.innerHTML = ''; }
+    if (_trackEl) _trackEl.style.display = '';
+  }
+
+  /** 简谱视图渲染（以 currentSong 为准；数据缺失/渲染失败自动回退 PDF 视图） */
+  function _renderJianpuView() {
+    var wrap = document.getElementById('sgJianpuWrap');
+    if (!wrap || !currentSong) return;
+    var token = ++_renderToken;   // 共用 PDF 的竞态令牌：切回 PDF 后挂起回调自动过期
+    var jt = ++_jpRenderToken;
+    if (_jpHandle) { try { _jpHandle.destroy(); } catch (e) {} _jpHandle = null; }
+    if (_trackEl) _trackEl.style.display = 'none';
+    wrap.style.display = 'block';
+    wrap.scrollTop = 0;
+    wrap.innerHTML = '';
+    var wBtn = document.getElementById('sgBtnWhite');
+    if (wBtn) wBtn.style.visibility = 'hidden';
+    if (!(window.CXJianpu && _jpAvailable(currentSong))) { _setJianpuMode(false); return; }
+    var url = _jpUrlOf(currentSong);
+    var mount = function (data) {
+      wrap.innerHTML = '';
+      var h = null;
+      try { h = window.CXJianpu.render(wrap, data); } catch (e) { h = null; }
+      if (!h) { _setJianpuMode(false); return; }
+      _jpHandle = h;
+    };
+    if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) {
+      if (_jpDataCache[url]) mount(_jpDataCache[url]); else _setJianpuMode(false);
+      return;
+    }
+    wrap.innerHTML = '<div class="sg-loading">简谱加载中…</div>';
+    fetch(url).then(function (r) {
+      return r.ok ? r.json() : null;   // 404 → null（不可用，缓存 fallback）
+    }).then(function (data) {
+      _jpDataCache[url] = data || null;
+      if (jt !== _jpRenderToken || token !== _renderToken || !isJianpuMode) return;
+      if (data) mount(data); else _setJianpuMode(false);
+    }).catch(function () {
+      // 网络异常不写缓存（PWA 首拉离线场景，恢复网络后再试）
+      if (jt !== _jpRenderToken || token !== _renderToken || !isJianpuMode) return;
+      _setJianpuMode(false);
+    });
+  }
+
   /** 以 currentSong 为中心重建三槽（目录点选 / 历史 / 冷启动恢复 / 白版切换）。
    *  同一 token 渲染三槽，避免连续 renderPdf 自增 token 互相取消。 */
   function _centerCarousel() {
+    if (isJianpuMode) { _renderJianpuView(); return; } // 简谱视图分派
+    _teardownJianpuDom(); // 回 PDF：销毁简谱句柄/隐藏容器/恢复轨道
     var wrap = document.getElementById('sgCanvasWrap');
     if (!wrap || !_trackEl) return;
     // 清理遗留的 settle 结算定时器与拖拽层：新导航立即生效，防旧结算覆盖（I6）

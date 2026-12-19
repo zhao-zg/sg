@@ -1,0 +1,69 @@
+{
+ "editions": {
+  "蓝版": {
+   "files": 2203,
+   "json": 2203,
+   "jsonMB": 35.1,
+   "grades": {
+    "A": 1500,
+    "B": 471,
+    "C": 114,
+    "NO_SYS": 101,
+    "D": 17
+   },
+   "decodable": 2102,
+   "ab": 1971,
+   "books": {
+    "儿童诗歌": 330,
+    "唱诗人": 126,
+    "大本": 789,
+    "新歌颂咏": 156,
+    "补充本": 513,
+    "青年诗歌": 289
+   },
+   "flags": {
+    "bars_bad": 602,
+    "bars_double_beat": 130,
+    "no_notes": 101,
+    "beat_no_note": 51,
+    "dot_no_note": 14
+   }
+  },
+  "白版": {
+   "files": 2170,
+   "json": 2170,
+   "jsonMB": 4.9,
+   "grades": {
+    "A": 487,
+    "B": 147,
+    "C": 16,
+    "D": 3,
+    "NO_TIME": 4,
+    "NO_SYS": 1513
+   },
+   "decodable": 657,
+   "ab": 634,
+   "books": {
+    "儿童诗歌": 330,
+    "唱诗人": 128,
+    "大本": 786,
+    "新歌颂咏": 142,
+    "补充本": 513,
+    "青年诗歌": 271
+   },
+   "flags": {
+    "no_notes": 1513,
+    "accidental": 179,
+    "bars_bad": 166,
+    "fermata": 104,
+    "bars_double_beat": 82,
+    "m_glyph": 70,
+    "struct_mark": 57,
+    "triplet": 52,
+    "num_orphan": 31,
+    "time_alt_conv": 12,
+    "no_time": 4
+   }
+  }
+ }
+}

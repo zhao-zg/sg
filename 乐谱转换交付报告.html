@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>诗歌乐谱 PDF → 结构化简谱 JSON 转换交付报告</title>
+<style>
+/* ========== Reset & Base ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { min-height: 100%; }
+body {
+  position: relative;
+  font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", "Noto Sans SC", sans-serif;
+  color: #1f2d3d;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  background: linear-gradient(160deg, #f8fafc 0%, #ffffff 45%, #cfe0f5 100%);
+  min-height: 100vh;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 45% 35% at 12% 8%, rgba(255,255,255,0.55) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 30% at 88% 90%, rgba(255,255,255,0.45) 0%, transparent 55%);
+}
+body > * { position: relative; z-index: 1; }
+
+.title {
+  position: relative;
+  overflow: hidden;
+  padding: 56px 40px;
+  text-align: center;
+  background: linear-gradient(135deg, #1e3a5f 0%, #3b82f6 50%, #4f8ef7 100%);
+  color: #ffffff;
+  border-radius: 16px;
+  margin-bottom: 24px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+}
+.title::before {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 70% 55% at 18% 82%, rgba(255,255,255,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 40% at 82% 18%, rgba(255,255,255,0.08) 0%, transparent 55%);
+  pointer-events: none;
+}
+.title > * { position: relative; z-index: 1; }
+.title h1 { font-size: 28px; font-weight: 800; margin: 0 0 14px 0; letter-spacing: 1px; color: #ffffff; }
+.title .accent-line { width: 48px; height: 3px; background: rgba(255,255,255,0.85); margin: 0 auto 18px; border-radius: 2px; }
+.title p { font-size: 15px; color: rgba(255,255,255,0.85); margin: 0; line-height: 1.7; }
+
+h1.heading {
+  font-size: 28px;
+  color: #0f1e33;
+  margin: 36px 0 16px 0;
+  font-weight: 700;
+  border-left: 4px solid #3b82f6;
+  padding-left: 16px;
+}
+h2.heading {
+  font-size: 22px;
+  color: #0f1e33;
+  margin: 28px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #c9d6f3;
+  font-weight: 600;
+}
+
+.paragraph { font-size: 15px; color: #1f2d3d; line-height: 1.8; margin: 0 0 16px 0; text-indent: 2em; }
+.list { margin: 0 0 16px 0; padding-left: 24px; font-size: 15px; color: #1f2d3d; line-height: 1.8; }
+.list li { margin-bottom: 8px; }
+.list li::marker { color: #3b82f6; }
+
+.doc-section {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 24px 28px;
+  margin: 0 0 16px 0;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+}
+.doc-section.alt { background: #e6edf6; box-shadow: none; }
+
+.callout {
+  margin: 0 0 16px 0;
+  padding: 16px 24px;
+  background: #e8f0fe;
+  border-left: 4px solid #3b82f6;
+  border-radius: 8px;
+}
+.callout[data-variant="warning"] { background: #FFF3E0; border-left-color: #d97706; }
+.callout p { font-size: 15px; color: #1f2d3d; margin: 0; line-height: 1.8; }
+
+.table-wrap {
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+  overflow: hidden;
+  margin: 0 0 16px 0;
+}
+.table-caption {
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #c9d6f3, #e8f0fe);
+  color: #0f1e33;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  border-bottom: 1px solid #dbe4ef;
+}
+table.table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+table.table thead th {
+  padding: 12px 16px;
+  text-align: left;
+  background: #c9d6f3;
+  color: #0f1e33;
+  font-weight: 700;
+  border-bottom: 2px solid #dbe4ef;
+  word-break: break-word;
+}
+table.table tbody td { padding: 12px 16px; border-bottom: 1px solid #dbe4ef; color: #1f2d3d; word-break: break-word; }
+table.table tbody tr:last-child td { border-bottom: none; }
+table.table tbody tr:hover { background: #e8f0fe; }
+
+.stat-grid { display: flex; gap: 16px; margin: 0 0 16px 0; }
+.stat {
+  flex: 1;
+  text-align: center;
+  padding: 24px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  border-top: 3px solid #3b82f6;
+}
+.stat .num { font-size: 28px; color: #3b82f6; font-weight: 800; line-height: 1.1; }
+.stat .label { font-size: 12px; color: #5b6b80; margin-top: 6px; }
+
+.timeline { list-style: none; padding: 0; margin: 0 0 16px 0; }
+.timeline li {
+  position: relative;
+  padding-left: 28px;
+  padding-bottom: 18px;
+  border-left: 2px solid #e8f0fe;
+  margin-left: 6px;
+}
+.timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.timeline li::before {
+  content: '';
+  position: absolute;
+  left: -7px; top: 5px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #3b82f6;
+  border: 2px solid #f4f7fb;
+  box-shadow: 0 0 0 2px #e8f0fe;
+}
+.timeline strong { font-size: 14px; color: #2563eb; }
+.timeline p { font-size: 15px; color: #1f2d3d; margin: 4px 0 0 0; line-height: 1.8; }
+
+.code {
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 16px 24px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-x: auto;
+  margin: 0 0 16px 0;
+  font-family: 'Cascadia Code', 'Fira Code', 'SF Mono', 'Source Code Pro', Consolas, monospace;
+}
+
+.divider { margin: 32px 0; text-align: center; user-select: none; }
+.divider .line { display: inline-block; width: 36px; height: 1px; vertical-align: middle; background: linear-gradient(to right, transparent, #e8f0fe); }
+.divider .line:last-child { background: linear-gradient(to left, transparent, #e8f0fe); }
+.divider .diamond {
+  display: inline-block; width: 8px; height: 8px; margin: 0 12px; vertical-align: middle;
+  transform: rotate(45deg); background: #3b82f6; border-radius: 1px;
+  box-shadow: 0 0 0 2px #f4f7fb;
+}
+
+.end_page {
+  margin-top: 24px;
+  padding: 56px 24px;
+  text-align: center;
+  background: linear-gradient(135deg, #c9d6f3 0%, #e8f0fe 100%);
+  border-radius: 16px;
+}
+.end_page h1 { font-size: 28px; color: #0f1e33; margin: 0 0 16px 0; font-weight: 800; }
+.end_page p  { font-size: 15px; color: #5b6b80; margin: 0; line-height: 1.8; }
+
+@media screen and (max-width: 600px) {
+  body { padding: 16px !important; }
+  h1 { font-size: 22px !important; }
+  h2 { font-size: 18px !important; }
+  h3 { font-size: 16px !important; }
+  .stat-grid { flex-direction: column; }
+}
+
+@media print {
+  body { padding: 0 !important; margin: 0 !important; background: #f4f7fb; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  body::before { display: none; }
+  .title, .end_page { border-radius: 0; box-shadow: none; }
+  .doc-section, .stat, .table-wrap { box-shadow: none; border: 1px solid #dbe4ef; }
+  section { break-inside: auto !important; }
+}
+</style>
+</head>
+<body class="mode-doc" data-palette="ink-blue">
+
+  <!-- ===== 封面 ===== -->
+  <section class="title">
+    <h1>诗歌乐谱 PDF → 结构化简谱 JSON 转换交付报告</h1>
+    <div class="accent-line"></div>
+    <p>蓝版（SimpMusic）+ 白版（JianPu）全量 4373 个 PDF · 文本层确定性解码 · 2026 年 12 月 18 日</p>
+  </section>
+
+  <!-- ===== 一、任务与方法 ===== -->
+  <h1 class="heading">一、任务与方法</h1>
+  <div class="doc-section">
+    <p class="paragraph">诗歌应用（sg）远程部署的乐谱 PDF 资源体积庞大（合计约 1.37 GB），且修改乐谱需要重新排版整页。本次任务将两版乐谱 PDF 全量下载并转换为结构化简谱 JSON，供前端自行渲染，同时获得大幅体积缩减与可编辑性。</p>
+    <p class="paragraph">核心结论：两版乐谱 PDF 均为矢量排版，记谱源码完整保存在 PDF 文本层中（蓝版用 SimpMusic Base/Accent 字体、白版用 JianPu 字体），因此转换是<strong>确定性的文本解码</strong>，完全不需要 OCR / OMR。解码结果用"小节时值求和 = 拍号"自动校验，个别疑难字形用高清渲染视觉确认，并用蓝白两版同曲（补充本 101《基督的灵》）逐音符对齐做交叉验证。</p>
+  </div>
+  <ol class="timeline">
+    <li><strong>验证链 1 · 码表逆向</strong><p>从 PDF 内嵌字体反推字形语义（蓝版 90+ 字形、白版字符级统一码表），PUA/WinAnsi/ASCII 各编码代全部归一化。</p></li>
+    <li><strong>验证链 2 · 小节时值求和</strong><p>每首所有小节做拍数求和，与拍号比对，全对 = A 级；偏差 = 源文件错字或解析缺口，逐个排查。</p></li>
+    <li><strong>验证链 3 · 视觉三重确认</strong><p>疑难字形（' / ; / L / b / m / v 等）以 4 倍高清渲染直接目视确认；白版 b-101 与蓝版逐音对齐 16/16 小节线吻合。</p></li>
+    <li><strong>验证链 4 · 渲染回对比</strong><p>从 JSON 反向渲染简谱与原 PDF 页并排对比，补充本 / 大本 / 新歌颂咏三书抽查全部一致。</p></li>
+  </ol>
+
+  <!-- ===== 二、转换成果 ===== -->
+  <h1 class="heading">二、转换成果</h1>
+  <div class="stat-grid" data-cols="4">
+    <div class="stat"><div class="num">4373</div><div class="label">转换 PDF 总数</div></div>
+    <div class="stat"><div class="num">2767</div><div class="label">可解码曲目（蓝2102+白657）</div></div>
+    <div class="stat"><div class="num">40 MB</div><div class="label">JSON 总体积（原 PDF 1.37 GB）</div></div>
+    <div class="stat"><div class="num">34×</div><div class="label">体积缩减倍数</div></div>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-caption">蓝版（简体 · SimpMusic 字体 · Word 矢量排版）</div>
+    <table class="table" data-caption="蓝版转换结果">
+      <thead><tr><th style="width:22%">书名</th><th style="width:14%">PDF 数</th><th style="width:30%">质量分级（A 完全通过 / B 少量坏小节）</th><th style="width:34%">说明</th></tr></thead>
+      <tbody>
+        <tr><td>大本</td><td>789</td><td>A / B 为主</td><td>主体可解码；少数 C/D 为源文件错字</td></tr>
+        <tr><td>补充本</td><td>513</td><td>A / B 为主</td><td>含 1001-1005 新增曲目</td></tr>
+        <tr><td>新歌颂咏</td><td>156</td><td>A / B 为主</td><td>—</td></tr>
+        <tr><td>青年诗歌</td><td>289</td><td>含 89 个附录扫描件</td><td>附录为纯扫描，进人工兜底清单</td></tr>
+        <tr><td>儿童诗歌</td><td>330</td><td>A / B 为主</td><td>"每页重印旋律"结构已正确处理</td></tr>
+        <tr><td>唱诗人</td><td>126</td><td>A / B 为主</td><td>旋律两遍 + 一/二房子结构</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-caption">白版（繁体 · JianPu 字体 · 含吉他和弦）</div>
+    <table class="table" data-caption="白版转换结果">
+      <thead><tr><th style="width:22%">书名</th><th style="width:14%">PDF 数</th><th style="width:30%">可解码性</th><th style="width:34%">说明</th></tr></thead>
+      <tbody>
+        <tr><td>补充本</td><td>513</td><td>全部文本可解码</td><td>A 487 + B 147，和弦/歌词/延音线全部提取</td></tr>
+        <tr><td>新歌颂咏</td><td>142</td><td>全部文本可解码</td><td>含 2/4、3/4、4/4 等拍号</td></tr>
+        <tr><td>大本（白）</td><td>786</td><td>不可文本解码</td><td>纯矢量绘图页（无文本层），需几何分析或人工</td></tr>
+        <tr><td>青年诗歌 / 儿童诗歌 / 唱诗人</td><td>729</td><td>扫描件</td><td>例外：q-257/259 用第三种字体 JianPuRomanNew，进人工清单</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-caption">质量分级汇总（A：小节校验全对；B：≥85% 小节通过；C/D：需复核；NO_SYS：无文本层）</div>
+    <table class="table" data-caption="质量分级汇总">
+      <thead><tr><th style="width:16%">版本</th><th style="width:11%">A</th><th style="width:11%">B</th><th style="width:11%">C</th><th style="width:11%">D</th><th style="width:13%">NO_TIME</th><th style="width:13%">NO_SYS</th><th style="width:14%">A+B 占可解码</th></tr></thead>
+      <tbody>
+        <tr><td>蓝版</td><td>1500</td><td>471</td><td>114</td><td>17</td><td>0</td><td>101</td><td>93.8%</td></tr>
+        <tr><td>白版</td><td>487</td><td>147</td><td>16</td><td>3</td><td>4</td><td>1513</td><td>96.5%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ===== 三、白版码表 ===== -->
+  <h1 class="heading">三、白版 JianPu 码表（本次修正后最终版）</h1>
+  <div class="doc-section">
+    <p class="paragraph">白版码表在本次会话中经历了重要修正：此前误读为 "' = 增时线、; = 小节线"，经 b-101 与蓝版 16/16 小节线位对齐 + b-026 / b-338 高清渲染确认，两个角色恰好互换。另新发现 m（低音十六分伴随）与双附点（l l）规律。最终码表如下，全部字形已通过小节时值全量校验：</p>
+  </div>
+  <div class="table-wrap">
+    <div class="table-caption">白版字符级码表（b 代命名 / x 代 GID / WinAnsi 各编码通吃）</div>
+    <table class="table" data-caption="白版码表">
+      <thead><tr><th style="width:26%">字符</th><th style="width:30%">语义</th><th style="width:44%">依据</th></tr></thead>
+      <tbody>
+        <tr><td>a s d f g h j</td><td>音高 1-7</td><td>k = 四分休止 0</td></tr>
+        <tr><td>x / b</td><td>单减时线（八分）/ 双减时线（十六分）</td><td>前缀，零宽，作用于后一音符</td></tr>
+        <tr><td>z / r</td><td>低音点 / 高音点</td><td>视觉确认（点在下划线下方 / 数上方）</td></tr>
+        <tr><td>v / m</td><td>低音+单减时线 / 低音+双减时线组合字形</td><td>b-026 渲染确认；m 使坏小节 4.75→4.0</td></tr>
+        <tr><td>L / l</td><td>附点（零宽 / 全宽两种变体）</td><td>定位在前一音符末尾；l l = 双附点 ×1.75</td></tr>
+        <tr><td>; / :</td><td>增时线（+1 拍，可连用）</td><td>角色与早期结论互换，三重验证</td></tr>
+        <tr><td>' / ‘ / ’（U+2019/2018 及 WinAnsi 变体）</td><td>小节线</td><td>与蓝版 16/16 小节线位对齐 + 渲染目视</td></tr>
+        <tr><td>/（终止线）、t y u )（延音线弧）、o（三连音 3）</td><td>结构记号</td><td>三连音组时值 ×2/3 已实现</td></tr>
+        <tr><td>q / e（升号 / 还原号）、`+数字（房子记号）</td><td>临时记号</td><td>低频，进复核清单</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <aside class="callout" data-variant="warning">
+    <p>白版小节校验口径：白版记谱惯例为"裸数字 = 分母音符值"，因此期望小节时值 = 拍号分子（与蓝版的四分单位不同）。x-014（B♭ 2/2）等 /2、/8 类拍号已按此口径自动兼容，少数歧义文件带 time_alt_conv 标记。</p>
+  </aside>
+
+  <!-- ===== 四、复核清单 ===== -->
+  <h1 class="heading">四、复核清单与已知限制</h1>
+  <div class="doc-section alt">
+    <ul class="list">
+      <li><strong>蓝版 C/D 级 131 个</strong>：多为源文件人工打谱错字（增时线误为附点、漏小节线等），解析忠实还原并以 QC 标记，逐首人工核对即可。</li>
+      <li><strong>蓝版 NO_SYS 101 个</strong>：青年诗歌附录等纯扫描件，需 OCR/OMR 或人工录入。</li>
+      <li><strong>白版 C/D/NO_TIME 23 个</strong>：含反复结构（bars_double_beat 82 处）、间奏短小节等源级结构问题。</li>
+      <li><strong>白版大本 786 个</strong>：纯矢量绘图页（非文本），如需覆盖需另行做几何分析，工程量另估。</li>
+      <li><strong>白版标记类 flag</strong>：升号/还原号 179、fermata 104、低音十六分伴随 70、反复记号 57、三连音 52 —— 数据已正确入 JSON，标记位待渲染器决定展示方式。</li>
+      <li><strong>q-257 / q-259</strong>：使用第三种字体 JianPuRomanNew（2018 标语诗歌），编码不同，仅 2 文件，进人工清单。</li>
+      <li><strong>白版多段歌词</strong>：verseTexts 已按段重组（繁体），逐字 syls 对位取第一段。</li>
+    </ul>
+  </div>
+
+  <!-- ===== 五、交付物 ===== -->
+  <h1 class="heading">五、交付物清单</h1>
+  <div class="table-wrap">
+    <div class="table-caption">产出文件（工作目录 G:\project\github\stmn\sg）</div>
+    <table class="table" data-caption="交付物清单">
+      <thead><tr><th style="width:44%">路径</th><th style="width:20%">规模</th><th style="width:36%">内容</th></tr></thead>
+      <tbody>
+        <tr><td>resource\jianpu-json\蓝版\&lt;书名&gt;\*.json</td><td>2203 个 · 35.1 MB</td><td>每首一文件：notes / bars / syls / slurs / verseTexts / meta / qc</td></tr>
+        <tr><td>resource\jianpu-json\白版\&lt;书名&gt;\*.json</td><td>2170 个 · 4.9 MB</td><td>同上 schema + chords（吉他和弦逐小节）</td></tr>
+        <tr><td>resource\jianpu-json\_manifest.json</td><td>1 个</td><td>两版统计总表（分级 / 体积 / flag 分布）</td></tr>
+        <tr><td>resource\jianpu-json\_review-list.json</td><td>1 个</td><td>人工复核清单（C/D/NO_SYS/标记文件逐个列出）</td></tr>
+        <tr><td>resource\jianpu-json\_convert_blue.py / _convert_white.py</td><td>2 个</td><td>两版转换器源码（可重跑、可增量）</td></tr>
+        <tr><td>resource\（PDF 原件）</td><td>蓝 339.9 MB + 白 1028.7 MB</td><td>全量 PDF 已本地化，后续可离线处理</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="doc-section">
+    <p class="paragraph">JSON 字段速览：notes 为 {n 音高, o 八度, u 减时线数, d 时值(拍), dot 附点, hold 增时线, x 坐标}；bars 为小节线位置与类型；syls 为逐字歌词对位；白版另有 chords（和弦 → 音符序号）。白版时值以"裸数字=1"为相对单位，与蓝版四分单位可按拍号换算。</p>
+  </div>
+
+  <!-- ===== 六、后续建议 ===== -->
+  <h1 class="heading">六、后续建议</h1>
+  <div class="doc-section">
+    <ul class="list">
+      <li><strong>渲染器开发</strong>：JSON 已含渲染所需全部信息（音符、小节、歌词、和弦、弧线），可按项目规范用 ES5 零依赖自绘渲染，先做只读展示再做编辑。</li>
+      <li><strong>资源分发</strong>：40 MB JSON 可打包为远端增量资源（对比现 1.37 GB PDF 下降 97%）；建议按书分包 + 哈希清单。</li>
+      <li><strong>复核批次</strong>：先处理 A/B 之外的 154 个文件（蓝 131 + 白 23），多数只需改一两处时值。</li>
+      <li><strong>白版大本</strong>：若确需覆盖白版大本（786 首），可评估"矢量绘图几何分析"方案，预计为独立一期工程。</li>
+    </ul>
+  </div>
+
+  <div class="divider"><span class="line"></span><span class="diamond"></span><span class="line"></span></div>
+
+  <!-- ===== 尾页 ===== -->
+  <section class="title end_page">
+    <h1>转换完成</h1>
+    <p>4373 个 PDF 全量处理 · 可解码曲目 2767 首 · 数据位于 resource\jianpu-json\</p>
+  </section>
+
+</body>
+</html>

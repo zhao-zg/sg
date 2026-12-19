@@ -24,7 +24,7 @@
     <title>诗歌</title>
     <link rel="stylesheet" href="css/style.css">
     <!-- 伪装页不预加载 JS（静态 preload 会被预解析器提前触发，改为动态注入以支持拦截） -->
-    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;var h=document.head;[['preload','js/song-app.js'],['preload','js/theme-toggle.js'],['preload','js/song-resources.js'],['preload','js/speech.js'],['preload','js/image-utils.js'],['preload','js/dev-console.js'],['preload','js/nav-stack.js'],['preload','js/resource-pack.js'],['preload','js/song-player.js'],['preload','vendor/audio-pitch-shifter.min.js'],['preload','vendor/localforage.min.js'],['preload','vendor/fflate.min.js'],['preload','vendor/pdfjs/pdf.min.js'],['preload','vendor/pdfjs/pdf.worker.min.js']].forEach(function(r){var l=document.createElement('link');l.rel=r[0];l.as='script';l.href=r[1];h.appendChild(l);});})();</script>
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;var h=document.head;[['preload','js/jianpu-renderer.js'],['preload','js/song-app.js'],['preload','js/theme-toggle.js'],['preload','js/song-resources.js'],['preload','js/speech.js'],['preload','js/image-utils.js'],['preload','js/dev-console.js'],['preload','js/nav-stack.js'],['preload','js/resource-pack.js'],['preload','js/song-player.js'],['preload','vendor/audio-pitch-shifter.min.js'],['preload','vendor/localforage.min.js'],['preload','vendor/fflate.min.js'],['preload','vendor/pdfjs/pdf.min.js'],['preload','vendor/pdfjs/pdf.worker.min.js']].forEach(function(r){var l=document.createElement('link');l.rel=r[0];l.as='script';l.href=r[1];h.appendChild(l);});})();</script>
     <style>
         body{padding-bottom:16px}
         .container{padding:0;overflow:hidden}
@@ -183,6 +183,9 @@
                    滚动范围直接等于真实内容高度；底部留白由 .sg-tail-spacer 占位元素撑出
                    （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位元素说明。 */
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+                /* 简谱视图容器（CXJianpu，静态打包数据 jianpu/<letter>/<stem>.json）：
+                   与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏） */
+                .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow-y:auto;overflow-x:hidden;background:var(--page-bg);-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
                 /* 底部留白用真实 DOM 占位元素（.sg-tail-spacer，由 JS 维护在 .sg-pdf-inner 末尾），
                    不用 padding-bottom 也不用 ::after 伪元素：iOS -webkit-overflow-scrolling:touch
                    容器上，padding-bottom 与伪元素都不计入真实滚动上限（真机诊断：scrollH 含 74px
@@ -473,7 +476,7 @@
     <!-- 构建注入 APP_VERSION（main.py 替换），供 pwaCache 无网络建桶 -->
     <script>/* CX_APP_VERSION_INJECT */</script>
     <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
-    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/song-app.js','js/usage-stats-core.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/jianpu-renderer.js','js/song-app.js','js/usage-stats-core.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
 
     <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){

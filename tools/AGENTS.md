@@ -15,6 +15,7 @@ Six scripts forming the song data and deployment pipeline. Run via `npm run` scr
 | `upload-r2.js` | (direct) | Uploads `cdn-dist/` to Cloudflare R2 via AWS SDK S3-compat API |
 | `upload-pages.js` | (direct) | Uploads `resource/` directory directly to Cloudflare Pages |
 | `split_white_pdfs.py` | (direct: `python tools/split_white_pdfs.py`) | Splits `resource/white/*.pdf` → per-song PDFs in `resource/white/split/{letter}/{NNN}.pdf` |
+| `pack-jianpu.py` | (direct: `python -X utf8 tools/pack-jianpu.py`) | Merges/slims `resource/jianpu-json/{蓝版,白版}/` → v2 single-notation JSON in `src/static/jianpu/{letter}/{stem}.json`（随 App 静态打包，白版优先合并、歌词繁转简；需 `.temp/pylibs` 下 zhconv） |
 
 ## PIPELINE ORDER
 
@@ -25,6 +26,7 @@ src/static/songs/*.json → pack-resources.js → cdn-dist/*.zip
 cdn-dist/*.zip → upload-r2.js → Cloudflare R2
 resource/white/*.pdf → split_white_pdfs.py → resource/white/split/{letter}/{NNN}.pdf
 resource/ → upload-pages.js → Cloudflare Pages (direct resource hosting)
+resource/jianpu-json/{蓝版,白版}/ → pack-jianpu.py → src/static/jianpu/{letter}/*.json（随 App 打包，无需上传）
 ```
 
 ## WHEN TO RUN
@@ -82,3 +84,5 @@ Run with `--dry-run` flag to validate without uploading.
 - **R2 credentials** expected via env vars — never hardcode in upload-r2.js
 - **upload-pages.js** needs Cloudflare API Token in env — see `.env.example` if available
 - **scan-songs.js 需要根目录 `app_config.json`**：脚本读取 `path.resolve(__dirname, '..', 'app_config.json')`，但 `main.py` 只生成 `output/app_config.json`；本地运行前须先执行 `python main.py`（生成 output/ 后手动复制或直接用 `python main.py --rescan`）
+
+> AI生成
