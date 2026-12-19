@@ -48,6 +48,20 @@ GN = {'quoteright': 'bar', 'uni0091': 'bar', 'uni0092': 'bar',
 CJK = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff01-\uff5e]')
 PUNCT = re.compile(r'^[，。、；：！？…—‘’“”（）·\u3000-\u303f\uff01-\uff5e,;:!?.\-…]$')
 VERSE_MARK = re.compile(r'^[一二三四五六七八九十]+[)）]$')
+
+def canon_key(k):
+    """调号规范化：'Bb'/'E♭' → 'bB'；'bE'/'降E' → 'bE'（降号前缀+大写字母）"""
+    if not k:
+        return k
+    s = str(k).strip().replace('\u266d', 'b').replace('\u266f', '#')
+    m = re.match(r'^([A-Ga-g])([#b])?$', s)
+    if m:
+        return (m.group(2) or '') + m.group(1).upper()
+    m = re.match(r'^([#b])?([A-Ga-g])$', s)
+    if m:
+        return (m.group(1) or '') + m.group(2).upper()
+    return s
+
 BOOKMAP = {'b': '补充本', 'x': '新歌颂咏', 'd': '大本', 'c': '唱诗人',
            'e': '儿童诗歌', 'q': '青年诗歌'}
 
@@ -431,17 +445,29 @@ def parse_pdf(path):
     hdr_tnr = sorted((y, t) for t, sz, y, f in header_texts
                      if 'Times' in f and sz >= 12 and y < 62)
     joined = ' '.join(t for _, t in hdr_tnr)
+    # 调号/调式（全字体、页头 y<62）：白版页头多印 '降E 大調 4/4' / 'e 小調' / 'Bb 4/4'
+    joined_all = ' '.join(t for _, t in sorted((y, t) for t, sz, y, f in header_texts if y < 62))
+    mm = re.search(r'(降|升)?\s*([A-Ga-g])\s*([#b\u266f\u266d])?\s*(大|小)[调調]', joined_all)
+    if mm:
+        acc = mm.group(1) or mm.group(3) or ''
+        acc = acc.replace('降', 'b').replace('\u266d', 'b').replace('升', '#').replace('\u266f', '#')
+        acc = acc[:1] if acc[:1] in ('b', '#') else ''
+        song['meta']['key'] = acc + mm.group(2).upper()
+        song['meta']['mode'] = mm.group(4) + '调'
     m = re.search(r'([A-G])\s*([#b\u266f\u266d])?\s+(\d{1,2})\s*/\s*(\d{1,2})', joined)
     if m:
-        song['meta']['key'] = m.group(1) + (m.group(2) or '')
+        if 'key' not in song['meta']:
+            song['meta']['key'] = m.group(1) + (m.group(2) or '')
         song['meta']['time'] = [int(m.group(3)), int(m.group(4))]
     else:
         m2 = re.search(r'(\d{1,2})\s*/\s*(\d{1,2})', joined)
         if m2:
             song['meta']['time'] = [int(m2.group(1)), int(m2.group(2))]
             m3 = re.search(r'\b([A-G])\s*([#b\u266f\u266d])?\b', joined)
-            if m3:
+            if m3 and 'key' not in song['meta']:
                 song['meta']['key'] = m3.group(1) + (m3.group(2) or '')
+    if song['meta'].get('key'):
+        song['meta']['key'] = canon_key(song['meta']['key'])
     for t, sz, y, f in header_texts:
         if y < 70 and ('(' in t or '（' in t):
             m = re.search(r'[（(]([^）)]{1,14})[）)]', t)

@@ -302,22 +302,33 @@
       var aBot = aTop + A.dig.offsetHeight, bBot = bTop + B.dig.offsetHeight;
 
       if (sp.type === 'slur') {
-        var d = svgEl('path');
+        var addArc = function (dPath) {
+          var pth = svgEl('path');
+          pth.setAttribute('d', dPath);
+          pth.setAttribute('fill', 'none');
+          pth.setAttribute('stroke', 'var(--text)');
+          pth.setAttribute('stroke-width', '1.2');
+          svg.appendChild(pth);
+        };
         if (sp.dir === 'down') {
           var yA = aBot + 0.14 * em, yB = bBot + 0.14 * em;
-          d.setAttribute('d', 'M' + ax + ',' + yA +
-            ' Q' + (ax + bx) / 2 + ',' + (Math.max(aBot, bBot) + 0.62 * em) +
-            ' ' + bx + ',' + yB);
+          addArc('M' + ax + ',' + yA + ' Q' + (ax + bx) / 2 + ',' +
+            (Math.max(aBot, bBot) + 0.62 * em) + ' ' + bx + ',' + yB);
+        } else if (Math.abs(bTop - aTop) > 0.55 * em) {
+          // 跨行连音线（flex 换行）：按乐谱记法拆两段——前半段到行末 + 后半段从行首起，
+          // 避免一条弧斜跨两行文字
+          var yA2 = aTop - 0.24 * em, yB2 = bTop - 0.24 * em;
+          var xr = (para.el.clientWidth || w) - 0.2 * em;
+          var xl = 0.2 * em;
+          addArc('M' + ax + ',' + yA2 + ' Q' + (ax + xr) / 2 + ',' + (yA2 - 0.5 * em) +
+            ' ' + xr + ',' + yA2);
+          addArc('M' + xl + ',' + yB2 + ' Q' + (xl + bx) / 2 + ',' + (yB2 - 0.5 * em) +
+            ' ' + bx + ',' + yB2);
         } else {
           var y = Math.min(aTop, bTop) - 0.22 * em;
-          d.setAttribute('d', 'M' + ax + ',' + (aTop - 0.24 * em) +
-            ' Q' + (ax + bx) / 2 + ',' + (y - 0.62 * em) +
+          addArc('M' + ax + ',' + (aTop - 0.24 * em) + ' Q' + (ax + bx) / 2 + ',' + (y - 0.62 * em) +
             ' ' + bx + ',' + (bTop - 0.24 * em));
         }
-        d.setAttribute('fill', 'none');
-        d.setAttribute('stroke', 'var(--text)');
-        d.setAttribute('stroke-width', '1.2');
-        svg.appendChild(d);
       } else { // trip：括线 + 「3」
         var ly = Math.min(aTop, bTop) - 0.78 * em;
         var lx1 = pa.x, lx2 = pb.x + B.dig.offsetWidth;
@@ -351,10 +362,14 @@
 
     var root = el('div', 'jp-score');
 
-    // 头部：1=D　4/4（v3 meta 在顶层；v2 兼容取 ed.meta）
+    // 头部：1=♭E　大调　4/4（降/升号格式化；缺失 mode 则不显示）
     var meta = data.meta || ed.meta || {};
     var headParts = [];
-    if (meta.key) headParts.push('1=' + meta.key);
+    if (meta.key) {
+      var kd = String(meta.key).replace(/^b/, '\u266D').replace(/^#/, '\u266F');
+      headParts.push('1=' + kd);
+    }
+    if (meta.mode) headParts.push(String(meta.mode).replace('\u8abf', '\u8c03'));
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
     if (headParts.length) root.appendChild(el('div', 'jp-head', headParts.join('\u3000\u3000')));
 

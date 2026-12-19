@@ -328,11 +328,15 @@ def parse_pdf(path):
                     s['repeatOf'] = first_page_sys[i]['order']
                     s['verse'] = vi + 2
     # ---------- 调号 ----------
+    # 兼容：降E大调 / 降E 大调 / E♭大调 / e小调 / d小调（中文降/升前缀与小写字母）
     joined = ''.join(t for t, sz, y, p in header_texts if p == 0)
-    m = re.search(r'([#b♭♯]?)([A-G])\s*(大|小)调', joined)
+    m = re.search(r'(降|升)?\s*([A-Ga-g])\s*([♭♯#b])?\s*(大|小)调', joined)
     if m:
-        song['meta']['key'] = (m.group(1) + m.group(2)).strip()
-        song['meta']['mode'] = m.group(3) + '调'
+        acc = m.group(1) or m.group(3) or ''
+        acc = acc.replace('降', 'b').replace('♭', 'b').replace('升', '#').replace('♯', '#')
+        acc = acc[:1] if acc[:1] in ('b', '#') else ''
+        song['meta']['key'] = acc + m.group(2).upper()
+        song['meta']['mode'] = m.group(4) + '调'
     # ---------- 拍号 ----------
     time_val = None
     for t, sz, y, p in header_texts:

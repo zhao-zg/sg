@@ -148,17 +148,33 @@ def slim_verse_texts(j):
     return out
 
 
+def canon_key(k):
+    """调号规范化 → 降/升前缀+大写字母（'Bb'→'bB'、'降E'→'bE'）；非法返回 None"""
+    if not k:
+        return None
+    s = str(k).strip().replace('\u266d', 'b').replace('\u266f', '#') \
+        .replace('降', 'b').replace('升', '#')
+    m = re.match(r'^([A-Ga-g])([#b])?$', s)
+    if m:
+        return (m.group(2) or '') + m.group(1).upper()
+    m = re.match(r'^([#b])?([A-Ga-g])$', s)
+    if m:
+        return (m.group(1) or '') + m.group(2).upper()
+    return None
+
+
 def merge_meta(bj, wj):
-    """meta 合并：key 白优先；mode 取蓝；time 非推断方优先（平级取白）"""
+    """meta 合并：key 蓝优先（蓝版页头解析最可靠：中文降/升+小写小调已修）、缺则白；
+    mode 蓝优先缺则白；time 非推断方优先（平级取白）"""
     bm = (bj.get('meta') or {}) if bj else {}
     wm = (wj.get('meta') or {}) if wj else {}
     meta = {}
-    key = wm.get('key') or bm.get('key')
+    key = canon_key(bm.get('key')) or canon_key(wm.get('key'))
     if key:
         meta['key'] = key
-    mode = bm.get('mode')
-    if mode:
-        meta['mode'] = mode
+    mode = bm.get('mode') or wm.get('mode') or ''
+    if isinstance(mode, str) and mode:
+        meta['mode'] = mode.replace('\u8abf', '\u8c03')
     wt, bt = wm.get('time'), bm.get('time')
     wi = wm.get('timeInferred', wt is None) if wt else True
     bi = bm.get('timeInferred', bt is None) if bt else True
