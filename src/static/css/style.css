@@ -781,8 +781,9 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-sys{position:relative;display:block;margin:0 0 1.45em}
 .jp-row{display:flex;align-items:flex-end}
 .jp-row + .jp-row{margin-top:2.05em}
-.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;font-size:1.15em;letter-spacing:.02em;line-height:1.15;white-space:nowrap}
-.jp-sys.jp-has-gutter .jp-line-label{width:1.043em;overflow:visible}
+.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;font-size:1em;letter-spacing:.02em;line-height:1.15;text-align:center;white-space:nowrap}
+.jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
+.jp-line-label-num{font-size:1.15em;line-height:1}
 /* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
 .jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.32em * var(--jp-k,1))}
 .jp-line > *{flex-shrink:0}

@@ -452,7 +452,12 @@
     }
     // 行结构：左侧标签格（联号/副字，垂直对齐缩进）+ 谱面行
     var rowEl = el('span', 'jp-row');
-    var labelEl = el('span', 'jp-line-label', label || '');
+    var labelEl = el('span', 'jp-line-label');
+    if (label) {
+      // 联号数字放大、副字保持原字号；两者都在固定标签列内居中
+      if (label === '\u526F') labelEl.appendChild(document.createTextNode(label));
+      else labelEl.appendChild(el('span', 'jp-line-label-num', label));
+    }
     rowEl.appendChild(labelEl);
     rowEl.appendChild(lineEl);
     para.el.appendChild(rowEl);
