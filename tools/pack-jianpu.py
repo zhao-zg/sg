@@ -257,6 +257,7 @@ def load_json(p):
 
 
 _REUSE_CACHE = None
+PENDING_REUSE = []  # 跨分类延迟复用：目标-letter 构建时源分类尚未构建
 def reuse_map():
     """同内容曲复用表：{目标书名: {目标 stem: '源 letter/stem'}}（resource/jianpu-json/_reuse.json）"""
     global _REUSE_CACHE
@@ -767,7 +768,11 @@ def build_letter(letter):
             src_file = OUT_DIR / s_letter / (s_stem + '.json')
             src_pack = load_json(src_file) if src_file.exists() else None
         if not src_pack:
-            print('        ⚠ 复用源缺失：%s/%s <- %s' % (book, tstem, ref))
+            if s_letter != letter and not src_file.exists():
+                # 源分类可能在 LETTER_MAP 后面构建，延迟到 main 统一补写（支持跨类任意顺序复用）
+                PENDING_REUSE.append((letter, tstem, ref))
+            else:
+                print('        ⚠ 复用源缺失：%s/%s <- %s' % (book, tstem, ref))
             continue
         obj = copy.deepcopy(src_pack)
         obj['book'] = book
@@ -836,6 +841,54 @@ def main():
         s = build_letter(letter)
         if s:
             stats.append(s)
+
+    # 跨分类延迟复用：全部基础分类写出后统一解析（源可以是后置分类，甚至源本身是复用产物）
+    stats_by_letter = {s['letter']: s for s in stats}
+    pending = list(PENDING_REUSE)
+    for _pass in range(3):
+        rest = []
+        progressed = False
+        for letter, tstem, ref in pending:
+            if '/' not in ref:
+                continue
+            s_letter, s_stem = ref.split('/', 1)
+            src_file = OUT_DIR / s_letter / (s_stem + '.json')
+            dst_file = OUT_DIR / letter / (tstem + '.json')
+            if not src_file.exists():
+                rest.append((letter, tstem, ref))
+                continue
+            if dst_file.exists():
+                continue
+            book = LETTER_MAP[letter]
+            src_pack = load_json(src_file)
+            obj = copy.deepcopy(src_pack)
+            obj['book'] = book
+            obj['no'] = tstem
+            meta = obj.setdefault('meta', {})
+            sp = SONGS_DIR / (book + '.json')
+            ent = {}
+            if sp.exists():
+                for e in (load_json(sp).get('songs') or []):
+                    if Path(e['path']).stem == tstem:
+                        ent = e; break
+            if ent.get('title'):
+                meta['title'] = ent['title']
+            for k2 in ('author', 'scripture'):
+                if ent.get(k2):
+                    meta[k2] = ent[k2]
+            data = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            dst_file.write_bytes(data)
+            st = stats_by_letter.get(letter)
+            if st:
+                st['count'] += 1
+                st['bytes'] += len(data)
+                st['stems'] = sorted(set(st['stems']) | {tstem})
+            progressed = True
+        pending = rest
+        if not pending or not progressed:
+            break
+    for letter, tstem, ref in pending:
+        print('  ⚠ 延迟复用源缺失：%s/%s <- %s' % (LETTER_MAP[letter], tstem, ref))
 
     total = sum(s['count'] for s in stats)
     total_b = sum(s['bytes'] for s in stats)
