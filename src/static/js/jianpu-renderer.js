@@ -384,15 +384,37 @@
     if (meta.title || noText) {
       var titleEl = el('div', 'jp-title');
       if (noText) titleEl.appendChild(el('span', 'jp-no', noText));
-      if (meta.title) titleEl.appendChild(el('span', 'jp-title-text', String(meta.title).replace('\u8abf', '\u8c03')));
+      if (meta.title) {
+        var titleWrap = el('span', 'jp-title-text');
+        if (meta.titleRuns && meta.titleRuns.length) {
+          for (var tr = 0; tr < meta.titleRuns.length; tr++) {
+            var run = meta.titleRuns[tr] || {};
+            var seg = el('span', 'jp-title-seg' + (run.b ? ' jp-title-strong' : ''),
+                         String(run.t || '').replace('\u8abf', '\u8c03'));
+            titleWrap.appendChild(seg);
+          }
+        } else {
+          titleWrap.appendChild(document.createTextNode(String(meta.title).replace('\u8abf', '\u8c03')));
+        }
+        titleEl.appendChild(titleWrap);
+      }
       root.appendChild(titleEl);
     }
     var headParts = [];
-    if (meta.key) {
-      var kd = String(meta.key).replace(/^b/, '\u266D').replace(/^#/, '\u266F');
-      headParts.push('1=' + kd);
+    var modeText = meta.mode ? String(meta.mode).replace('\u8abf', '\u8c03') : '';
+    var keyRaw = meta.key ? String(meta.key) : '';
+    if (keyRaw && modeText && /^[#b]?[A-G]$/.test(keyRaw)) {
+      // 页头按原谱写法：降A大调 / 升C小调（而非 1=♭A　大调）
+      var kPrefix = keyRaw.charAt(0) === 'b' ? '\u964D' : (keyRaw.charAt(0) === '#' ? '\u5347' : '');
+      var kNote = kPrefix ? keyRaw.slice(1) : keyRaw;
+      headParts.push(kPrefix + kNote + modeText);
+    } else {
+      if (meta.key) {
+        var kd = keyRaw.replace(/^b/, '\u266D').replace(/^#/, '\u266F');
+        headParts.push('1=' + kd);
+      }
+      if (modeText) headParts.push(modeText);
     }
-    if (meta.mode) headParts.push(String(meta.mode).replace('\u8abf', '\u8c03'));
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
     if (headParts.length) root.appendChild(el('div', 'jp-head', headParts.join('\u3000\u3000')));
 

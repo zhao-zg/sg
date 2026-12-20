@@ -409,6 +409,75 @@ def replicate_chords_to_equal_stanzas(systems, groups, base_flat):
             apply_flat_chords(systems, idxs, base_flat)
 
 
+def apply_vector_chords(systems, vsys):
+    """白版矢量页和弦 → 蓝版系统。
+    白版单遍谱面的音符流（可跨行、行宽与蓝版不同）作为一整段，按音高序列对齐到
+    蓝版各节；蓝版同一节内若按白版段重复（如 2 行旋律重复 2 次），同步平铺。"""
+    def pitch(s):
+        return [(n.get('n', 0), n.get('o', 0) or 0) for n in (s.get('notes') or [])]
+    wnotes = []
+    wch = {}
+    for vs in vsys:
+        off = len(wnotes)
+        ns = vs.get('notes') or []
+        wnotes.extend(pitch(vs))
+        for ch in (vs.get('chords') or []):
+            idx = int(ch.get('i', 0))
+            if 0 <= idx < len(ns):
+                wch[off + idx] = ch.get('c')
+    if not wnotes or not wch:
+        return
+    groups = stanza_groups(systems) or [(None, list(range(len(systems))))]
+    L = len(wnotes)
+    for _label, idxs in groups:
+        gnotes = []
+        soffs = []
+        for bi in idxs:
+            soffs.append((bi, len(gnotes)))
+            gnotes.extend(pitch(systems[bi]))
+        if not gnotes:
+            continue
+        sm = difflib.SequenceMatcher(None, wnotes, gnotes, autojunk=False)
+        ops = sm.get_opcodes()
+        matched = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops if tag == 'equal')
+        if matched < 0.80 * L:
+            continue
+        w2g = {}
+        for tag, i1, i2, j1, j2 in ops:
+            if tag == 'equal':
+                for k in range(i2 - i1):
+                    w2g[i1 + k] = j1 + k
+            elif i2 > i1 and j2 > j1:
+                span = j2 - j1
+                for k in range(i2 - i1):
+                    w2g[i1 + k] = j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))
+        # 白版段在蓝版一节内若周期性重复（如两行旋律唱多段词），按周期平铺和弦
+        maps = [w2g]
+        if len(gnotes) > L and len(gnotes) % L == 0:
+            k = len(gnotes) // L
+            if all(gnotes[p] == wnotes[p % L] for p in range(len(gnotes))):
+                maps = []
+                for r in range(k):
+                    maps.append({wi: gi + r * L for wi, gi in w2g.items()})
+        local = {}
+        for mp in maps:
+            for wi, c in wch.items():
+                gi = mp.get(wi)
+                if gi is not None:
+                    local[gi] = c
+        for bi, off in soffs:
+            k = len(systems[bi].get('notes') or [])
+            chs = []
+            for i in range(k):
+                c = local.get(off + i)
+                if c:
+                    chs.append({'c': c, 'i': i})
+            if chs:
+                systems[bi]['chords'] = chs
+            elif 'chords' in systems[bi]:
+                systems[bi].pop('chords', None)
+
+
 def build_letter(letter):
     book = LETTER_MAP[letter]
     blue_dir = SRC / '蓝版' / book
@@ -425,6 +494,12 @@ def build_letter(letter):
     if letter in WHITE_LETTERS and white_dir.exists():
         for f in white_dir.glob('*.json'):
             white[canon(f.stem)] = f
+    # 白版矢量页提取（大本 d 等白版无文本层）：和弦索引 + 歌名加粗分段
+    vec_dir = SRC / '白版-矢量' / book
+    vec = {}
+    if vec_dir.exists():
+        for f in vec_dir.glob('*.json'):
+            vec[canon(f.stem)] = f
 
     # 歌曲索引（title 权威字段：补全 meta 歌名；author/scripture 有则带上）
     songs_meta = {}
@@ -437,9 +512,12 @@ def build_letter(letter):
     n_both = n_blue_only = n_white_only = b_skip = w_skip = w_notime = 0
     chorded = 0
     n_expand = 0
+    n_vec = 0
     keys = sorted(set(blue) | set(white))
     for key in keys:
-        bj = wj = None
+        bj = wj = vj = None
+        if key in vec:
+            vj = load_json(vec[key])
         if key in blue:
             j = load_json(blue[key])
             if decodable(j):
@@ -458,6 +536,8 @@ def build_letter(letter):
         # 合并白版的和弦（音符序列对齐映射到蓝版）、多节词 verseTexts、出处 ref；
         # 蓝版缺失（扫描件）时以白版单独成谱。meta 为合并结果。
         meta = merge_meta(bj, wj)
+        if vj and vj.get('titleRuns'):
+            meta['titleRuns'] = vj['titleRuns']
         ent = songs_meta.get(key) or {}
         if ent.get('title'):
             meta['title'] = ent['title']
@@ -500,6 +580,13 @@ def build_letter(letter):
                 wvts = slim_verse_texts(wj)
                 if wvts:
                     verse_texts = wvts
+            if vj and vj.get('systems'):
+                vsys = [{'notes': (s.get('notes') or []), 'chords': (s.get('chords') or [])}
+                        for s in vj['systems']]
+                apply_vector_chords(systems, vsys)
+                if any(s.get('chords') for s in systems):
+                    chorded += 1
+                    n_vec += 1
             if bj.get('repeatPages'):
                 repeat_pages = bj['repeatPages']
             if not verse_texts:
