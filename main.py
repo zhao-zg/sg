@@ -238,22 +238,26 @@ def copy_functions():
 
 
 def copy_pdfjs():
-    """从 node_modules/pdfjs-dist 复制 PDF.js 到 output/vendor/pdfjs/"""
-    pdfjs_src = ROOT / 'node_modules' / 'pdfjs-dist' / 'build'
+    """从 node_modules/pdfjs-dist 复制 PDF.js 到 output/vendor/pdfjs/
+
+    必须使用 legacy 构建：现代构建使用了私有类字段（#x）等 ES2022 语法，
+    iOS 13 / Safari 13.1 解析即报 SyntaxError（白屏）。
+    legacy 构建已转译为 ES2018 语法，兼容旧版 Safari。"""
+    pdfjs_src = ROOT / 'node_modules' / 'pdfjs-dist' / 'legacy' / 'build'
     pdfjs_dst = OUTPUT / 'vendor' / 'pdfjs'
 
     if not pdfjs_src.exists():
-        print('⚠ node_modules/pdfjs-dist 不存在，跳过 pdfjs 复制')
+        print('⚠ node_modules/pdfjs-dist/legacy/build 不存在，保留 src/static 中的 PDF.js')
         return
 
     pdfjs_dst.mkdir(parents=True, exist_ok=True)
     copied = 0
-    for fname in ['pdf.min.mjs', 'pdf.worker.min.mjs']:
+    for fname in ['pdf.min.js', 'pdf.worker.min.js']:
         src = pdfjs_src / fname
         if src.exists():
             shutil.copy2(src, pdfjs_dst / fname)
             copied += 1
-    print(f'✓ pdfjs 已复制（{copied} 个文件）')
+    print(f'✓ pdfjs(legacy) 已复制（{copied} 个文件）')
 
 
 def copy_templates():

@@ -1,6 +1,6 @@
 {
   "name": "zzg-sg-app",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "鐠囨鐡?App",
   "scripts": {
     "scan:songs": "node tools/scan-songs.js",
@@ -24,7 +24,7 @@
     "@capacitor/splash-screen": "^6.0.2",
     "@capacitor/status-bar": "^6.0.3",
     "jszip": "^3.10.1",
-    "pdfjs-dist": "^3.11.174"
+    "pdfjs-dist": "2.16.105"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1045.0",

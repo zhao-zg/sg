@@ -3077,6 +3077,7 @@
         if (!stale()) {
           if (slot === 'center') _removeFreezeLayer(true);
           _showSlotLoadError(inner);
+          if (slot === 'center') _revealApp(); // 文档加载失败也立即揭掉启动闪屏，避免白屏等 5s 兜底
           _slotRenderDone[slot] = 0;
         }
         return;
