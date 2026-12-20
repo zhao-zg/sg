@@ -196,6 +196,7 @@ def parse_pdf(path):
             'meta': {}, 'qc': {'flags': [], 'unknown': {}}}
     reports = []
     header_texts = []   # (text,size,y,page)
+    stanza_marks = []   # (page, num, ytop)：左侧红色大字节号 1/2/3…
     page_sys_sig = {}
     for pno in range(doc.page_count):
         base_chars, accent_chars, text_chars, dash_latin = extract_page(doc, pno)
@@ -333,8 +334,16 @@ def parse_pdf(path):
             for line in blk.get('lines', []):
                 for span in line.get('spans', []):
                     t = ''.join(c['c'] for c in span.get('chars', []))
-                    if t.strip():
+                    ts = t.strip()
+                    if ts:
                         header_texts.append((t, span.get('size',0), span['bbox'][1], pno))
+                        sz = span.get('size', 0) or 0
+                        bb = span['bbox']
+                        col = span.get('color')
+                        # 节号：左侧红色大号单个数字（如大本 1 旁的红色 1/2/3…）
+                        if (re.fullmatch(r'[1-9]', ts) and sz >= 40 and bb[0] < 80
+                                and col in (16711680, 16724736, 16711782, 13369344, 16711800)):
+                            stanza_marks.append((pno + 1, int(ts), bb[1]))
     doc.close()
     # ---------- 重复页检测（儿童诗歌式） ----------
     if 0 in page_sys_sig and page_sys_sig[0]:
@@ -354,6 +363,35 @@ def parse_pdf(path):
                 if i < len(first_page_sys):
                     s['repeatOf'] = first_page_sys[i]['order']
                     s['verse'] = vi + 2
+    # ---------- 节号标记（左侧红色 1/2/3…）→ 逐节 verse ----------
+    # 优先按原谱印出的节号确定分节边界（同页可能印两节、末页也可能只印一节，
+    # 按页重复推断 verse 会漏掉一半）；节号序列须从 1 起连续递增且能唯一映射到系统。
+    # 不满足时保留前面的按页重复推断结果，打包期还有按音高重复周期的兜底推断。
+    if stanza_marks and song['systems']:
+        stanza_marks.sort(key=lambda m: (m[0], m[2]))
+        nums = [m[1] for m in stanza_marks]
+        if nums[0] == 1 and all(nums[i+1] == nums[i] + 1 for i in range(len(nums)-1)):
+            mapped = []
+            used = set()
+            ok = True
+            for page, num, ytop in stanza_marks:
+                cands = [(abs(s['y'] - ytop), i)
+                         for i, s in enumerate(song['systems']) if s['page'] == page]
+                if not cands:
+                    ok = False; break
+                _dd, idx = min(cands)
+                if idx in used:
+                    ok = False; break
+                used.add(idx)
+                mapped.append((idx, num))
+            if ok and [m[0] for m in mapped] == sorted(m[0] for m in mapped):
+                mp = dict(mapped)
+                cur = None
+                for i, s in enumerate(song['systems']):
+                    if i in mp:
+                        cur = mp[i]
+                    if cur is not None:
+                        s['verse'] = cur
     # ---------- 调号 ----------
     # 兼容：降E大调 / 降E 大调 / E♭大调 / e小调 / d小调（中文降/升前缀与小写字母）
     joined = ''.join(t for t, sz, y, p in header_texts if p == 0)
