@@ -11,6 +11,7 @@ import sys, io, os, json, re, glob, statistics, collections
 sys.path.insert(0, r'.temp\pylibs')
 import pymupdf
 from fontTools.ttLib import TTFont
+from fontTools import agl
 
 # ---------- SimpMusic Base 码表 ----------
 NOTE = {}
@@ -57,9 +58,23 @@ LATIN_DASH = re.compile(r'^[\s\-\u2010-\u2015\u00ad]+$')
 
 def kind_of(fname):
     n = fname or ''
-    if 'SimpMusic Base' in n: return 'base'
-    if 'SimpMusic Accent' in n: return 'accent'
+    # 兼容两种字体命名：旧版 'SimpMusic Base' 与新版 Word 导出的 'SimpMusicBasePSMT'
+    if 'SimpMusic Base' in n or 'SimpMusicBase' in n: return 'base'
+    if 'SimpMusic Accent' in n or 'SimpMusicAccent' in n: return 'accent'
     return None
+
+_FALLBACK_GLYPH = None
+def fallback_glyph(ch):
+    """字体子集缺少 cmap 表时的字形名回退：按 Adobe Glyph List 把 Unicode 字符映射回标准字形名
+    （如 '1'→one、'|'→bar、'-'→hyphen、'@'→at），与 SimpMusic 码表同口径。"""
+    global _FALLBACK_GLYPH
+    if _FALLBACK_GLYPH is None:
+        _FALLBACK_GLYPH = dict(agl.UV2AGL)
+    return _FALLBACK_GLYPH.get(ord(ch), 'UNK_' + hex(ord(ch)))
+
+def glyph_name(cm, ch):
+    # 优先用字体自身 cmap；缺 cmap/缺项时回退 AGL 标准字形名
+    return cm.get(ch) or fallback_glyph(ch)
 
 _fontcache = {}
 def cmap_for(doc, spanfontname):
@@ -149,13 +164,13 @@ def extract_page(doc, pno):
                 if k == 'base':
                     cm = cmap_for(doc, fname)
                     for c in span.get('chars', []):
-                        g = cm.get(c['c'], 'UNK_' + hex(ord(c['c'])))
+                        g = glyph_name(cm, c['c'])
                         b2 = c['bbox']
                         base_chars.append((g, b2[0], b2[1], b2[2], b2[3]))
                 elif k == 'accent':
                     cm = cmap_for(doc, fname)
                     for c in span.get('chars', []):
-                        g = cm.get(c['c'], 'UNK_' + hex(ord(c['c'])))
+                        g = glyph_name(cm, c['c'])
                         b2 = c['bbox']
                         accent_chars.append((g, b2[0], b2[1], b2[2], b2[3]))
                 else:
