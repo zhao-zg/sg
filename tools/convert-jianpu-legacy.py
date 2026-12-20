@@ -81,7 +81,8 @@ def extract_pdf(path, tpl):
                             segs.append((min(p1.x, p2.x), max(p1.x, p2.x), (p1.y + p2.y) / 2))
                 if segs:
                     hlines.extend(segs)
-                elif d.get('fill') is not None or d.get('color') is not None:
+                elif (d.get('fill') is not None or d.get('color') is not None) \
+                        and kinds and all(k == 're' for k in kinds):
                     hlines.append((r.x0, r.x1, (r.y0 + r.y1) / 2))
                 continue
             # 全矢量版式的小节线（细高矩形）
