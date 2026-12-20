@@ -524,6 +524,31 @@ def apply_vector_chords(systems, vsys):
                 span = j2 - j1
                 for k in range(i2 - i1):
                     w2g[i1 + k] = j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))
+        # 蓝版未覆盖的区段（白版用反复记号+1/2 房子结尾，蓝版把两遍都写全）：
+        # 若该区段音高与白版某段再次一致，二次对齐复用共同段和弦，
+        # 不同结尾仍按各自对齐到的白版音符取和弦（如 d024 副歌两行）
+        # 白版一个音符可对应蓝版多个位置（反复），额外映射单独存放
+        extra = {}
+        covered = set(w2g.values())
+        pos = 0
+        while pos < len(gnotes):
+            if pos in covered:
+                pos += 1
+                continue
+            end = pos
+            while end < len(gnotes) and end not in covered:
+                end += 1
+            seg = gnotes[pos:end]
+            if len(seg) >= 4:
+                sm2 = difflib.SequenceMatcher(None, wnotes, seg, autojunk=False)
+                ops2 = sm2.get_opcodes()
+                matched2 = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops2 if tag == 'equal')
+                if matched2 >= 0.80 * len(seg):
+                    for tag, i1, i2, j1, j2 in ops2:
+                        if tag == 'equal':
+                            for k in range(i2 - i1):
+                                extra.setdefault(i1 + k, []).append(pos + j1 + k)
+            pos = end
         # 白版段在蓝版一节内若周期性重复（如两行旋律唱多段词），按周期平铺和弦
         maps = [w2g]
         if len(gnotes) > L and len(gnotes) % L == 0:
@@ -538,6 +563,9 @@ def apply_vector_chords(systems, vsys):
                 gi = mp.get(wi)
                 if gi is not None:
                     local[gi] = c
+        for wi, c in wch.items():
+            for gi in extra.get(wi, ()):
+                local[gi] = c
         for bi, off in soffs:
             k = len(systems[bi].get('notes') or [])
             chs = []

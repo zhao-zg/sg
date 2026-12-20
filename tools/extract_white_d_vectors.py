@@ -164,8 +164,35 @@ def decode_row(dr,g):
             if abs(dcx-cx)<=2.2:
                 if dcy<r.y0-0.2 and dcy>r.y0-9: hi+=1
                 elif dcy>r.y1+0.2 and dcy<r.y1+9: lo+=1
-        notes.append({'n':int(n),'o':hi-lo,'x0':r.x0,'y0':r.y0})
+        notes.append({'n':int(n),'o':hi-lo,'x0':r.x0,'x1':r.x1,'y0':r.y0})
     return notes
+
+ROOTS=['A','B','C','D','E','F','G','Ab','Bb','Db','Eb','Gb','C#','D#','F#','G#','A#']
+_EXT=['','m','M','maj','min','dim','aug','+','sus','add','no','m7','maj7','m9','m6','m11','m13','m7b5','dim7','7m']
+_NUM=['','5','6','7','9','11','13']
+_SUF=['','sus2','sus4','add9','add2','add4','b5','#5']
+_VALID_CHORDS=set()
+for _r in ROOTS:
+    for _q in _EXT:
+        for _n in _NUM:
+            for _sf in _SUF:
+                _s=_r+_q+_n+_sf
+                _VALID_CHORDS.add(_s)
+                _VALID_CHORDS.add(_s+'/C')
+CHORD_PREFIXES=set()
+for _s in _VALID_CHORDS:
+    for _i in range(1,len(_s)+1):
+        CHORD_PREFIXES.add(_s[:_i])
+CHORD_OK_RE=re.compile(r'^[A-G][#b]?(?:m|M|maj|min|dim|aug|sus|add|no|\+|m7|maj7|m9|m6|m11|m13|m7b5|dim7|7m)?(?:5|6|7|9|11|13)?(?:sus2|sus4)?(?:add[0-9]{1,2})?(?:/[A-G][#b]?)?$')
+
+def chord_prefix_ok(txt):
+    """和弦拼接前缀合法性：1/2 房子号等孤立数字不并入和弦（Bb7 + 1 不拼成 Bb71）"""
+    if not txt or txt[0] not in 'ABCDEFG':
+        return False
+    if '/' in txt:
+        a,b=txt.split('/',1)
+        return chord_prefix_ok(a) and (b=='' or re.match(r'^[A-G][#b]?$',b) is not None)
+    return txt in CHORD_PREFIXES
 
 def extract_chords(page,dr,notes,rowy):
     band=[]
@@ -183,19 +210,22 @@ def extract_chords(page,dr,notes,rowy):
         r=d['rect']; cls.append({'ch':ch,'x0':r.x0,'x1':r.x1})
     tokens=[]
     for it in cls:
-        if tokens and it['x0']-tokens[-1]['x1']<=2.2:
-            tokens[-1]['txt']+=it['ch']; tokens[-1]['x1']=it['x1']
+        if tokens and it['x0']-tokens[-1]['x1']<=2.2 and chord_prefix_ok(tokens[-1]['txt']+it['ch']):
+            tokens[-1]['txt']+=it['ch']
+            tokens[-1]['x1']=it['x1']
         else:
             tokens.append({'txt':it['ch'],'x0':it['x0'],'x1':it['x1']})
     chords=[]
     for t in tokens:
         txt=t['txt'].replace(')','').replace('(','')
         if not txt or txt[0] not in 'ABCDEFG' or len(txt)>10: continue
-        if not re.match(r'^[A-G][#b]?(?:m|M|maj|min|dim|aug|sus|add|no|\+)?[0-9]*(?:sus[0-9]*)?(?:add[0-9]*)?(?:/[A-G][#b]?)?$', txt):
+        if not CHORD_OK_RE.match(txt):
             continue
         best=None; bd=999
+        tc=(t['x0']+t['x1'])/2.0
         for i,n in enumerate(notes):
-            dd=abs(t['x0']-n['x0'])
+            nc=(n.get('x0',0)+n.get('x1',n.get('x0',0)))/2.0
+            dd=abs(tc-nc)
             if dd<bd: bd=dd; best=i
         if best is None or bd>14: continue
         chords.append({'c':txt,'i':best})
