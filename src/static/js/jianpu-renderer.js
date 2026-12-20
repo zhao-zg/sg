@@ -506,6 +506,11 @@
         for (var li = 0; li < lines.length; li++) {
           var line = lines[li];
           line.style.fontSize = '';
+          line.style.setProperty('--jp-k', '1');
+          if (lineContentWidth(line) <= W + 0.5) continue;
+          // 先按 --jp-k 同步收紧行内间距（音符格最小宽/增时线格宽/行内 gap），
+          // 仍放不下再等比缩小字号
+          line.style.setProperty('--jp-k', '0.66');
           var fs = baseFs;
           for (var pass = 0; pass < 3; pass++) {
             var cw = lineContentWidth(line);
