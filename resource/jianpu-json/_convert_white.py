@@ -28,7 +28,7 @@ PRE_FERM = {'i'}                         # fermata 等(待验证)
 POST_DOT = {'L', 'l'}
 POST_HOLD = {';', ':'}
 # 小节线/结构（comma/period 等反复类记号降级为 marks，避免假拆分）
-BAR = {'\u2019': 'bar', '\u2018': 'bar', '/': 'end',
+BAR = {"'": 'bar', '\u2019': 'bar', '\u2018': 'bar', '/': 'end',
        '\u201d': 'bar', '\u201c': 'bar'}
 STRUCT_MARK = {',': 'rstart?', '.': 'rend?', '\\': 'end?', '?': 'end?'}
 # 弧线/连接/其它
