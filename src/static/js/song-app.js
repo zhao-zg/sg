@@ -1122,20 +1122,8 @@
       }
       _ensureTailReach(inner); // 腾位变化后重新核对尽头可达性
     }
-    // 简谱容器底部留白随条高动态调整（工具栏/播放条显示时末行不被遮挡；条隐藏时贴底）
-    var jpWrapC = document.getElementById('sgJianpuWrap');
-    if (jpWrapC && isJianpuMode) {
-      var envBC = _envBottomInset();
-      jpWrapC.style.paddingBottom = (extra > 0 ? Math.round(extra + envBC + 16) : 16) + 'px';
-      // 顶部工具栏可见时留出顶栏高度（歌名/调号行不被遮挡）
-      var vbar = document.getElementById('sgViewerBar');
-      var topPad = 8;
-      if (vbar && vbar.classList.contains('visible')) {
-        var bb = vbar.getBoundingClientRect().bottom;
-        if (bb > 0) topPad = Math.round(bb + 10);
-      }
-      jpWrapC.style.paddingTop = topPad + 'px';
-    }
+    // 简谱容器留白固定（CSS），条显隐不改动内边距：上下条直接覆盖在内容上，
+    // 避免唤出边栏时整页排版上下跳动。
   }
 
   function hideBars() {
