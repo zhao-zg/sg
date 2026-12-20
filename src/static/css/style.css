@@ -766,7 +766,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    全部取色走主题 tokens（--text/--text-soft/--brand），三主题自动适配；
    尺寸一律 em：随正文 18px 与系统字号缩放。
    结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
-.jp-score{--jp-dot:.18em;--jp-gutter:1.05em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
+.jp-score{--jp-dot:.18em;--jp-gutter:1.2em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
 .jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
 /* 和弦档位提示行（非原谱档显示：简化和弦 / 变调夹N品·C调指法 / 已隐藏和弦） */
 .jp-head .jp-chord-note{display:block;margin-top:.55em;font-size:.82em;letter-spacing:.04em;color:var(--text-soft);font-weight:500}
@@ -779,10 +779,10 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 /* 分联序号 / 副字：每行左侧固定标签槽（.jp-row），含标签的段落统一预留缩进，标签垂直对齐；
    联号仅纯数字（不带点），与副歌起头「副」同列同款 */
 .jp-sys{position:relative;display:block;margin:0 0 1.45em}
-.jp-row{display:flex;align-items:flex-start}
+.jp-row{display:flex;align-items:flex-end}
 .jp-row + .jp-row{margin-top:2.05em}
-.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;letter-spacing:.04em;line-height:1.15;white-space:nowrap}
-.jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
+.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;font-size:1.15em;letter-spacing:.02em;line-height:1.15;white-space:nowrap}
+.jp-sys.jp-has-gutter .jp-line-label{width:1.043em;overflow:visible}
 /* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
 .jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.32em * var(--jp-k,1))}
 .jp-line > *{flex-shrink:0}
