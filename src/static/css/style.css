@@ -767,7 +767,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    尺寸一律 em：随正文 18px 与系统字号缩放。
    结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
 .jp-score{--jp-dot:.18em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
-.jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 3em;letter-spacing:.06em;font-weight:500;text-align:center}
+.jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
 .jp-title{font-size:1.05em;font-weight:600;color:var(--heading);margin:0 0 .35em;line-height:1.35;letter-spacing:.01em;text-align:center}
 /* 白版歌名保留加粗/不加粗分段（如「颂赞三一神」加粗、副题常规） */
 .jp-title-seg{font-weight:400}
