@@ -102,7 +102,7 @@ def extract_pdf(path, tpl):
             for num, tv in tpl.items():
                 s = float((v * tv).sum())
                 if s > best_sim: best_sim, best_num = s, num
-            if best_sim >= 0.86:
+            if best_sim >= 0.84:
                 digits.append({'num': best_num, 'x': (r.x0 + r.x1) / 2, 'y': (r.y0 + r.y1) / 2,
                                'h': r.height, 'w': r.width})
         # 按 y 聚谱行（相对音符高度容差）
