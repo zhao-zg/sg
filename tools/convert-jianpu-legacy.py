@@ -56,18 +56,25 @@ def extract_pdf(path, tpl):
             ys, xs = np.where(sub > 60)
             if len(xs) == 0: return None
             return sub[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-        digits, dots, hlines = [], [], []
+        digits, dots, hlines, vlines = [], [], [], []
         for d in pg.get_drawings():
             r = d['rect']
             # 水平细线（减时线/增时线/长连线）收集每个 line 段
             if r.height < 2 and r.width > 1.5:
+                segs = []
                 for it in d['items']:
                     if it[0] == 'l':
                         p1, p2 = it[1], it[2]
                         if abs(p1.y - p2.y) < 2:
-                            hlines.append((min(p1.x, p2.x), max(p1.x, p2.x), (p1.y + p2.y) / 2))
-                if not d['items'] or not any(it[0] == 'l' for it in d['items']):
+                            segs.append((min(p1.x, p2.x), max(p1.x, p2.x), (p1.y + p2.y) / 2))
+                if segs:
+                    hlines.extend(segs)
+                elif d.get('fill') is not None or d.get('color') is not None:
                     hlines.append((r.x0, r.x1, (r.y0 + r.y1) / 2))
+                continue
+            # 全矢量版式的小节线（细高矩形）
+            if r.width < 2.2 and r.height > 6:
+                vlines.append(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, r.width, r.height))
                 continue
             if not (0.5 <= r.width <= 40 and 0.5 <= r.height <= 40): continue
             sub = get_sub(r)
@@ -119,16 +126,48 @@ def extract_pdf(path, tpl):
             nw = sorted(g['w'] for g in gs)[len(gs) // 2]
             lm = [m for m in markers if abs(m[2] - ly) <= 1.6 * nh]
             dm = [0] * len(gs); hd = [0] * len(gs)
-            for typ, mx, my in lm:
-                if typ == 'bar': continue
-                best_i, best_d = -1, 1e9
-                for i, g in enumerate(gs):
-                    if mx >= g['x'] - 0.3 * nh and mx <= g['x'] + 5.0 * nh:
-                        d = mx - g['x']
-                        if d < best_d: best_d, best_i = d, i
-                if best_i >= 0:
-                    if typ == 'dot': dm[best_i] += 1
-                    elif typ == 'hold': hd[best_i] += 1
+            text_bars = [m for m in lm if m[0] == 'bar']
+            bars = []
+            if text_bars:
+                # 文本标记版式：附点/增时线为文本字符
+                for typ, mx, my in lm:
+                    if typ == 'bar': continue
+                    best_i, best_d = -1, 1e9
+                    for i, g in enumerate(gs):
+                        if mx >= g['x'] - 0.3 * nh and mx <= g['x'] + 5.0 * nh:
+                            d = mx - g['x']
+                            if d < best_d: best_d, best_i = d, i
+                    if best_i >= 0:
+                        if typ == 'dot': dm[best_i] += 1
+                        elif typ == 'hold': hd[best_i] += 1
+                for typ, mx, my in lm:
+                    if typ == 'bar':
+                        at = sum(1 for g in gs if g['x'] < mx)
+                        bars.append({'at': at, 't': 'bar'})
+            else:
+                # 全矢量版式：小节线/增时线/附点均为矢量绘图
+                for vx, vy, vw, vh in vlines:
+                    if abs(vy - ly) <= 1.0 * nh and 1.2 * nh <= vh <= 2.8 * nh:
+                        at = sum(1 for g in gs if g['x'] < vx)
+                        bars.append({'at': at, 't': 'bar'})
+                for dx, dy, dw, dh in dots:
+                    if abs(dy - ly) <= 0.45 * nh:
+                        best_i, best_d = -1, 1e9
+                        for i, g in enumerate(gs):
+                            if dx > g['x'] and dx - g['x'] <= 3.0 * nh:
+                                d = dx - g['x']
+                                if d < best_d: best_d, best_i = d, i
+                        if best_i >= 0: dm[best_i] += 1
+                for x0, x1, sy in hlines:
+                    if abs(sy - ly) <= 0.35 * nh:
+                        best_i, best_d = -1, 1e9
+                        for i, g in enumerate(gs):
+                            if x0 >= g['x'] + 0.2 * g['w']:
+                                d = x0 - g['x']
+                                if d < best_d: best_d, best_i = d, i
+                        if best_i >= 0 and best_d <= 4.0 * nh:
+                            hd[best_i] += max(1, int(round((x1 - x0) / (1.45 * nw))))
+            bars.sort(key=lambda b: b['at'])
             notes = []
             for idx, g in enumerate(gs):
                 u = 0
@@ -149,12 +188,6 @@ def extract_pdf(path, tpl):
                 if dm[idx]: rec['dot'] = 1
                 if hd[idx]: rec['hold'] = hd[idx]
                 notes.append(rec)
-            bars = []
-            for typ, mx, my in lm:
-                if typ == 'bar':
-                    at = sum(1 for g in gs if g['x'] < mx)
-                    bars.append({'at': at, 't': 'bar'})
-            bars.sort(key=lambda b: b['at'])
             sraw = []
             first_x = min(g['x'] for g in gs)
             for ch, cx, cy in syl_chars:
