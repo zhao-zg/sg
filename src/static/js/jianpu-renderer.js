@@ -126,15 +126,16 @@
     return frag;
   }
 
-  /** 八度点列（o>0 高音点在上，o<0 低音点在下） */
+  /** 八度点列（o>0 高音点在上，o<0 低音点在下；圆点由 CSS 绘制，尺寸随字号缩放） */
   function makeOctDots(count) {
     var s = el('span', 'jp-oct');
-    for (var i = 0; i < count; i++) s.appendChild(el('i', null, '\u00B7'));
+    for (var i = 0; i < count; i++) s.appendChild(el('i'));
     return s;
   }
 
   /** 音符格：.jp-n 列 = [上方标注(绝对定位)] [高音点(绝对定位)]
-   *  行=acc+数字+附点+增时线 → 减时线 → 低音点（简谱惯例：低音点在减时线之下）→ 歌词字 */
+   *  .jp-body 固定高度 = 行=acc+数字+附点+增时线 → 减时线 → 低音点
+   *  （以带低音点+减时线的标准预留固定高度，保证歌词都落在同一水平线）→ .jp-syl */
   function makeNote(note, sylChars, chord) {
     var wrap = el('span', 'jp-n');
     var n = (note && typeof note.n === 'number') ? note.n : 0;
@@ -179,15 +180,18 @@
     }
     wrap.appendChild(dig);
 
-    // 减时线：紧贴数字之下（在低音点之上）
+    // 谱面主体：数字行 + 减时线（在低音点之上）+ 低音点；固定高度让下方歌词保持平行
+    var body = el('span', 'jp-body');
+    body.appendChild(dig);
     var u = (note && note.u) || 0;
-    for (var ui = 0; ui < u && ui < 3; ui++) wrap.appendChild(el('span', 'jp-und'));
+    for (var ui = 0; ui < u && ui < 3; ui++) body.appendChild(el('span', 'jp-und'));
 
     if (o < 0 && !rest) {
       var lo = makeOctDots(-o);
       lo.className = 'jp-oct-lo';
-      wrap.appendChild(lo);
+      body.appendChild(lo);
     }
+    wrap.appendChild(body);
 
     if (sylChars) wrap.appendChild(el('span', 'jp-syl', sylChars));
     return { wrap: wrap, dig: dig };

@@ -783,15 +783,18 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .jp-m{display:inline-flex;align-items:flex-start;flex-wrap:nowrap}
 .jp-n{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:1.45em;flex:0 0 auto}
+/* 谱面主体固定高度：以「有低音点+减时线」为标准预留，保证下方歌词全部水平对齐 */
+.jp-body{display:flex;flex-direction:column;align-items:center;align-self:stretch;min-height:1.85em}
 /* 上方标注（和弦/停留号/房子号）——绝对定位，不参与行高，浮入 row-gap 空间 */
 .jp-abv{position:absolute;top:-1.3em;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em;white-space:nowrap;z-index:1;line-height:1.2}
 .jp-ch{font-size:.5em;font-weight:600;color:var(--brand);letter-spacing:.02em}
 .jp-ferm{display:block;width:.9em;height:.36em;border-top:1.5px solid var(--text);border-radius:50% 50% 0 0/100% 100% 0 0;margin-top:-.55em}
 .jp-endl{font-size:.48em;font-weight:600;border-top:1px solid var(--text);padding:.05em .3em 0;line-height:1.3}
-/* 八度点：高音点在数字上方（绝对定位，数字行顶对齐不参与行高），低音点在减时线下方 */
-.jp-oct-hi{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);display:flex;flex-direction:column;line-height:.5;font-size:.5em}
-.jp-oct-lo{display:flex;flex-direction:column-reverse;line-height:.5;font-size:.5em;margin-top:.02em}
-.jp-oct-hi i,.jp-oct-lo i{display:block;font-style:normal}
+/* 八度点：高音点在数字上方（绝对定位，数字行顶对齐不参与行高），低音点在减时线下方；
+   圆点由 CSS 绘制（比原字体字形更清晰可辨） */
+.jp-oct-hi{position:absolute;left:50%;bottom:calc(100% + .05em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
+.jp-oct-lo{display:flex;flex-direction:column-reverse;align-items:center;gap:.05em;margin-top:.06em}
+.jp-oct-hi i,.jp-oct-lo i{display:block;width:.24em;height:.24em;border-radius:50%;background:var(--text);font-style:normal}
 /* 数字行：临时记号 + 数字 + 附点 + 增时线 */
 .jp-dig{display:inline-flex;align-items:baseline;font-weight:500;line-height:1.15;letter-spacing:.01em}
 /* 增时线音符：数字占一个整拍格，后续每个增时线也占一个拍格（与普通音符等宽），避免长音被挤窄 */
@@ -808,9 +811,9 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-und{display:block;width:100%;height:0;border-top:1.5px solid var(--text);margin-top:1.5px}
 .jp-syl{font-size:.8em;line-height:1.15;color:var(--text-soft);margin-top:.1em;max-width:1.7em;text-align:center;word-break:keep-all}
 /* 小节线：bar=单线 end=双线（双线渲染为相邻两个 .jp-bar）rstart/rend=反复号；
-   仅覆盖歌谱行（数字+减时线/低音点），不延伸到下方歌词行 */
-.jp-bar{display:inline-block;width:.11em;height:1.5em;background:var(--text);margin:-.04em .13em 0;flex:0 0 auto}
-.jp-rd{position:relative;display:inline-block;width:.16em;height:1.5em;margin:-.04em .02em 0;flex:0 0 auto}
+   高度对齐歌谱主体（数字+减时线/低音点标准区），不延伸到下方歌词行 */
+.jp-bar{display:inline-block;width:.11em;height:1.85em;background:var(--text);margin:0 .13em 0;flex:0 0 auto}
+.jp-rd{position:relative;display:inline-block;width:.16em;height:1.85em;margin:0 .02em 0;flex:0 0 auto}
 .jp-rd::before,.jp-rd::after{content:'';position:absolute;left:50%;transform:translateX(-50%);width:.13em;height:.13em;border-radius:50%;background:var(--text)}
 .jp-rd::before{top:.3em}
 .jp-rd::after{bottom:.3em}
