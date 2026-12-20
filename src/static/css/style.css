@@ -766,7 +766,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    全部取色走主题 tokens（--text/--text-soft/--brand），三主题自动适配；
    尺寸一律 em：随正文 18px 与系统字号缩放。
    结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
-.jp-score{max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
+.jp-score{--jp-dot:.18em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
 .jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 .9em;letter-spacing:.06em;font-weight:500;text-align:center}
 .jp-title{font-size:1.05em;font-weight:600;color:var(--heading);margin:0 0 .35em;line-height:1.35;letter-spacing:.01em;text-align:center}
 .jp-no{display:inline-block;margin-right:.45em;color:var(--brand);font-weight:700;letter-spacing:.02em}
@@ -788,22 +788,24 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 /* 上方标注（和弦/停留号/房子号）——绝对定位，底部锚定在数字上方（避开高音点），不参与行高 */
 .jp-abv{position:absolute;top:-1.5em;height:1.12em;left:.725em;transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.05em;white-space:nowrap;z-index:1;line-height:1.2}
 .jp-ch{font-size:.5em;font-weight:600;color:var(--brand);letter-spacing:.02em}
-/* 自由延长记号（「小眼睛」：上弧 + 下方圆点） */
-.jp-ferm{position:relative;display:block;width:.78em;height:.46em;flex:0 0 auto}
+/* 自由延长记号（「小眼睛」：上弧 + 下方圆点；圆点尺寸统一走 --jp-dot） */
+.jp-ferm{position:relative;display:block;width:.78em;height:.5em;flex:0 0 auto}
 .jp-ferm::before{content:'';position:absolute;left:0;right:0;top:0;height:.26em;border-top:1.6px solid var(--text);border-radius:50% 50% 0 0/100% 100% 0 0}
-.jp-ferm::after{content:'';position:absolute;left:50%;bottom:.01em;width:.14em;height:.14em;margin-left:-.07em;border-radius:50%;background:var(--text)}
+.jp-ferm::after{content:'';position:absolute;left:50%;bottom:.02em;width:var(--jp-dot);height:var(--jp-dot);transform:translateX(-50%);border-radius:50%;background:var(--text)}
 .jp-endl{font-size:.48em;font-weight:600;border-top:1px solid var(--text);padding:.05em .3em 0;line-height:1.3}
 /* 八度点：高音点在数字上方（绝对定位，数字行顶对齐不参与行高），低音点在减时线下方；
    圆点由 CSS 绘制（比原字体字形更清晰可辨） */
 .jp-oct-hi{position:absolute;left:.725em;bottom:calc(100% + .05em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
 .jp-oct-lo{display:flex;flex-direction:column-reverse;align-items:center;gap:.05em;margin-top:.06em}
-.jp-oct-hi i,.jp-oct-lo i{display:block;width:.24em;height:.24em;border-radius:50%;background:var(--text);font-style:normal}
+.jp-oct-hi i,.jp-oct-lo i{display:block;width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text);font-style:normal}
 /* 数字行：临时记号 + 数字 + 附点 + 增时线 */
 .jp-dig{display:inline-flex;align-items:baseline;font-weight:500;line-height:1.15;letter-spacing:.01em}
 /* 增时线音符：数字占一个整拍格，后续每个增时线也占一个拍格（与普通音符等宽），避免长音被挤窄 */
 .jp-dig.jp-has-hold .jp-num{display:inline-block;min-width:1.45em;text-align:center}
 .jp-acc{font-size:.72em;margin-right:.04em;color:var(--text-soft)}
-.jp-dot{margin-left:-.02em;position:relative;top:-.28em}
+/* 附点：与高低音八度点、延长音记号圆点完全同尺寸（--jp-dot），位于数字右侧垂直居中 */
+.jp-dot{display:inline-flex;align-items:center;align-self:center;gap:.06em;margin-left:.06em}
+.jp-dot i{display:block;width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text);font-style:normal}
 /* 增时线：按拍分段（.jp-hold-u 每拍一短横，CSS 画线宽度可控）；>8 连增回退紧凑（.jp-hold-c） */
 .jp-hold{margin-left:0;white-space:nowrap}
 .jp-hold i{font-style:normal}
@@ -817,7 +819,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    高度对齐歌谱主体（数字+减时线/低音点标准区），不延伸到下方歌词行 */
 .jp-bar{display:inline-block;width:.11em;height:1.85em;background:var(--text);margin:0 .13em 0;flex:0 0 auto}
 .jp-rd{position:relative;display:inline-block;width:.16em;height:1.85em;margin:0 .02em 0;flex:0 0 auto}
-.jp-rd::before,.jp-rd::after{content:'';position:absolute;left:50%;transform:translateX(-50%);width:.13em;height:.13em;border-radius:50%;background:var(--text)}
+.jp-rd::before,.jp-rd::after{content:'';position:absolute;left:50%;transform:translateX(-50%);width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text)}
 .jp-rd::before{top:.3em}
 .jp-rd::after{bottom:.3em}
 /* 多节歌词文本（白版基底曲目的完整歌词，打包期已转简体） */

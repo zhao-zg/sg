@@ -168,7 +168,12 @@
     if (note && note.hold) dig.className += ' jp-has-hold';
     if (note && note.acc) dig.appendChild(el('span', 'jp-acc', ACC_GLYPH[note.acc] || note.acc));
     dig.appendChild(el('span', 'jp-num', rest ? '0' : String(n)));
-    if (note && note.dot) dig.appendChild(el('span', 'jp-dot', repeatStr('.', note.dot)));
+    if (note && note.dot) {
+      // 附点：与八度点/延长点一致，统一由 CSS 绘制圆点（尺寸统一走 --jp-dot）
+      var dotEl = el('span', 'jp-dot');
+      for (var di = 0; di < note.dot; di++) dotEl.appendChild(el('i'));
+      dig.appendChild(dotEl);
+    }
     if (note && note.hold) {
       // 增时线按拍分段：短横用 CSS 画（宽度/间距可控，避免字形过宽粘连）；>8 连增回退紧凑防溢出
       var holdEl = el('span', 'jp-hold');
