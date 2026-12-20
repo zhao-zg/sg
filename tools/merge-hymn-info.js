@@ -35,7 +35,7 @@ function parseAFile(filePath) {
   blocks.forEach(function(block) {
     block = block.trim();
     if (!block) return;
-    var noMatch  = block.match(/序号：([A-Z]-?\d+)/);
+    var noMatch  = block.match(/序号：([A-Z]-?\d+)(-\d+)?/);
     var titleMatch = block.match(/标题：(.+)/);
     var whiteMatch = block.match(/白版：(\d+)/);
     var authorMatch = block.match(/作者：(.+)/);
@@ -47,6 +47,7 @@ function parseAFile(filePath) {
     var bgMatch      = block.match(new RegExp('背景：([\\s\\S]*?)(?=' + KW + '|$)'));
     if (!noMatch) return;
     var noStr = noMatch[1];               // e.g. "D001" / "B0001" / "E0001" / "Q-1"（附歌）
+    var isVariantBlock = !!noMatch[2];    // 同曲副版本块（如 D388-2 / Q148-2），与主版共用数值编号
     var prefix = noStr[0];                // "D"/"B"/"C"/"X"/"Q"/"E"
     var numStr = noStr.slice(1).replace(/^0+(?=\d)/, ''); // 去前导零（保留负号）
     var no = parseInt(numStr, 10);        // 附歌为负数，如 "-1"
@@ -81,7 +82,7 @@ function parseAFile(filePath) {
     entries.push({ prefix: prefix, no: no, title: title, firstVerse: firstVerse,
       lyrics: lyrics,
       author: author, thought: thought, background: background,
-      scripture: scripture, whitePage: whitePage });
+      scripture: scripture, whitePage: whitePage, variant: isVariantBlock });
   });
   return entries;
 }
@@ -244,8 +245,14 @@ function main() {
   aFiles.forEach(function(f) {
     var entries = parseAFile(path.join(RAW_DIR, f));
     entries.forEach(function(e) {
-      allMeta[e.prefix + ':' + e.no] = {
-        title: e.title, firstVerse: e.firstVerse, whitePage: e.whitePage,
+      var key = e.prefix + ':' + e.no;
+      var prev = allMeta[key];
+      var whitePage = e.whitePage;
+      // 同曲副版本块（如 D388-2 / D485-2 / D717-2 / Q148-2）通常没有「白版」页码，
+      // 覆盖主版元数据时不能抹掉主版已记录的页码（否则导致 whitePdf 漏挂）
+      if (!whitePage && e.variant && prev && prev.whitePage) whitePage = prev.whitePage;
+      allMeta[key] = {
+        title: e.title, firstVerse: e.firstVerse, whitePage: whitePage,
         lyrics: e.lyrics,
         author: e.author, thought: e.thought,
         background: e.background, scripture: e.scripture
@@ -294,13 +301,18 @@ function main() {
         if (meta.background) song.background = meta.background;
         if (meta.scripture)  song.scripture  = meta.scripture;
         if (meta.whitePage)  {
-          // 白版已切割为逐页 PDF：../resource/white/split/{letter}/{NNN}.pdf
-          // 附歌（负数编号）文件名以负号开头，如 white/split/q/-001.pdf
-          var letter = info.white.replace('.pdf', '');
-          var noStr  = String(song.no);
-          if (song.no < 0) noStr = '-' + String(-song.no).padStart(3, '0');
-          else noStr = noStr.padStart(3, '0');
-          song.whitePdf = '../resource/white/split/' + letter + '/' + noStr + '.pdf';
+          if (song.variant) {
+            // 同曲副版本无独立白版 PDF，不挂主版白版路径
+            delete song.whitePdf;
+          } else {
+            // 白版已切割为逐页 PDF：../resource/white/split/{letter}/{NNN}.pdf
+            // 附歌（负数编号）文件名以负号开头，如 white/split/q/-001.pdf
+            var letter = info.white.replace('.pdf', '');
+            var noStr  = String(song.no);
+            if (song.no < 0) noStr = '-' + String(-song.no).padStart(3, '0');
+            else noStr = noStr.padStart(3, '0');
+            song.whitePdf = '../resource/white/split/' + letter + '/' + noStr + '.pdf';
+          }
           delete song.whitePage; // 单页 PDF 不再需要页码字段
         } else {
           delete song.whitePdf;

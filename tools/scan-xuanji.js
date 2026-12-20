@@ -269,10 +269,14 @@ async function main() {
       if (hasMp3) song.mp3Path = relMp3;
       if (lyrics) song.lyrics = lyrics;
 
-      // 双版歌：蓝版槽另有同号 PDF 时写 whitePdf（蓝版主槽 + 白版切换）
-      // 纯白版歌：主 path 已指向白版槽，不再写 whitePdf
+      // 双版歌：蓝版主槽 + 白版切换；纯白版歌主 path 已指向 w/，不再写 whitePdf
       if (hasWhite && hasBlue) {
         song.whitePdf = relWhite;
+      }
+      // 纯白版歌（蓝版槽无对应 PDF）：主 path 即白版，标记 whiteOnly 供前端识别为「白版」，
+      // 避免被当成蓝版展示（蓝版选项置灰，版本标签显示白版）
+      if (!hasBlue && hasWhite) {
+        song.whiteOnly = true;
       }
 
       // firstVerse：跳过页眉歌名/调号行，从首个实质歌词行起取第一节前一句

@@ -1268,20 +1268,42 @@
     } catch (e) {}
   }
 
+  /**
+   * 纯白版曲（只有白版 PDF，无蓝版槽文件）：songs JSON 里主 path 直接指向白版,
+   * 并带 whiteOnly:true 标记。旧数据/重建对象缺标记时按路径兜底识别
+   *（白版槽路径含 white，如 xuanjiwhite/w/、tehuiwhite/w/、gradwhite/w/、white/split/）。
+   * 这类曲目必须显示为「白版」，不能当成蓝版；蓝版选项不可用。
+   */
+  function _isWhiteOnlySong(song) {
+    if (!song) return false;
+    if (song.whiteOnly === true) return true;
+    var p = song.path || '';
+    return /white/i.test(p) && (!song.whitePdf || song.whitePdf === p);
+  }
+
   /** 当前歌曲是否有该版本内容可显示（不修改偏好；白版可用性未知时按可用处理，由异步检查纠偏） */
   function _versionAvailable(song, v) {
     if (!song) return false;
-    if (v === 'blue') return !!song.path;
-    if (v === 'white') return !!song.whitePdf && _whiteBtnAvailCache[song.whitePdf] !== false;
+    var whiteOnly = _isWhiteOnlySong(song);
+    // 纯白版曲无蓝版槽 PDF，蓝版不可用
+    if (v === 'blue') return !whiteOnly && !!song.path;
+    if (v === 'white') {
+      if (whiteOnly) return true; // 主 path 即白版 PDF
+      return !!song.whitePdf && _whiteBtnAvailCache[song.whitePdf] !== false;
+    }
     if (v === 'jianpu') return !!(window.CXJianpu && _jpAvailable(song));
     return false;
   }
 
-  /** 按全局版本偏好设定当前曲的实际显示版本；本曲无偏好版本时回退蓝版（不改写偏好） */
+  /** 按全局版本偏好设定当前曲的实际显示版本；本曲无偏好版本时回退有内容的版本（不改写偏好） */
   function _applyPreferredVersion(song, whiteAvail) {
     var pref = _versionPref;
     if (pref === 'jianpu' && _versionAvailable(song, 'jianpu')) {
       isJianpuMode = true; isWhiteMode = false; return 'jianpu';
+    }
+    // 纯白版曲：无论全局偏好是蓝版/白版（或简版不可用），唯一 PDF 即白版，显示为「白版」
+    if (_isWhiteOnlySong(song)) {
+      isJianpuMode = false; isWhiteMode = true; return 'white';
     }
     if (pref === 'white' && song && song.whitePdf) {
       var ok = (typeof whiteAvail === 'boolean') ? whiteAvail : _versionAvailable(song, 'white');
@@ -1335,7 +1357,8 @@
   function _fallbackFromJianpu() {
     if (!isJianpuMode) return;
     isJianpuMode = false;
-    if (_versionPref === 'white' && currentSong && _versionAvailable(currentSong, 'white')) isWhiteMode = true;
+    if (_isWhiteOnlySong(currentSong)) isWhiteMode = true;
+    else if (_versionPref === 'white' && currentSong && _versionAvailable(currentSong, 'white')) isWhiteMode = true;
     else isWhiteMode = false;
     _syncVersionBtn();
     _centerCarousel();
@@ -2255,7 +2278,9 @@
     }
 
     if (!whitePath) {
-      _setVisibility(_jpAvailNow());
+      // 纯白版曲即使没有简版也显示版本按钮：用于标明当前为「白版」并在面板内说明
+      // 蓝版不可用（只有白版 PDF 的曲目不能当作蓝版）
+      _setVisibility(_isWhiteOnlySong(song) || _jpAvailNow());
       return;
     }
     // 命中缓存：直接同步决定，无需任何 I/O

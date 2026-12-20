@@ -185,6 +185,11 @@ async function main() {
       if (hasPdf && hasWhite) {
         song.whitePdf = relWhite;
       }
+      // 纯白版歌（主槽无蓝版）：主 path 即白版，标记 whiteOnly 供前端识别为「白版」，
+      // 避免被当成蓝版展示（蓝版选项置灰，版本标签显示白版）
+      if (!hasPdf && hasWhite) {
+        song.whiteOnly = true;
+      }
       if (hasMp3) song.mp3Path = relMp3;
       if (s.lyrics) song.lyrics = s.lyrics;
       if (s.firstVerse) song.firstVerse = s.firstVerse;
