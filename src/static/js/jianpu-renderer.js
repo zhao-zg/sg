@@ -485,7 +485,7 @@
     var ro = null;
     var lastFitW = -1;
 
-    /** 识别出的行宽超过容器时整体等比缩小字号（不改变换行；只做版面适配） */
+    /** 识别出的行宽超过容器时等比缩小该行字号（不改变换行；只做版面适配） */
     function lineContentWidth(line) {
       var kids = line.children;
       var gap = parseFloat(win.getComputedStyle(line).columnGap) || 0;
@@ -497,26 +497,22 @@
       var w0 = root.clientWidth;
       if (!force && w0 === lastFitW) return;
       lastFitW = w0;
-      var i;
-      for (i = 0; i < paras.length; i++) paras[i].el.style.fontSize = '';
-      for (var pass = 0; pass < 3; pass++) {
-        var need = 1;
-        for (i = 0; i < paras.length; i++) {
-          var pEl = paras[i].el;
-          var W = pEl.clientWidth || 360;
-          var lines = pEl.querySelectorAll('.jp-line');
-          for (var li = 0; li < lines.length; li++) {
-            var cw = lineContentWidth(lines[li]);
-            if (cw > W + 0.5) {
-              var s = W / cw;
-              if (s < need) need = s;
-            }
+      for (var i = 0; i < paras.length; i++) {
+        var pEl = paras[i].el;
+        pEl.style.fontSize = '';
+        var W = pEl.clientWidth || 360;
+        var baseFs = parseFloat(win.getComputedStyle(pEl).fontSize) || 18;
+        var lines = pEl.querySelectorAll('.jp-line');
+        for (var li = 0; li < lines.length; li++) {
+          var line = lines[li];
+          line.style.fontSize = '';
+          var fs = baseFs;
+          for (var pass = 0; pass < 3; pass++) {
+            var cw = lineContentWidth(line);
+            if (cw <= W + 0.5) break;
+            fs = fs * (W / cw);
+            line.style.fontSize = fs + 'px';
           }
-        }
-        if (need > 0.995) break;
-        for (i = 0; i < paras.length; i++) {
-          var fs0 = parseFloat(win.getComputedStyle(paras[i].el).fontSize) || 18;
-          paras[i].el.style.fontSize = (fs0 * need) + 'px';
         }
       }
     }
