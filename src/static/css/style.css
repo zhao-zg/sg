@@ -781,6 +781,11 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-sys{position:relative;display:block;margin:0 0 1.45em}
 .jp-row{display:flex;align-items:flex-end}
 .jp-row + .jp-row{margin-top:2.05em}
+/* 三连音 + 上方标注（和弦/停留号/房子号）同时存在：括线与「3」贴近音符上方，
+   上方标注整体抬升并额外留出段首/行间空间，避免「3」与和弦重叠 */
+.jp-sys.jp-has-trip-abv{padding-top:1.2em}
+.jp-sys.jp-has-trip-abv .jp-abv{top:-2.7em}
+.jp-sys.jp-has-trip-abv .jp-row + .jp-row{margin-top:3.25em}
 .jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;font-size:1em;letter-spacing:.02em;line-height:1.15;text-align:center;white-space:nowrap}
 .jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
 .jp-line-label-num{font-size:1.15em;line-height:1}

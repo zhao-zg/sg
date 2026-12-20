@@ -17,7 +17,7 @@
        notes[]{n,o,u,d,dot,hold,r,acc,trip,mk:[ferm|endN]}   n:0-7，o:±八度，u:减时线，hold:增时线
        bars[]{at,t:bar|end|rstart|rend}   at = 该索引音符之后画线（0 = 行首线）
        syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]（白版）
-       marks[]{g,i}（蓝版三连音 g='three'；其余结构残迹不渲染）
+       marks[]{g,i}（蓝版三连音 g='three'，i = 三连音中间音符索引；其余结构残迹不渲染）
    渲染策略：按识别排版直出——一个系统（识别出的一行）渲染为一行 .jp-line，不再自行
    重排分行；openEnd 连段仍组成同段落（跨行弧线/三连音覆盖层用段内 SVG，按 offsetLeft/Top 计算几何）。
    ============================================================ */
@@ -87,6 +87,46 @@
       else { (m[k] = m[k] || []).push(x); }
     });
     return m;
+  }
+
+  /** 三连音组（音符索引闭区间 [a,b]，每组 3 个音符）：
+   *  蓝版 marks g='three' 的 i 是「中间音符」索引（源自原谱三连音「3」标记，
+   *  局部坐标最准），优先采用；白版连续 trip:1 音符段作为补充，按 3 个一组
+   *  切分，与 marks 重叠的组跳过（避免同一组重复画括号或错位）。 */
+  function tripGroups(sys) {
+    var notes = (sys && sys.notes) || [];
+    var spans = [];
+    function overlaps(a, b) {
+      for (var k = 0; k < spans.length; k++) {
+        if (a <= spans[k][1] && b >= spans[k][0]) return true;
+      }
+      return false;
+    }
+    function add(a, b) {
+      if (a < 0) a = 0;
+      if (b > notes.length - 1) b = notes.length - 1;
+      if (b - a < 2 || overlaps(a, b)) return;
+      spans.push([a, b]);
+    }
+    // 蓝版 marks：中心索引±1
+    var marks = (sys && sys.marks) || [];
+    for (var mi = 0; mi < marks.length; mi++) {
+      var mk = marks[mi];
+      if (!mk || mk.g !== 'three') continue;
+      var c = mk.i | 0;
+      if (c >= 1 && c < notes.length - 1) add(c - 1, c + 1);
+    }
+    // 白版 trip:1 连续段：完整 3 个一组
+    var runStart = -1;
+    for (var ti = 0; ti <= notes.length; ti++) {
+      var isTrip = ti < notes.length && notes[ti] && notes[ti].trip;
+      if (isTrip && runStart < 0) runStart = ti;
+      if (!isTrip && runStart >= 0) {
+        for (var rs = runStart; rs + 2 < ti; rs += 3) add(rs, rs + 2);
+        runStart = -1;
+      }
+    }
+    return spans;
   }
 
   /** 系统按 bars 切小节：返回 {leading:[bar], measures:[{from,to,bars}]} */
@@ -432,6 +472,7 @@
     if (split.leading) lineEl.appendChild(makeBar(split.leading[0].t));
 
     var sysNotes = [];  // 本系统内的音符元素（供 syl 越界保护）
+    var hasAbv = false; // 本系统是否有上方标注（和弦/停留号/房子号）
     for (var m = 0; m < split.measures.length; m++) {
       var meas = split.measures[m];
       var mEl = el('span', 'jp-m');
@@ -440,6 +481,7 @@
       mEl._beats = mBeats;
       for (var i = meas.from; i <= meas.to; i++) {
         var built = makeNote(notes[i], sylChars[i], chordMap[i]);
+        if (chordMap[i] || (notes[i] && notes[i].mk && notes[i].mk.length)) hasAbv = true;
         built.wrap._beats = (notes[i] && notes[i].d) || 0;
         mEl.appendChild(built.wrap);
         para.noteEls.push(built);
@@ -472,33 +514,19 @@
         para.overlays.push({ type: 'slur', a: f, b: t, dir: sl.dir });
       }
     });
-    // 三连音：蓝版 marks g='three'（3 音符组）；白版连续 trip:1 音符组
-    (sys.marks || []).forEach(function (mk) {
-      if (mk.g !== 'three') return;
-      var a = base + (mk.i | 0);
-      if (a < para.noteEls.length) {
-        para.overlays.push({ type: 'trip', a: a, b: Math.min(a + 2, para.noteEls.length - 1) });
+    // 三连音：优先蓝版 marks（i=中间音符），白版 trip:1 段补充且与 marks 去重
+    var tripSpans = tripGroups(sys);
+    for (var tg = 0; tg < tripSpans.length; tg++) {
+      var ta = base + tripSpans[tg][0], tb = base + tripSpans[tg][1];
+      if (ta >= base && tb < para.noteEls.length) {
+        para.overlays.push({ type: 'trip', a: ta, b: tb });
       }
-    });
-    var runStart = -1;
-    for (var ti = 0; ti <= notes.length; ti++) {
-      var isTrip = ti < notes.length && notes[ti] && notes[ti].trip;
-      if (isTrip && runStart < 0) runStart = ti;
-      if (!isTrip && runStart >= 0) {
-        var runLen = ti - runStart;
-        if (runLen > 1) {
-          if (runLen % 3 === 0) {
-            // 相邻多组三连音（6/9…个连续 trip 音符）：按 3 个一组分别画括号
-            for (var rs = runStart; rs < ti; rs += 3) {
-              para.overlays.push({ type: 'trip', a: base + rs, b: base + rs + 2 });
-            }
-          } else {
-            para.overlays.push({ type: 'trip',
-              a: base + runStart, b: base + ti - 1 });
-          }
-        }
-        runStart = -1;
-      }
+    }
+    if (tripSpans.length) {
+      var pCls = ' ' + para.el.className + ' ';
+      if (pCls.indexOf(' jp-has-trip ') < 0) para.el.className += ' jp-has-trip';
+      if (hasAbv && pCls.indexOf(' jp-has-trip-abv ') < 0) para.el.className += ' jp-has-trip-abv';
+      para.hasTrip = true;
     }
   }
 
@@ -531,6 +559,9 @@
     para.overlays.forEach(function (sp) {
       var A = els[sp.a], B = els[sp.b];
       if (!A || !B) return;
+      // 以音符所在行的实际字号计算几何：fitAll 缩行字号后，
+      // 上方标注（.jp-abv）随行字号缩放，覆盖层也须同步，避免「3」与和弦挤到一起
+      em = parseFloat(win.getComputedStyle(A.dig).fontSize) || em;
       var pa = posRel(A.dig, para.el), pb = posRel(B.dig, para.el);
       var ax = pa.x + A.dig.offsetWidth / 2;
       var bx = pb.x + B.dig.offsetWidth / 2;
@@ -565,8 +596,8 @@
           addArc('M' + ax + ',' + (aTop - 0.24 * em) + ' Q' + (ax + bx) / 2 + ',' + (y - 0.62 * em) +
             ' ' + bx + ',' + (bTop - 0.24 * em));
         }
-      } else { // trip：括线 + 「3」
-        var ly = Math.min(aTop, bTop) - 0.78 * em;
+      } else { // trip：括线 + 「3」（紧贴音符上方，避开高音点/连线弧；上方和弦行由 CSS 抬升）
+        var ly = Math.min(aTop, bTop) - 0.55 * em;
         var lx1 = pa.x, lx2 = pb.x + B.dig.offsetWidth;
         var tick = 0.14 * em;
         var ln = svgEl('path');
@@ -578,7 +609,7 @@
         svg.appendChild(ln);
         var t3 = svgEl('text');
         t3.setAttribute('x', (lx1 + lx2) / 2);
-        t3.setAttribute('y', ly - 0.12 * em);
+        t3.setAttribute('y', ly - 0.08 * em);
         t3.setAttribute('text-anchor', 'middle');
         t3.setAttribute('fill', 'var(--text)');
         t3.setAttribute('style', 'font-size:' + (0.55 * em) + 'px;font-weight:600');
@@ -864,6 +895,7 @@
     render: render,
     hasEdition: hasEdition,
     hasChords: hasChords,
+    tripGroups: tripGroups,
     transformChord: transformChord,
     buildCapoCtx: buildCapoCtx
   };
