@@ -134,7 +134,7 @@ def extract_pdf(path, tpl):
                     if typ == 'bar': continue
                     best_i, best_d = -1, 1e9
                     for i, g in enumerate(gs):
-                        if mx >= g['x'] - 0.3 * nh and mx <= g['x'] + 5.0 * nh:
+                        if mx >= g['x'] - 0.3 * nh and mx <= g['x'] + 6.0 * nh:
                             d = mx - g['x']
                             if d < best_d: best_d, best_i = d, i
                     if best_i >= 0:
@@ -165,7 +165,7 @@ def extract_pdf(path, tpl):
                             if x0 >= g['x'] + 0.2 * g['w']:
                                 d = x0 - g['x']
                                 if d < best_d: best_d, best_i = d, i
-                        if best_i >= 0 and best_d <= 4.0 * nh:
+                        if best_i >= 0 and best_d <= 8.0 * nh:
                             hd[best_i] += max(1, int(round((x1 - x0) / (1.45 * nw))))
             bars.sort(key=lambda b: b['at'])
             notes = []
