@@ -14,8 +14,8 @@
        bars[]{at,t:bar|end|rstart|rend}   at = 该索引音符之后画线（0 = 行首线）
        syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]（白版）
        marks[]{g,i}（蓝版三连音 g='three'；其余结构残迹不渲染）
-   渲染策略：DOM+CSS 流式重排——系统=段落（openEnd 连段），小节=不折行组，
-   弧线/三连音括号用段内 SVG 覆盖层（布局后按 offsetLeft/Top 计算几何）。
+   渲染策略：按识别排版直出——一个系统（识别出的一行）渲染为一行 .jp-line，不再自行
+   重排分行；openEnd 连段仍组成同段落（跨行弧线/三连音覆盖层用段内 SVG，按 offsetLeft/Top 计算几何）。
    ============================================================ */
 (function () {
   'use strict';
@@ -216,7 +216,9 @@
     }
 
     var split = splitMeasures(sys);
-    if (split.leading) para.el.appendChild(makeBar(split.leading[0].t));
+    // 按识别排版：一个系统 = 原谱识别出的一行，不再自行重排分行
+    var lineEl = el('span', 'jp-line');
+    if (split.leading) lineEl.appendChild(makeBar(split.leading[0].t));
 
     var sysNotes = [];  // 本系统内的音符元素（供 syl 越界保护）
     for (var m = 0; m < split.measures.length; m++) {
@@ -232,11 +234,12 @@
         para.noteEls.push(built);
         sysNotes.push(built);
       }
-      para.el.appendChild(mEl);
+      lineEl.appendChild(mEl);
       if (meas.bars) {
-        for (var b = 0; b < meas.bars.length; b++) para.el.appendChild(makeBar(meas.bars[b].t));
+        for (var b = 0; b < meas.bars.length; b++) lineEl.appendChild(makeBar(meas.bars[b].t));
       }
     }
+    para.el.appendChild(lineEl);
 
     // ── 覆盖层规格（索引 = 段内全局，跨系统累加 base）──
     // 延音/连线弧
@@ -355,134 +358,6 @@
     });
   }
 
-  // ── 整齐节拍分行 ──────────────────────────────────────────────────────────
-  /** 全曲统一拍数 T = k×小节拍数 的整行分组（.jp-line 行容器）。
-   *  以单个音符为最小排版单位（音符可跨行、小节线随音符位置）：每行按拍数填满 T；
-   *  行首若是弱起（不足一小节拍数），行末继续从后续小节取拍子凑足 T。
-   *  从 k=4..1 选一个使各段落「除末行外净拍数 == T」的违规行占比 ≤30% 的最大 k
-   *  （单行宽度超限时在音符间提前换行，自动降 k）；依赖挂载后布局宽度，resize 时重排。 */
-  function layoutAll(paras, timeSig) {
-    var barBeats = (timeSig && timeSig.length === 2 && timeSig[1]) ? timeSig[0] * 4 / timeSig[1] : 4;
-    if (!(barBeats > 0)) barBeats = 4;
-
-    /** 段落 → 音符/小节线原子序列（.jp-line 与 .jp-m 只是排版壳，递归拆开） */
-    function collectPrep(para) {
-      var sysEl = para.el;
-      var svg = para.svg;
-      var atoms = [];
-      (function walk(node) {
-        for (var i = 0; i < node.children.length; i++) {
-          var ch = node.children[i];
-          if (ch === svg) continue;
-          if (ch.classList.contains('jp-n')) {
-            atoms.push({ kind: 'note', el: ch, beats: ch._beats || 0,
-                         w: ch.getBoundingClientRect().width });
-          } else if (ch.classList.contains('jp-bar')) {
-            atoms.push({ kind: 'bar', el: ch, beats: 0,
-                         w: ch.getBoundingClientRect().width });
-          } else if (ch.classList.contains('jp-line') || ch.classList.contains('jp-m')) {
-            walk(ch);
-          }
-        }
-      })(sysEl);
-      if (!atoms.length) return null;
-      var em = parseFloat(win.getComputedStyle(sysEl).fontSize) || 16;
-      var GAP = 0.32 * em;
-      var W = sysEl.clientWidth || 360;
-      return { para: para, sysEl: sysEl, atoms: atoms, GAP: GAP, W: W };
-    }
-
-    function packFor(prep, k) {
-      var T = k * barBeats;
-      var lines = [];
-      var cur = [], beats = 0, w = 0, lastKind = '';
-      for (var i = 0; i < prep.atoms.length; i++) {
-        var a = prep.atoms[i];
-        // 间距：同一无间隙块（.jp-m）内的相邻音符不加 gap；跨块/小节线之间加 .32em
-        var needGap = cur.length && (a.kind === 'bar' || lastKind === 'bar');
-        var addW = (needGap ? prep.GAP : 0) + a.w;
-        var overBeats = cur.length && beats + a.beats > T + 0.02;
-        // 小节线（0 拍）视为附在前面的内容后，不因宽度把它挤到下一行行首
-        var overWidth = cur.length && a.kind !== 'bar' && w + addW > prep.W + 0.5;
-        if (overBeats || overWidth) {
-          lines.push({ atoms: cur, beats: beats });
-          cur = []; beats = 0; w = 0; lastKind = '';
-          addW = a.w;
-        }
-        cur.push(a); beats += a.beats; w += addW; lastKind = a.kind;
-      }
-      if (cur.length) lines.push({ atoms: cur, beats: beats });
-      // 整齐度量：除末行外，拍数 != T 的「违规行」数
-      var viol = 0;
-      for (var li = 0; li < lines.length - 1; li++) {
-        if (Math.abs(lines[li].beats - T) > 0.05) viol++;
-      }
-      return { lines: lines, T: T, viol: viol };
-    }
-
-    var preps = [];
-    for (var pi = 0; pi < paras.length; pi++) {
-      var pre = collectPrep(paras[pi]);
-      if (pre) preps.push(pre);
-    }
-    if (!preps.length) return;
-
-    // 全局 k：优先大 k（每行 4 小节足拍）；接受违规行占总行数 ≤30% 的方案，
-    // 宽度不够或音符异常时换小 k，避免整体退化成每行仅 1-2 小节。
-    var chosen = null;
-    var bestOk = null;
-    for (var k = 4; k >= 1; k--) {
-      var res = [], bad = 0, totalL = 0;
-      for (var p2 = 0; p2 < preps.length; p2++) {
-        var r = packFor(preps[p2], k);
-        res.push(r);
-        bad += r.viol;
-        totalL += r.lines.length;
-      }
-      var ratio = totalL ? bad / totalL : 0;
-      if (ratio <= 0.3) { chosen = res; break; }
-      if (!bestOk || ratio < bestOk.ratio) bestOk = { res: res, ratio: ratio };
-    }
-    if (!chosen) {
-      if (bestOk) chosen = bestOk.res;
-      else {
-        chosen = [];
-        for (var p4 = 0; p4 < preps.length; p4++) chosen.push(packFor(preps[p4], 1));
-      }
-    }
-
-    // 应用：重建 DOM 为 .jp-line（连续音符合并成 .jp-m，小节线独立成项；保留 svg 为首子节点）
-    for (var p3 = 0; p3 < preps.length; p3++) {
-      var pr = preps[p3];
-      var sysEl2 = pr.sysEl;
-      var svg2 = pr.para.svg;
-      while (sysEl2.lastChild && sysEl2.lastChild !== svg2) sysEl2.removeChild(sysEl2.lastChild);
-      if (svg2 && svg2.parentNode !== sysEl2) sysEl2.insertBefore(svg2, sysEl2.firstChild);
-      var lines2 = chosen[p3].lines;
-      for (var lx = 0; lx < lines2.length; lx++) {
-        var lineEl = el('span', 'jp-line');
-        var chunk = null;
-        var lastNote = false;
-        var lats = lines2[lx].atoms;
-        for (var q = 0; q < lats.length; q++) {
-          var a2 = lats[q];
-          if (a2.kind === 'note') {
-            if (!lastNote) {
-              chunk = el('span', 'jp-m');
-              lineEl.appendChild(chunk);
-            }
-            chunk.appendChild(a2.el);
-            lastNote = true;
-          } else {
-            lineEl.appendChild(a2.el);
-            chunk = null; lastNote = false;
-          }
-        }
-        sysEl2.appendChild(lineEl);
-      }
-    }
-  }
-
   // ── 主渲染 ────────────────────────────────────────────────────────────────
 
   function render(container, data, opts) {
@@ -577,13 +452,47 @@
 
     container.appendChild(root);
 
-    // 以整齐节拍分行（依赖布局宽度，需在挂载后执行）
-    layoutAll(paras, meta.time);
-
     // ── 生命周期 ──
     var destroyed = false;
     var rafPending = false;
     var ro = null;
+    var lastFitW = -1;
+
+    /** 识别出的行宽超过容器时整体等比缩小字号（不改变换行；只做版面适配） */
+    function lineContentWidth(line) {
+      var kids = line.children;
+      var gap = parseFloat(win.getComputedStyle(line).columnGap) || 0;
+      var w = 0;
+      for (var i = 0; i < kids.length; i++) w += kids[i].getBoundingClientRect().width;
+      return w + gap * Math.max(0, kids.length - 1);
+    }
+    function fitAll(force) {
+      var w0 = root.clientWidth;
+      if (!force && w0 === lastFitW) return;
+      lastFitW = w0;
+      var i;
+      for (i = 0; i < paras.length; i++) paras[i].el.style.fontSize = '';
+      for (var pass = 0; pass < 3; pass++) {
+        var need = 1;
+        for (i = 0; i < paras.length; i++) {
+          var pEl = paras[i].el;
+          var W = pEl.clientWidth || 360;
+          var lines = pEl.querySelectorAll('.jp-line');
+          for (var li = 0; li < lines.length; li++) {
+            var cw = lineContentWidth(lines[li]);
+            if (cw > W + 0.5) {
+              var s = W / cw;
+              if (s < need) need = s;
+            }
+          }
+        }
+        if (need > 0.995) break;
+        for (i = 0; i < paras.length; i++) {
+          var fs0 = parseFloat(win.getComputedStyle(paras[i].el).fontSize) || 18;
+          paras[i].el.style.fontSize = (fs0 * need) + 'px';
+        }
+      }
+    }
 
     function drawAll() {
       for (var i = 0; i < paras.length; i++) drawOverlay(paras[i]);
@@ -597,7 +506,7 @@
       });
     }
     function onResize() {
-      layoutAll(paras, meta.time);
+      fitAll(false);
       scheduleDraw();
     }
 
@@ -607,6 +516,7 @@
     } else {
       win.addEventListener('resize', onResize);
     }
+    fitAll(true);
     scheduleDraw();
 
     return {
