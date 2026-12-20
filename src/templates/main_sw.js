@@ -83,6 +83,34 @@ function normalizeUrl(urlStr) {
 }
 
 // --------------------------------------------------------------------------
+// 2.5 缓存查找（当前版本桶优先）
+// --------------------------------------------------------------------------
+
+// 固定按「当前版本优先」的顺序在 Cache Storage 中查找缓存响应，取代全局 caches.match()。
+// caches.match() 按缓存桶创建顺序逐个搜索：升级中断、本地存储被清空等异常会留下
+// 历史版本的数据桶（cx-data-*），其创建时间更早，一旦排在当前桶之前就会优先命中，
+// 把新版本的 index.html / JS / CSS 一直遮蔽掉——表现为「检查更新显示已是最新版，
+// 界面却还是老样子」。这里先查当前 APP_VERSION 的数据桶与静态桶，命中不到才降级
+// 到其它 cx-* 桶（兼容刚更新数据桶但页面仍是旧版本的过渡状态）。
+async function matchCached(request, normalizedUrl) {
+  let keys = [];
+  try { keys = await caches.keys(); } catch (e) { return undefined; }
+  const prefer = ['cx-data-' + APP_VERSION, CACHE_NAME];
+  const isAppCache = (k) => k === 'cx-data' || k.indexOf('cx-data-') === 0 || k === 'cx-main' || k.indexOf('cx-main-') === 0;
+  const ordered = prefer.filter(k => keys.indexOf(k) !== -1)
+    .concat(keys.filter(k => prefer.indexOf(k) === -1 && isAppCache(k)));
+  for (const key of ordered) {
+    try {
+      const cache = await caches.open(key);
+      let hit = await cache.match(request);
+      if (!hit && normalizedUrl) hit = await cache.match(normalizedUrl);
+      if (hit) return hit;
+    } catch (e) { /* 单个桶读取失败继续查下一个 */ }
+  }
+  return undefined;
+}
+
+// --------------------------------------------------------------------------
 // 3. 请求拦截
 // --------------------------------------------------------------------------
 
@@ -133,7 +161,7 @@ self.addEventListener('fetch', event => {
   // 目录数据与版本绑定、冷启动零网络请求，数据更新走版本机制整桶重写。
   if (isNetworkOnly(request.url)) {
     event.respondWith((async () => {
-      const cachedP = caches.match(request).then(r => r || caches.match(normalizedUrl)).catch(() => null);
+      const cachedP = matchCached(request, normalizedUrl).catch(() => null);
       try {
         return await fetch(request, { cache: 'no-store' });
       } catch (e) {
@@ -150,8 +178,8 @@ self.addEventListener('fetch', event => {
   if (request.cache === 'no-cache') return;
 
   const responsePromise = (async () => {
-    // 1. 缓存优先 (尝试原始 URL 和规范化 URL)
-    const cached = await caches.match(request) || await caches.match(normalizedUrl);
+    // 1. 缓存优先（当前版本桶优先，避免被遗留旧桶遮蔽）
+    const cached = await matchCached(request, normalizedUrl);
     if (cached) return cached;
 
     // 2. 缓存未命中 → 从网络取并写缓存
@@ -179,12 +207,14 @@ self.addEventListener('fetch', event => {
   event.respondWith(responsePromise.catch(err => {
     if (request.mode === 'navigate') {
       // 先尝试缓存的 index.html（SPA fallback），避免直接返回离线空壳
-      return caches.match('./')
-        || caches.match(normalizedUrl)
-        || caches.match(request.url)
-        || new Response(getOfflineHTML(), {
-          headers: { 'Content-Type': 'text/html; charset=utf-8' }
-        });
+      return (async () => {
+        return (await matchCached(request, normalizedUrl))
+          || (await matchCached(new Request('./')))
+          || (await matchCached(new Request(request.url)))
+          || new Response(getOfflineHTML(), {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' }
+          });
+      })();
     }
     throw err;
   }));

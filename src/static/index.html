@@ -705,17 +705,19 @@
     // ── 共享 version.json 请求（全局单例去重）──────────────────────────────
     // 同一会话内所有调用方共享同一次 fetch 结果，避免重复网络请求
     // 错误不会抛出，返回 null 表示获取失败，不影响任何调用方正常使用
+    // force=true：跳过 60 秒复用缓存强制回源（手动「检查更新」用，避免刚部署后
+    // 仍拿到启动时缓存的旧 version.json，出现「已是最新版本」的假象）
     window.CX._versionJsonPromise = null;
     window.CX._versionJsonTimestamp = 0;
-    window.CX.getVersionJson = function() {
+    window.CX.getVersionJson = function(force) {
         var CACHE_TTL = 60 * 1000; // 60秒内复用同一结果
         var now = Date.now();
-        if (window.CX._versionJsonPromise && (now - window.CX._versionJsonTimestamp < CACHE_TTL)) {
+        if (!force && window.CX._versionJsonPromise && (now - window.CX._versionJsonTimestamp < CACHE_TTL)) {
             return window.CX._versionJsonPromise;
         }
         var root = window.CX_ROOT || './';
         window.CX._versionJsonTimestamp = now;
-        window.CX._versionJsonPromise = fetch(root + 'version.json?t=' + now, { cache: 'no-cache' })
+        var p = fetch(root + 'version.json?t=' + now, { cache: 'no-cache' })
             .then(function(r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.json();
@@ -726,12 +728,16 @@
                 return d;
             })
             .catch(function() {
-                // 获取失败时清空 Promise，下次调用可重试
-                window.CX._versionJsonPromise = null;
-                window.CX._versionJsonTimestamp = 0;
+                // 获取失败时清空 Promise，下次调用可重试（仅当自己仍是当前 Promise，
+                // 避免 force 重发后旧请求失败把新请求的缓存清掉）
+                if (window.CX._versionJsonPromise === p) {
+                    window.CX._versionJsonPromise = null;
+                    window.CX._versionJsonTimestamp = 0;
+                }
                 return null;
             });
-        return window.CX._versionJsonPromise;
+        window.CX._versionJsonPromise = p;
+        return p;
     };
 
     // ── PWA 缓存管理（数据缓存版本化，切换桶更新）─────────────────────────
@@ -869,8 +875,34 @@
                 return Promise.all(
                     keys.filter(function(k){
                         return k.indexOf('cx-data-') === 0 && k !== currentBucket;
-                    }).map(function(k){ return caches.delete(k); })
+                    }).map(function(k){ return caches.delete(k).catch(function(){}); })
                 );
+            }).catch(function(){});
+        }
+
+        // 启动自愈：清理历史遗留的旧版数据桶（cx-data-* 孤儿桶）
+        // 为什么必须清：SW 的 caches.match 按缓存桶创建顺序搜索，孤儿旧桶排在当前桶
+        // 之前时会一直优先命中，把新版本的 index.html / JS 一直遮蔽掉——表现为
+        // 「升级成功、检查更新显示已是最新，界面还是老样子」。
+        // 孤儿桶来源：升级中断（写新桶后未删旧桶）、本地存储被清空后重新安装等。
+        // 保护规则：不删 LS_BUCKET / 本地版本对应的当前桶；不删版本号高于本地版本的桶
+        // （可能是另一标签页/进程正在写入的更新新桶）；正在安装/更新时跳过。
+        function sweepStaleBuckets(){
+            if(!('caches' in window) || _installing) return Promise.resolve();
+            var local = getLocalVersion();
+            var cur = null;
+            try { cur = localStorage.getItem(LS_BUCKET) || null; } catch(e) {}
+            var curFromVer = local ? dataCacheName(local) : null;
+            if(!cur && !curFromVer) return Promise.resolve();
+            return caches.keys().then(function(keys){
+                return Promise.all(keys.filter(function(k){
+                    if(k.indexOf('cx-data-') !== 0) return false;
+                    if(k === cur || k === curFromVer) return false;
+                    var v = k.slice(8).replace(/^v/, '');
+                    var localClean = local.replace(/^v/, '');
+                    if(localClean && /^\d+(\.\d+)*$/.test(v) && _compareVer(v, localClean) > 0) return false;
+                    return true;
+                }).map(function(k){ return caches.delete(k).catch(function(){}); }));
             }).catch(function(){});
         }
 
@@ -971,13 +1003,13 @@
                                 // 有失败：删新桶，保留旧桶（半桶会让离线时部分分类不可用）
                                 return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });
                             }
-                            // 全量成功：记录新桶名和版本号，删旧桶
+                            // 全量成功：记录新桶名和版本号，清理所有其它数据桶
+                            // （不只删 LS_BUCKET 记录的上一版：异常中断/本地存储被清空过时
+                            //   可能残留更早的孤儿桶，孤儿桶创建更早会在 SW caches.match 中
+                            //   优先命中并遮蔽新版本资源）
                             try { localStorage.setItem(LS_BUCKET, newBucket); } catch(e) {}
                             setLocalVersion(ver);
-                            if(oldBucket && oldBucket !== newBucket) {
-                                return caches.delete(oldBucket).catch(function(){}).then(function(){ return res; });
-                            }
-                            return res;
+                            return deleteOldBuckets(newBucket).then(function(){ return res; });
                         });
                     });
                 });
@@ -993,6 +1025,8 @@
         function checkOnStartup(){
             var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
             if(!isPwa) return;
+            // 启动自愈：先清掉遗留的旧版数据桶孤儿，避免旧桶持续遮蔽当前版本资源
+            sweepStaleBuckets();
             var local = getLocalVersion();
             // 非首次安装且明确关闭自动检查更新时，跳过网络请求（未设置过 = 默认开启）
             if(local){
@@ -1116,17 +1150,22 @@
             });
         }
 
-        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress, clearShellCaches: clearShellCaches, reloadWithFreshSW: _reloadWithFreshSW };
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress, clearShellCaches: clearShellCaches, reloadWithFreshSW: _reloadWithFreshSW, sweepStaleBuckets: sweepStaleBuckets };
     })();
 
     // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
+    // 顺带清理遗留旧数据桶（checkOnStartup 内也会清一次，幂等；这里覆盖非 standalone 页面）
     (function(){
+        function _bootPwa(){
+            try { window.CX.pwaCache.sweepStaleBuckets(); } catch(e) {}
+            window.CX.pwaCache.checkOnStartup();
+        }
         if(document.readyState==='loading'){
             document.addEventListener('DOMContentLoaded',function(){
-                setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1000);
+                setTimeout(_bootPwa, 1000);
             });
         } else {
-            setTimeout(function(){ window.CX.pwaCache.checkOnStartup(); }, 1000);
+            setTimeout(_bootPwa, 1000);
         }
     })();
 

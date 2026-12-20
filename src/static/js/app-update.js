@@ -1403,7 +1403,7 @@ var blob, downloadUrl;
         statusEl.innerHTML = (currentVersion ? '当前版本: v' + currentVersion + '<br>' : '') + '正在检查远程版本...';
 
         var fetchP = window.CX && window.CX.getVersionJson
-            ? window.CX.getVersionJson()
+            ? window.CX.getVersionJson(true) // 手动检查更新：跳过 60s 复用缓存，强制回源
             : fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
                 .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
         fetchP.then(function(v) {
