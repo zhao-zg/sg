@@ -227,6 +227,7 @@
       mEl._beats = mBeats;
       for (var i = meas.from; i <= meas.to; i++) {
         var built = makeNote(notes[i], sylChars[i], chordMap[i]);
+        built.wrap._beats = (notes[i] && notes[i].d) || 0;
         mEl.appendChild(built.wrap);
         para.noteEls.push(built);
         sysNotes.push(built);
@@ -356,75 +357,67 @@
 
   // ── 整齐节拍分行 ──────────────────────────────────────────────────────────
   /** 全曲统一拍数 T = k×小节拍数 的整行分组（.jp-line 行容器）。
-   *  收集各段落小节单元并测量宽度 → 从 k=4..1 选一个使所有段落都满足
-   *  「除首行（弱起）外每行拍数 == T、末行为满 T 或不足一小节余数」的最大 k
-   *  （单行超宽时自动降 k）；依赖挂载后布局宽度，resize 时重排。 */
+   *  以单个音符为最小排版单位（音符可跨行、小节线随音符位置）：每行按拍数填满 T；
+   *  行首若是弱起（不足一小节拍数），行末继续从后续小节取拍子凑足 T。
+   *  从 k=4..1 选一个使各段落「除末行外净拍数 == T」的违规行占比 ≤30% 的最大 k
+   *  （单行宽度超限时在音符间提前换行，自动降 k）；依赖挂载后布局宽度，resize 时重排。 */
   function layoutAll(paras, timeSig) {
     var barBeats = (timeSig && timeSig.length === 2 && timeSig[1]) ? timeSig[0] * 4 / timeSig[1] : 4;
     if (!(barBeats > 0)) barBeats = 4;
 
+    /** 段落 → 音符/小节线原子序列（.jp-line 与 .jp-m 只是排版壳，递归拆开） */
     function collectPrep(para) {
       var sysEl = para.el;
       var svg = para.svg;
-      var seq = [];
+      var atoms = [];
       (function walk(node) {
         for (var i = 0; i < node.children.length; i++) {
           var ch = node.children[i];
           if (ch === svg) continue;
-          if (ch.classList.contains('jp-line')) walk(ch);
-          else seq.push(ch);
+          if (ch.classList.contains('jp-n')) {
+            atoms.push({ kind: 'note', el: ch, beats: ch._beats || 0,
+                         w: ch.getBoundingClientRect().width });
+          } else if (ch.classList.contains('jp-bar')) {
+            atoms.push({ kind: 'bar', el: ch, beats: 0,
+                         w: ch.getBoundingClientRect().width });
+          } else if (ch.classList.contains('jp-line') || ch.classList.contains('jp-m')) {
+            walk(ch);
+          }
         }
       })(sysEl);
-      if (!seq.length) return null;
-      var cells = [], lead = [];
-      for (var i2 = 0; i2 < seq.length; i2++) {
-        var it = seq[i2];
-        if (it.classList.contains('jp-m')) cells.push({ items: [it], beats: it._beats || 0 });
-        else if (cells.length) cells[cells.length - 1].items.push(it);
-        else lead.push(it);
-      }
-      if (!cells.length) { cells.push({ items: seq.slice(), beats: 0 }); lead = []; }
-      if (lead.length) cells[0].items = lead.concat(cells[0].items);
+      if (!atoms.length) return null;
       var em = parseFloat(win.getComputedStyle(sysEl).fontSize) || 16;
       var GAP = 0.32 * em;
       var W = sysEl.clientWidth || 360;
-      var widths = [];
-      for (var c = 0; c < cells.length; c++) {
-        var w = 0;
-        for (var j = 0; j < cells[c].items.length; j++) w += cells[c].items[j].getBoundingClientRect().width;
-        widths.push(w + GAP * Math.max(0, cells[c].items.length - 1));
-      }
-      return { para: para, sysEl: sysEl, cells: cells, widths: widths, GAP: GAP, W: W };
+      return { para: para, sysEl: sysEl, atoms: atoms, GAP: GAP, W: W };
     }
 
     function packFor(prep, k) {
       var T = k * barBeats;
       var lines = [];
-      var idx = [], beats = 0, w = 0;
-      for (var i = 0; i < prep.cells.length; i++) {
-        var cb = prep.cells[i].beats || 0;
-        var nextW = w + (idx.length ? prep.GAP : 0) + prep.widths[i];
-        if (idx.length && (beats + cb > T + 0.02 || nextW > prep.W)) {
-          lines.push({ idx: idx, beats: beats });
-          idx = []; beats = 0; w = 0;
-          nextW = prep.widths[i];
+      var cur = [], beats = 0, w = 0, lastKind = '';
+      for (var i = 0; i < prep.atoms.length; i++) {
+        var a = prep.atoms[i];
+        // 间距：同一无间隙块（.jp-m）内的相邻音符不加 gap；跨块/小节线之间加 .32em
+        var needGap = cur.length && (a.kind === 'bar' || lastKind === 'bar');
+        var addW = (needGap ? prep.GAP : 0) + a.w;
+        var overBeats = cur.length && beats + a.beats > T + 0.02;
+        // 小节线（0 拍）视为附在前面的内容后，不因宽度把它挤到下一行行首
+        var overWidth = cur.length && a.kind !== 'bar' && w + addW > prep.W + 0.5;
+        if (overBeats || overWidth) {
+          lines.push({ atoms: cur, beats: beats });
+          cur = []; beats = 0; w = 0; lastKind = '';
+          addW = a.w;
         }
-        idx.push(i); beats += cb; w = nextW;
+        cur.push(a); beats += a.beats; w += addW; lastKind = a.kind;
       }
-      if (idx.length) lines.push({ idx: idx, beats: beats });
-      // 整齐度量：非末行与 T 不符的「违规行」数 + 段末整小节余量数（首行真弱起豁免）
-      var pickup = prep.cells.length && (prep.cells[0].beats || 0) < barBeats - 0.05;
+      if (cur.length) lines.push({ atoms: cur, beats: beats });
+      // 整齐度量：除末行外，拍数 != T 的「违规行」数
       var viol = 0;
       for (var li = 0; li < lines.length - 1; li++) {
-        if (li === 0 && pickup) continue;
         if (Math.abs(lines[li].beats - T) > 0.05) viol++;
       }
-      var badTail = 0;
-      if (lines.length) {
-        var lastB = lines[lines.length - 1].beats;
-        if (Math.abs(lastB - T) > 0.05 && lastB >= barBeats - 0.05) badTail = 1;
-      }
-      return { lines: lines, T: T, viol: viol, badTail: badTail };
+      return { lines: lines, T: T, viol: viol };
     }
 
     var preps = [];
@@ -434,10 +427,8 @@
     }
     if (!preps.length) return;
 
-    // 全局 k：优先大 k；接受「违规行 + 段末整小节余量」占总行数 ≤30% 的方案
-    // （个别异常小节/末行略短不影响整体整齐；占比过高时换小 k 换取更均齐）
-    // 30%：增时线按整拍占位后长音小节变宽，部分行只能容纳较少小节，
-    // 适度放宽避免整体退化成每行仅 2 小节（sparse）
+    // 全局 k：优先大 k（每行 4 小节足拍）；接受违规行占总行数 ≤30% 的方案，
+    // 宽度不够或音符异常时换小 k，避免整体退化成每行仅 1-2 小节。
     var chosen = null;
     var bestOk = null;
     for (var k = 4; k >= 1; k--) {
@@ -445,7 +436,7 @@
       for (var p2 = 0; p2 < preps.length; p2++) {
         var r = packFor(preps[p2], k);
         res.push(r);
-        bad += r.viol + r.badTail;
+        bad += r.viol;
         totalL += r.lines.length;
       }
       var ratio = totalL ? bad / totalL : 0;
@@ -460,20 +451,32 @@
       }
     }
 
-    // 应用：重建 DOM 为 .jp-line（保留 svg 为首子节点）
+    // 应用：重建 DOM 为 .jp-line（连续音符合并成 .jp-m，小节线独立成项；保留 svg 为首子节点）
     for (var p3 = 0; p3 < preps.length; p3++) {
       var pr = preps[p3];
       var sysEl2 = pr.sysEl;
       var svg2 = pr.para.svg;
       while (sysEl2.lastChild && sysEl2.lastChild !== svg2) sysEl2.removeChild(sysEl2.lastChild);
       if (svg2 && svg2.parentNode !== sysEl2) sysEl2.insertBefore(svg2, sysEl2.firstChild);
-      var lines = chosen[p3].lines;
-      for (var lx = 0; lx < lines.length; lx++) {
+      var lines2 = chosen[p3].lines;
+      for (var lx = 0; lx < lines2.length; lx++) {
         var lineEl = el('span', 'jp-line');
-        var ids = lines[lx].idx;
-        for (var q = 0; q < ids.length; q++) {
-          var items = pr.cells[ids[q]].items;
-          for (var qq = 0; qq < items.length; qq++) lineEl.appendChild(items[qq]); // 移动节点（保留引用/几何测量）
+        var chunk = null;
+        var lastNote = false;
+        var lats = lines2[lx].atoms;
+        for (var q = 0; q < lats.length; q++) {
+          var a2 = lats[q];
+          if (a2.kind === 'note') {
+            if (!lastNote) {
+              chunk = el('span', 'jp-m');
+              lineEl.appendChild(chunk);
+            }
+            chunk.appendChild(a2.el);
+            lastNote = true;
+          } else {
+            lineEl.appendChild(a2.el);
+            chunk = null; lastNote = false;
+          }
         }
         sysEl2.appendChild(lineEl);
       }
