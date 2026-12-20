@@ -105,6 +105,25 @@ def extract_pdf(path, tpl):
             if best_sim >= 0.84:
                 digits.append({'num': best_num, 'x': (r.x0 + r.x1) / 2, 'y': (r.y0 + r.y1) / 2,
                                'h': r.height, 'w': r.width})
+        # 合并同一 y 上首尾相接（或几乎相接）的水平线段：部分文档的减时线被升号等切成多段
+        hlines.sort(key=lambda s: (s[2], s[0]))
+        clusters = []
+        for seg in hlines:
+            if clusters and abs(clusters[-1]['y'] - seg[2]) <= 0.2:
+                clusters[-1]['segs'].append(seg)
+            else:
+                clusters.append({'y': seg[2], 'segs': [seg]})
+        merged_h = []
+        for cl in clusters:
+            cur = None
+            for x0, x1, sy in sorted(cl['segs'], key=lambda s: s[0]):
+                if cur is not None and x0 - cur[1] <= 0.5:
+                    cur = (cur[0], max(cur[1], x1), cur[2])
+                else:
+                    if cur is not None: merged_h.append(cur)
+                    cur = (x0, x1, sy)
+            if cur is not None: merged_h.append(cur)
+        hlines = merged_h
         # 按 y 聚谱行（相对音符高度容差）
         digits.sort(key=lambda g: g['y'])
         lines = []
@@ -268,7 +287,9 @@ def infer_time(systems):
     bad = 0
     for s in systems:
         notes = s['notes']
-        bounds = sorted(set([0] + [b['at'] for b in s['bars'] if 0 <= b['at'] <= len(notes)] + [len(notes)]))
+        ats = [b['at'] for b in s['bars'] if 0 <= b['at'] <= len(notes)]
+        cnt_at = collections.Counter(ats)
+        bounds = sorted(set([0] + ats + [len(notes)]))
         for i in range(len(bounds) - 1):
             seg = notes[bounds[i]:bounds[i + 1]]
             if not seg: continue
@@ -277,6 +298,8 @@ def infer_time(systems):
                 continue
             if i == len(bounds) - 2 and sm <= beats + 0.01 and bounds[i + 1] == len(notes):
                 continue  # 末小节可短（正常结尾）
+            if sm <= beats + 0.01 and cnt_at.get(bounds[i + 1], 0) >= 2:
+                continue  # 双小节线前的短小节（乐段/尾声收束）
             if abs(sm - beats) < 0.01 or abs(sm - 2 * beats) < 0.02:
                 continue
             bad += 1
