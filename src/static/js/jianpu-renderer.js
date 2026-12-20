@@ -443,11 +443,6 @@
       }
       var para;
       if (!paras.length || !prevOpen || newStanza) {
-        if (newStanza && verseCount > 1) {
-          var stEl = el('div', 'jp-stanza');
-          stEl.appendChild(el('span', 'jp-stanza-no', String(curVerse) + '.'));
-          root.appendChild(stEl);
-        }
         para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [] };
         para.svg = svgEl('svg');
         para.svg.setAttribute('class', 'jp-ov');
@@ -458,6 +453,13 @@
         para = paras[paras.length - 1];
       }
       appendSystem(para, sys);
+      // 多联序号放第一行左边（纯文本，无背景/边框）
+      if (newStanza && verseCount > 1) {
+        var firstLine = para.el.querySelector('.jp-line');
+        if (firstLine) {
+          firstLine.insertBefore(el('span', 'jp-stanza-no', String(curVerse) + '.'), firstLine.firstChild);
+        }
+      }
       prevOpen = !!sys.openEnd;
     }
 
