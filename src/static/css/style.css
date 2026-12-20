@@ -766,7 +766,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    全部取色走主题 tokens（--text/--text-soft/--brand），三主题自动适配；
    尺寸一律 em：随正文 18px 与系统字号缩放。
    结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
-.jp-score{--jp-dot:.18em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
+.jp-score{--jp-dot:.18em;--jp-gutter:1.75em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
 .jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
 /* 和弦档位提示行（非原谱档显示：简化和弦 / 变调夹N品·C调指法 / 已隐藏和弦） */
 .jp-head .jp-chord-note{display:block;margin-top:.55em;font-size:.82em;letter-spacing:.04em;color:var(--text-soft);font-weight:500}
@@ -776,15 +776,18 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-title-seg{font-weight:400}
 .jp-title-seg.jp-title-strong{font-weight:800}
 .jp-no{display:inline-block;margin-right:.45em;color:var(--brand);font-weight:700;letter-spacing:.02em}
-/* 分联序号（逐节展开曲目：多联时每联第一行左边提示 1. 2. ，纯文本无背景/边框） */
-.jp-stanza-no{display:inline-block;color:var(--brand);font-weight:700;margin-right:.3em;letter-spacing:.04em}
+/* 分联序号 / 副字：每行左侧固定标签槽（.jp-row），含标签的段落统一预留缩进，标签垂直对齐；
+   联号仅纯数字（不带点），与副歌起头「副」同列同款 */
 .jp-sys{position:relative;display:block;margin:0 0 1.45em}
+.jp-row{display:flex;align-items:flex-start}
+.jp-row + .jp-row{margin-top:2.05em}
+.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;letter-spacing:.04em;line-height:1.15;white-space:nowrap}
+.jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
 /* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
-.jp-line{display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:center;column-gap:calc(.32em * var(--jp-k,1))}
+.jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:center;column-gap:calc(.32em * var(--jp-k,1))}
 .jp-line > *{flex-shrink:0}
 /* 行内小节线水平间距交给 column-gap，避免自带左右 margin 叠加导致宽度预测偏差 */
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
-.jp-line + .jp-line{margin-top:2.05em}
 .jp-ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .jp-m{display:inline-flex;align-items:flex-start;flex-wrap:nowrap}
 .jp-n{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:calc(1.45em * var(--jp-k,1));flex:0 0 auto}
@@ -827,10 +830,12 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-rd::before,.jp-rd::after{content:'';position:absolute;left:50%;transform:translateX(-50%);width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text)}
 .jp-rd::before{top:.3em}
 .jp-rd::after{bottom:.3em}
-/* 多节歌词文本（白版基底曲目的完整歌词，打包期已转简体） */
+/* 多节歌词文本（白版基底曲目的完整歌词，打包期已转简体）；联号与「副」标签同列垂直对齐，
+   歌词正文（含折行）统一缩进到标签右侧 */
 .jp-vts{margin:1.1em .3em 0;font-size:.82em;color:var(--text-soft);line-height:1.85}
-.jp-vt{margin:0 0 .5em}
-.jp-vt b{color:var(--brand);font-weight:700;margin-right:.45em}
-.jp-vt-no{display:inline-block;min-width:1.4em}
+.jp-vt{display:flex;align-items:flex-start;margin:0 0 .5em}
+.jp-vt b{flex:0 0 auto;color:var(--brand);font-weight:700;margin-right:.45em;min-width:1.4em}
+.jp-vt-text{flex:1 1 auto;min-width:0}
+.jp-vt-no{display:inline-block}
 .jp-vt-fu-label{margin-top:.15em}
-.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.4em}
+.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.85em}

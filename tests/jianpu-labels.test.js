@@ -1,0 +1,61 @@
+'use strict';
+/* 简谱渲染：左侧联号 / 副字标签与缩进（DOM 回归）
+ * 运行：node --test tests/jianpu-labels.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..');
+const RENDERER = path.join(ROOT, 'src', 'static', 'js', 'jianpu-renderer.js');
+const DATA_DIR = path.join(ROOT, 'src', 'static', 'jianpu');
+
+function renderSong(data) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="host" style="width:420px"></div></body></html>',
+    { runScripts: 'outside-only', pretendToBeVisual: true });
+  const win = dom.window;
+  win.eval(fs.readFileSync(RENDERER, 'utf8'));
+  win.CXJianpu.render(win.document.getElementById('host'), data, { chordMode: 'full' });
+  return win.document;
+}
+
+function loadSong(id) {
+  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, id + '.json'), 'utf8'));
+}
+
+test('多联曲：联号不带点、副字移到左侧标签列（d024）', () => {
+  const data = loadSong('d/024');
+  const doc = renderSong(data);
+  const labels = Array.from(doc.querySelectorAll('.jp-line-label')).map((e) => e.textContent);
+  assert.deepEqual(labels, ['1', '', '', '', '副', '', '2', '', '', '', '副', '', '3', '', '', '', '副', '']);
+  assert.ok(labels.every((t) => t.indexOf('.') < 0));
+  assert.equal(doc.querySelectorAll('.jp-row').length, data.systems.length);
+  assert.equal(doc.querySelectorAll('.jp-sys.jp-has-gutter').length, 3);
+  // 歌词里不再出现「副」字
+  const sylTexts = Array.from(doc.querySelectorAll('.jp-syl')).map((e) => e.textContent).join('');
+  assert.equal(sylTexts.indexOf('副'), -1);
+});
+
+test('旧数据 syls 内嵌「副」也剥离并显示为左侧标签', () => {
+  const data = loadSong('d/024');
+  const sys = data.systems[4];
+  delete sys.chorus;
+  sys.syls.unshift({ c: '副', i: 0 });
+  const doc = renderSong(data);
+  const labels = Array.from(doc.querySelectorAll('.jp-line-label')).map((e) => e.textContent);
+  assert.equal(labels[4], '副');
+  const sylTexts = Array.from(doc.querySelectorAll('.jp-syl')).map((e) => e.textContent).join('');
+  assert.equal(sylTexts.indexOf('副'), -1);
+});
+
+test('多节歌词文本：联号无点，正文包在独立文本列（b018）', () => {
+  const doc = renderSong(loadSong('b/018'));
+  const nums = Array.from(doc.querySelectorAll('.jp-vts .jp-vt > b')).map((e) => e.textContent);
+  assert.ok(nums.length > 0);
+  assert.ok(nums.includes('1'));
+  assert.ok(nums.includes('副'));
+  assert.ok(nums.every((t) => t.slice(-1) !== '.'));
+  assert.ok(doc.querySelectorAll('.jp-vt-text').length > 0);
+});

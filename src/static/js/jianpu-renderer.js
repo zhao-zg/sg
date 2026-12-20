@@ -398,8 +398,8 @@
 
   // ── 系统 → 段落 ──────────────────────────────────────────────────────────
 
-  /** 把一个系统追加进段落（含小节切分 / 覆盖层规格收集） */
-  function appendSystem(para, sys, chordCtx) {
+  /** 把一个系统追加进段落（含小节切分 / 覆盖层规格收集）；label=左侧联号/副字标签 */
+  function appendSystem(para, sys, chordCtx, label) {
     var notes = sys.notes || [];
     var base = para.noteEls.length;
     chordCtx = chordCtx || { mode: 'full', capo: 0 };
@@ -414,12 +414,16 @@
       if (chordText) chordMap[ck] = chordText;
     }
 
-    // 歌词字按索引拼接
+    // 歌词字按索引拼接（兼容旧数据：蓝版谱面的「副」标记不算歌词）
     var sylChars = {};
     for (var sk in sylMap) {
       var chars = '';
-      for (var sc = 0; sc < sylMap[sk].length; sc++) chars += sylMap[sk][sc].c || '';
-      sylChars[sk] = chars;
+      for (var sc = 0; sc < sylMap[sk].length; sc++) {
+        var ch0 = sylMap[sk][sc].c || '';
+        if (ch0 === '\u526F') continue;
+        chars += ch0;
+      }
+      if (chars) sylChars[sk] = chars;
     }
 
     var split = splitMeasures(sys);
@@ -446,7 +450,13 @@
         for (var b = 0; b < meas.bars.length; b++) lineEl.appendChild(makeBar(meas.bars[b].t));
       }
     }
-    para.el.appendChild(lineEl);
+    // 行结构：左侧标签格（联号/副字，垂直对齐缩进）+ 谱面行
+    var rowEl = el('span', 'jp-row');
+    var labelEl = el('span', 'jp-line-label', label || '');
+    rowEl.appendChild(labelEl);
+    rowEl.appendChild(lineEl);
+    para.el.appendChild(rowEl);
+    if (label) para.hasLabel = true;
 
     // ── 覆盖层规格（索引 = 段内全局，跨系统累加 base）──
     // 延音/连线弧
@@ -665,7 +675,7 @@
       }
       var para;
       if (!paras.length || !prevOpen || newStanza) {
-        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [] };
+        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false };
         para.svg = svgEl('svg');
         para.svg.setAttribute('class', 'jp-ov');
         para.el.appendChild(para.svg);
@@ -674,15 +684,22 @@
       } else {
         para = paras[paras.length - 1];
       }
-      appendSystem(para, sys, chordCtx);
-      // 多联序号放第一行左边（纯文本，无背景/边框）
-      if (newStanza && verseCount > 1) {
-        var firstLine = para.el.querySelector('.jp-line');
-        if (firstLine) {
-          firstLine.insertBefore(el('span', 'jp-stanza-no', String(curVerse) + '.'), firstLine.firstChild);
+      // 左侧标签：联号（仅多联时显示，不带圆点）或副歌起头的「副」（优先后者，正常不会同时出现）
+      var sysHasFu = !!sys.chorus;
+      if (!sysHasFu && sys.syls) {
+        for (var fi = 0; fi < sys.syls.length; fi++) {
+          if (sys.syls[fi] && sys.syls[fi].c === '\u526F') { sysHasFu = true; break; }
         }
       }
+      var lineLabel = '';
+      if (sysHasFu) lineLabel = '\u526F';
+      else if (newStanza && verseCount > 1) lineLabel = String(curVerse);
+      appendSystem(para, sys, chordCtx, lineLabel);
       prevOpen = !!sys.openEnd;
+    }
+    // 含左侧标签的段落统一预留标签槽，保证各行谱面缩进一致、标签垂直对齐
+    for (var pi = 0; pi < paras.length; pi++) {
+      if (paras[pi].hasLabel) paras[pi].el.className += ' jp-has-gutter';
     }
 
     // 多节歌词文本（白版常见；蓝版通常为空）
@@ -699,12 +716,12 @@
         vtWrap.appendChild(fuLabel);
         // 副歌歌词缩进
         var fuText = el('p', 'jp-vt jp-vt-fu-text');
-        fuText.appendChild(document.createTextNode(chorusText));
+        fuText.appendChild(el('span', 'jp-vt-text', chorusText));
         vtWrap.appendChild(fuText);
       };
       for (var vi = 0; vi < vts.length; vi++) {
         var vt = vts[vi];
-        var label = vt.verse ? String(vt.verse) + '.' :
+        var label = vt.verse ? String(vt.verse) :
                     (vt.page !== undefined ? '\u9875' + vt.page : '');
         var text = vt.text || '';
         var p = el('p', 'jp-vt');
@@ -712,15 +729,15 @@
         // 旧数据兼容：文本内嵌「副」时按副歌拆分
         var fuIdx = text.indexOf('\u526F');
         if (vt.chorus != null && choruses[vt.chorus] != null) {
-          p.appendChild(document.createTextNode(text));
+          p.appendChild(el('span', 'jp-vt-text', text));
           vtWrap.appendChild(p);
           addFu(choruses[vt.chorus]);
         } else if (fuIdx >= 0) {
-          if (fuIdx > 0) p.appendChild(document.createTextNode(text.slice(0, fuIdx)));
+          if (fuIdx > 0) p.appendChild(el('span', 'jp-vt-text', text.slice(0, fuIdx)));
           vtWrap.appendChild(p);
           addFu(text.slice(fuIdx + 1));
         } else {
-          p.appendChild(document.createTextNode(text));
+          p.appendChild(el('span', 'jp-vt-text', text));
           vtWrap.appendChild(p);
         }
       }
@@ -757,15 +774,17 @@
           var line = lines[li];
           line.style.fontSize = '';
           line.style.setProperty('--jp-k', '1');
-          if (lineContentWidth(line) <= W + 0.5) continue;
+          // 行可用宽度：优先用行自身宽度（含左侧标签槽后的剩余宽度）
+          var lineW = line.clientWidth || (W - (paras[i].hasLabel ? 32 : 0));
+          if (lineContentWidth(line) <= lineW + 0.5) continue;
           // 先按 --jp-k 同步收紧行内间距（音符格最小宽/增时线格宽/行内 gap），
           // 仍放不下再等比缩小字号
           line.style.setProperty('--jp-k', '0.66');
           var fs = baseFs;
           for (var pass = 0; pass < 3; pass++) {
             var cw = lineContentWidth(line);
-            if (cw <= W + 0.5) break;
-            fs = fs * (W / cw);
+            if (cw <= lineW + 0.5) break;
+            fs = fs * (lineW / cw);
             line.style.fontSize = fs + 'px';
           }
         }

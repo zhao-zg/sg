@@ -132,7 +132,20 @@ def slim_systems(j, time):
         if s.get('bars'):
             ns['bars'] = s['bars']
         if s.get('syls'):
-            ns['syls'] = [{'c': t2s(y['c']), 'i': y['i']} for y in s['syls']]
+            # 「副」是蓝版谱面上的副歌起头标记，不算歌词字：剥离后转成系统级 chorus 标记
+            cleaned = []
+            has_fu = False
+            for y in s['syls']:
+                if y.get('c') == '副':
+                    has_fu = True
+                    continue
+                cleaned.append({'c': t2s(y['c']), 'i': y['i']})
+            if cleaned:
+                ns['syls'] = cleaned
+            if has_fu:
+                ns['chorus'] = True
+        elif s.get('chorus'):
+            ns['chorus'] = True
         for k in ('slurs', 'marks', 'chords'):
             if s.get(k):
                 ns[k] = s[k]
@@ -340,6 +353,23 @@ def pitch_seq(syss):
     """系统列表的音高序列 [(n,o)]（判断两版/各节内容是否同一旋律）"""
     return [(n.get('n', 0), n.get('o', 0) or 0)
             for s in syss for n in (s.get('notes') or [])]
+
+
+def fill_empty_chord_systems(systems):
+    """空和弦系统按音高序列复用同曲已有和弦（修复重复段映射漏挂，如 b017/b126/d188）"""
+    sources = {}
+    for i, s in enumerate(systems):
+        if s.get('chords') and s.get('notes'):
+            k = tuple(pitch_seq([s]))
+            sources.setdefault(k, i)
+    if not sources:
+        return
+    for s in systems:
+        if s.get('chords') or not s.get('notes'):
+            continue
+        src = sources.get(tuple(pitch_seq([s])))
+        if src is not None:
+            s['chords'] = [dict(c) for c in systems[src]['chords']]
 
 
 def stanza_groups(syss):
@@ -705,6 +735,7 @@ def build_letter(letter):
             verse_texts = slim_verse_texts(wj) or None
             n_white_only += 1
         label_stanzas(systems)
+        fill_empty_chord_systems(systems)
         choruses = None
         if verse_texts:
             verse_texts, choruses = split_verse_choruses(verse_texts)
