@@ -71,7 +71,9 @@ SONGS_DIR = ROOT / 'src' / 'static' / 'songs'
 OUT_DIR = ROOT / 'src' / 'static' / 'jianpu'
 
 LETTER_MAP = {'d': '大本', 'b': '补充本', 'x': '新歌颂咏',
-              'q': '青年诗歌', 'e': '儿童诗歌', 'c': '唱诗人'}
+              'q': '青年诗歌', 'e': '儿童诗歌', 'c': '唱诗人',
+              # 个人收集类（仅部分曲目有可解析蓝版 PDF，缺失时自动跳过）
+              'xuanji': '唱诗人选辑', 'tehui': '特会标语诗歌', 'biye': '毕业诗歌'}
 # 白版参与合并的全部书（实际生效由 decodable 过滤决定：
 # d/e/q/c 的白版多为扫描/矢量绘图页，天然回落蓝版基底）
 WHITE_LETTERS = {'d', 'b', 'x', 'q', 'e', 'c'}
