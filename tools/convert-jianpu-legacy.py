@@ -57,8 +57,20 @@ def extract_pdf(path, tpl):
             if len(xs) == 0: return None
             return sub[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         digits, dots, hlines, vlines = [], [], [], []
+        arcs, glyphs, sharps = [], [], []
         for d in pg.get_drawings():
             r = d['rect']
+            kinds = [it[0] for it in d.get('items', [])]
+            # 三连音弧线（纯曲线、很矮、较宽）与小标记字形（如弧上方的「3」）
+            if kinds and all(k == 'c' for k in kinds) and r.height <= 5.5 and r.width >= 12:
+                arcs.append((r.x0, r.x1, r.y0, r.y1))
+            if 3 <= r.width <= 5.5 and 5 <= r.height <= 8.5:
+                glyphs.append(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))
+            # 音符前的升号「♯」：纯直线绘制、黑色填充、比音符数字略高
+            fill = d.get('fill')
+            if kinds and set(kinds) == {'l'} and len(kinds) >= 20 and 3.8 <= r.width <= 7 \
+                    and 9 <= r.height <= 14.5 and fill is not None and sum(fill) < 1.2:
+                sharps.append(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))
             # 水平细线（减时线/增时线/长连线）收集每个 line 段
             if r.height < 2 and r.width > 1.5:
                 segs = []
@@ -105,7 +117,7 @@ def extract_pdf(path, tpl):
                     break
             else:
                 lines.append({'y': g['y'], 'gs': [g]})
-        markers, syl_chars = [], []
+        markers, syl_chars, tri_chars = [], [], []
         for b in pg.get_text('rawdict')['blocks']:
             if b.get('type') != 0: continue
             for l in b.get('lines', []):
@@ -116,6 +128,7 @@ def extract_pdf(path, tpl):
                         if ch in BAR_CH: markers.append(('bar', x, y))
                         elif ch in DOT_CH: markers.append(('dot', x, y))
                         elif ch in HOLD_CH: markers.append(('hold', x, y))
+                        elif ch == '3' and s.get('size', 0) < 12: tri_chars.append((x, y))
                         elif CJK_RE.match(ch):
                             syl_chars.append((ch, x, y))
         for line in sorted(lines, key=lambda l: l['y']):
@@ -124,8 +137,28 @@ def extract_pdf(path, tpl):
             ly = sum(g['y'] for g in gs) / len(gs)
             nh = sorted(g['h'] for g in gs)[len(gs) // 2]
             nw = sorted(g['w'] for g in gs)[len(gs) // 2]
+            # 升号「♯」归属：位于音符数字左侧、紧邻该音符
+            acc_map = {}
+            for acx, acy in sharps:
+                if abs(acy - ly) > 0.7 * nh: continue
+                cand = [(g['x'] - acx, i) for i, g in enumerate(gs)
+                        if 0.25 * nh <= g['x'] - acx <= 2.4 * nh]
+                if cand:
+                    bdx, bi = min(cand)
+                    if bi not in acc_map or bdx < acc_map[bi]: acc_map[bi] = bdx
             lm = [m for m in markers if abs(m[2] - ly) <= 1.6 * nh]
             dm = [0] * len(gs); hd = [0] * len(gs)
+            # 三连音：位于谱行上方的弧线 + 弧心上方「3」小标记 + 弧线恰好覆盖 3 个音符
+            trip_set = set()
+            for ax0, ax1, ay0, ay1 in arcs:
+                if not (ly - 2.4 * nh <= ay1 and ay0 <= ly - 0.35 * nh): continue
+                acx = (ax0 + ax1) / 2
+                has3 = any(abs(gx - acx) <= 0.8 * nh and ay0 - 1.3 * nh <= gy <= ay0 + 0.35 * nh
+                           for gx, gy in glyphs + tri_chars)
+                if not has3: continue
+                tix = [i for i, g in enumerate(gs) if ax0 - 0.45 * nh <= g['x'] <= ax1 + 0.45 * nh]
+                if len(tix) == 3:
+                    trip_set.update(tix)
             text_bars = [m for m in lm if m[0] == 'bar']
             bars = []
             if text_bars:
@@ -182,11 +215,14 @@ def extract_pdf(path, tpl):
                         elif dy > ly + 0.25 * nh: o = -1
                 base = {0: 1.0, 1: 0.5, 2: 0.25}.get(u, 1.0)
                 d = base * (1.5 if dm[idx] else 1.0) + hd[idx] * 1.0
+                if idx in trip_set: d = d * 2.0 / 3.0
                 rec = {'n': g['num'], 'd': round(d, 3)}
                 if o: rec['o'] = o
                 if u: rec['u'] = u
                 if dm[idx]: rec['dot'] = 1
                 if hd[idx]: rec['hold'] = hd[idx]
+                if idx in trip_set: rec['trip'] = 1
+                if idx in acc_map and g['num'] != 0: rec['acc'] = '#'
                 notes.append(rec)
             sraw = []
             first_x = min(g['x'] for g in gs)

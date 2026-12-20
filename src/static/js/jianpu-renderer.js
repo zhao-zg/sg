@@ -485,9 +485,17 @@
       var isTrip = ti < notes.length && notes[ti] && notes[ti].trip;
       if (isTrip && runStart < 0) runStart = ti;
       if (!isTrip && runStart >= 0) {
-        if (ti - 1 > runStart) {
-          para.overlays.push({ type: 'trip',
-            a: base + runStart, b: base + ti - 1 });
+        var runLen = ti - runStart;
+        if (runLen > 1) {
+          if (runLen % 3 === 0) {
+            // 相邻多组三连音（6/9…个连续 trip 音符）：按 3 个一组分别画括号
+            for (var rs = runStart; rs < ti; rs += 3) {
+              para.overlays.push({ type: 'trip', a: base + rs, b: base + rs + 2 });
+            }
+          } else {
+            para.overlays.push({ type: 'trip',
+              a: base + runStart, b: base + ti - 1 });
+          }
         }
         runStart = -1;
       }
