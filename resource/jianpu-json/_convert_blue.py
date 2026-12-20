@@ -272,7 +272,10 @@ def parse_pdf(path):
                 arcs, marks = [], []
                 cur = None
                 for g, x0, y0, x1, y1 in sorted(chars, key=lambda c: c[1]):
-                    if g in ('z', 'c', 'Z', 'hyphen', 'M', 'C'):
+                    if g in ('z', 'c', 'Z', 'M', 'C'):
+                        # 弧段间隔过大说明是另一条弧，不能拼成一条
+                        if cur is not None and x0 - cur[1] > adh * 1.5:
+                            arcs.append(tuple(cur)); cur = None
                         if cur is None:
                             cur = [x0, x1, [g]]
                         else:
@@ -281,7 +284,11 @@ def parse_pdf(path):
                     else:
                         if cur:
                             arcs.append(tuple(cur)); cur = None
-                        if g not in ('space', 'd', 'glyph00002'):
+                        if g == 'hyphen':
+                            # SimpMusic Accent 的 U+F02D 字形名为 hyphen，视觉是
+                            # 自由延长记号（「小眼睛」：上弧+圆点），不是连音弧段
+                            marks.append(('ferm', (x0+x1)/2))
+                        elif g not in ('space', 'd', 'glyph00002'):
                             marks.append((g, (x0+x1)/2))
                 if cur:
                     arcs.append(tuple(cur))
@@ -303,15 +310,22 @@ def parse_pdf(path):
                         if s['page'] == pno+1:
                             dd = abs(s['y'] - ymid)
                             if dd < bd: bd, tgt = dd, s
-                    ent = {'g': g, 'x': round(x,1)}
                     if tgt is not None and bd <= tgt['dh']*3.2:
                         best, bdx = None, 1e18
                         for i, n in enumerate(tgt['notes']):
                             if abs(n['x'] - x) < bdx: bdx, best = abs(n['x'] - x), i
                         if best is not None:
-                            ent['i'] = best
-                        tgt.setdefault('marks', []).append(ent)
-                    else:
+                            if g == 'ferm':
+                                # 自由延长记号挂到音符上（渲染器读 note.mk）
+                                if bdx <= tgt['dh'] * 2.0:
+                                    note = tgt['notes'][best]
+                                    mk = note.setdefault('mk', [])
+                                    if 'ferm' not in mk:
+                                        mk.append('ferm')
+                            else:
+                                ent = {'g': g, 'x': round(x,1), 'i': best}
+                                tgt.setdefault('marks', []).append(ent)
+                    elif g != 'ferm':
                         song['qc']['flags'].append('accent_orphan:' + g)
         # 头部文本（调号/拍号区）
         for blk in doc[pno].get_text('rawdict')['blocks']:

@@ -312,6 +312,20 @@ def stanza_groups(syss):
     return None
 
 
+def label_stanzas(systems):
+    """无 verse 的多节曲：按音高重复周期推断节分组并写入 verse=1..N。
+    蓝版只在「每页重印旋律」时写 verse；像 d/005 这样同页印出两节歌词的曲目
+    没有节号，这里补上，渲染器即可显示 1. / 2. 节序号标识。"""
+    if not systems or any(s.get('verse') is not None for s in systems):
+        return
+    groups = stanza_groups(systems)
+    if not groups or len(groups) < 2:
+        return
+    for vi, (_label, idxs) in enumerate(groups, 1):
+        for i in idxs:
+            systems[i]['verse'] = vi
+
+
 def expand_white_over_stanzas(bsys, wsys, groups):
     """以白版谱面为内容、蓝版逐节展开为排版：
     前提是蓝版每一节的音高序列都与白版单遍音高序列完全相同（内容其实重复）。
@@ -343,6 +357,15 @@ def expand_white_over_stanzas(bsys, wsys, groups):
             k = len(src.get('notes') or [])
             ns = dict(src)                     # 浅拷贝：保留蓝版排版字段
             ns['notes'] = copy.deepcopy(wnotes[cur:cur + k])
+            # 白版音符序列与蓝版逐音对应：保留蓝版识别出的音符标注（如自由延长记号）
+            src_notes = src.get('notes') or []
+            for j in range(min(k, len(src_notes))):
+                bmk = src_notes[j].get('mk')
+                if bmk:
+                    wmk = ns['notes'][j].setdefault('mk', [])
+                    for m in bmk:
+                        if m not in wmk:
+                            wmk.append(m)
             bars = []
             for bnd, typ in wbars:
                 if cur < bnd <= cur + k:
@@ -601,6 +624,7 @@ def build_letter(letter):
             systems = slim_systems(wj, tm)
             verse_texts = slim_verse_texts(wj) or None
             n_white_only += 1
+        label_stanzas(systems)
         obj = {'v': 4, 'book': book, 'no': key, 'meta': meta, 'systems': systems}
         if verse_texts:
             obj['verseTexts'] = verse_texts

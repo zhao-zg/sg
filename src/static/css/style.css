@@ -774,7 +774,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-title-seg.jp-title-strong{font-weight:800}
 .jp-no{display:inline-block;margin-right:.45em;color:var(--brand);font-weight:700;letter-spacing:.02em}
 /* 分联序号标识（逐节展开曲目：多联时每联开头提示 1. 2. ） */
-.jp-stanza{text-align:center;margin:.35em 0 .55em;font-size:.82em;line-height:1}
+.jp-stanza{text-align:center;margin:.35em 0 2em;font-size:.82em;line-height:1}
 .jp-stanza-no{display:inline-block;padding:.12em .62em;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--brand);font-weight:700;letter-spacing:.04em}
 .jp-sys{position:relative;display:block;margin:0 0 1.45em}
 /* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
@@ -789,7 +789,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 /* 谱面主体固定高度：以「有低音点+减时线」为标准预留，保证下方歌词全部水平对齐 */
 .jp-body{display:flex;flex-direction:column;align-items:center;align-self:stretch;min-height:1.85em}
 /* 上方标注（和弦/停留号/房子号）——绝对定位，底部锚定在数字上方（避开高音点），不参与行高 */
-.jp-abv{position:absolute;top:-1.5em;height:1.12em;left:.725em;transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.05em;white-space:nowrap;z-index:1;line-height:1.2}
+.jp-abv{position:absolute;top:-1.5em;height:1.12em;left:calc(.725em * var(--jp-k,1));transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.05em;white-space:nowrap;z-index:1;line-height:1.2}
 .jp-ch{font-size:.5em;font-weight:600;color:var(--brand);letter-spacing:.02em}
 /* 自由延长记号（「小眼睛」：上弧 + 下方圆点；圆点尺寸统一走 --jp-dot） */
 .jp-ferm{position:relative;display:block;width:.78em;height:.5em;flex:0 0 auto}
@@ -798,7 +798,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-endl{font-size:.48em;font-weight:600;border-top:.055em solid var(--text);padding:.05em .3em 0;line-height:1.3}
 /* 八度点：高音点在数字上方（绝对定位，数字行顶对齐不参与行高），低音点在减时线下方；
    圆点由 CSS 绘制（比原字体字形更清晰可辨） */
-.jp-oct-hi{position:absolute;left:.725em;bottom:calc(100% + .05em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
+.jp-oct-hi{position:absolute;left:calc(.725em * var(--jp-k,1));bottom:calc(100% + .05em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
 .jp-oct-lo{display:flex;flex-direction:column-reverse;align-items:center;gap:.05em;margin-top:.06em}
 .jp-oct-hi i,.jp-oct-lo i{display:block;width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text);font-style:normal}
 /* 数字行：临时记号 + 数字 + 附点 + 增时线 */
