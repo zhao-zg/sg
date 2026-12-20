@@ -76,7 +76,7 @@ LETTER_MAP = {'d': '大本', 'b': '补充本', 'x': '新歌颂咏',
               'xuanji': '唱诗人选辑', 'tehui': '特会标语诗歌', 'biye': '毕业诗歌'}
 # 白版参与合并的全部书（实际生效由 decodable 过滤决定：
 # d/e/q/c 的白版多为扫描/矢量绘图页，天然回落蓝版基底）
-WHITE_LETTERS = {'d', 'b', 'x', 'q', 'e', 'c'}
+WHITE_LETTERS = {'d', 'b', 'x', 'q', 'e', 'c', 'xuanji', 'biye'}
 
 
 def canon(stem):
