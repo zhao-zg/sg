@@ -9,7 +9,9 @@
              vt.chorus 为 choruses 下标：同曲多联可共用一段副歌，也可各用不同副歌）
            兼容 v3 {editions:{blue,white}} 与 v2 单谱面
      opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
-   数据契约（见 tools/pack-jianpu.py）：
+     opts.chordMode 和弦档位：'full'（默认，原谱）| 'easy'（简化三和弦）|
+                    'capo'（自动转 C/G 好按指法 + 变调夹提示）| 'off'（隐藏和弦）
+    数据契约（见 tools/pack-jianpu.py）：
      meta{key,mode,time,timeInferred,title,ref}
      systems[]{verse,repeatOf,openEnd,notes,bars,syls,slurs,marks,chords}
        notes[]{n,o,u,d,dot,hold,r,acc,trip,mk:[ferm|endN]}   n:0-7，o:±八度，u:减时线，hold:增时线
@@ -114,6 +116,196 @@
     return { leading: leading, measures: measures };
   }
 
+  // ── 和弦档位转换（原谱 / 简化 / 简单指法 / 隐藏）─────────────────────────
+  // 纯函数实现，便于单测；只影响和弦文本，不改动谱面音符与简谱调号。
+  // 简单指法：先判定每首曲子和弦实际书写调（部分白版已预先转成 C/G 指法），
+  // 再统一转成 C/G 开放调指法并给出变调夹品数；顺带修复文本版白谱丢失的降号。
+
+  var CHORD_MODES = { full: 1, easy: 1, capo: 1, off: 1 };
+  // 半音拼写表（转调后的指法和弦名；C/G 开放调通用）
+  var PITCH_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  var NOTE_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+  // 大调各音级默认和弦性质（0 I 大、2 ii 小、4 iii 小、5 IV 大、7 V 大、9 vi 小、11 vii 减）
+  var DEGREE_QUALITY = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm', 11: 'dim' };
+  // 常见非调内借用和弦音级（相对主音半音）：bVII、II、VI、III、bVI
+  var BORROW_DEGREES = [10, 2, 9, 4, 8];
+  // 含降号的调号（bD/bE/F/bF/bA/bB）：文本版白谱里独立排版的 ♭ 常被漏抓，可按调内音修复
+  var FLAT_KEY_PCS = { 1: 1, 3: 1, 5: 1, 6: 1, 8: 1, 10: 1 };
+
+  /** 调号 → 主音半音（C=0…B=11），支持 'bE' / 'Eb' / '♭E' / '#C' / 'C#'；非法返回 -1 */
+  function keyPcOf(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    s = s.replace(/\u266d/g, 'b').replace(/\u266f/g, '#');
+    var m = /^([#b]?)([A-Ga-g])$/.exec(s);
+    var acc = '', note = '';
+    if (m) { acc = m[1]; note = m[2]; }
+    else {
+      m = /^([A-Ga-g])([#b]?)$/.exec(s);
+      if (!m) return -1;
+      note = m[1]; acc = m[2];
+    }
+    var semi = NOTE_SEMI[note.toUpperCase()];
+    if (acc === '#') semi += 1;
+    else if (acc === 'b') semi -= 1;
+    return ((semi % 12) + 12) % 12;
+  }
+
+  /** 大调音阶集合表（调内半音 → 1），避免依赖 ES6 Set */
+  function scaleSet(kPc) {
+    var s = {};
+    for (var i = 0; i < MAJOR_SCALE.length; i++) s[(kPc + MAJOR_SCALE[i]) % 12] = 1;
+    return s;
+  }
+
+  function inNumList(list, v) {
+    for (var i = 0; i < list.length; i++) if (list[i] === v) return true;
+    return false;
+  }
+
+  /** 修复降号丢失：仅自然根音、非调内、降半音后落在调内时（E→Eb、B→Bb、A→Ab…） */
+  function repairFlatRoot(p, kPc) {
+    if (!p || /[#b]/.test(p.root)) return p;
+    if (!FLAT_KEY_PCS[kPc]) return p;
+    var scale = scaleSet(kPc);
+    if (scale[p.pc]) return p;
+    var lower = (p.pc + 11) % 12;
+    if (!scale[lower]) return p;
+    return { root: p.root + 'b', pc: lower, minor: p.minor };
+  }
+
+  /** 解析单个和弦记号 → {root:'C#', minor:false}；噪声（4/4、7、m、Fine、>…）返回 null */
+  function parseChordToken(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return null;
+    var pOpen = s.indexOf('(');
+    if (pOpen >= 0) {
+      s = s.slice(0, pOpen).trim();   // 括号补充取主体（A(7)→A、Fm(Em)→Fm；纯括号视为噪声）
+      if (!s) return null;
+    }
+    var sl = s.indexOf('/');
+    if (sl > 0) s = s.slice(0, sl).trim();  // 斜杠低音取斜杠前（F/A→F）
+    var m = /^([A-G])([#b]?)(.*)$/.exec(s);
+    if (!m) return null;
+    var rest = m[3];
+    var nx = rest.search(/[A-G]/);
+    if (nx >= 0) rest = rest.slice(0, nx); // 串联多和弦（AmD7/CG7C）只取第一个
+    // 严格性质白名单：非法残留（如 Fine 的 "ine"）判为噪声
+    if (!/^(?:m(?:aj|in)?|M)?(?:dim|aug|sus[0-9]{0,2}|add[0-9]+|[0-9]{1,2}(?:[b#][0-9]+)?|[b#][0-9]+|\+)*$/.test(rest)) return null;
+    var minor = rest.charAt(0) === 'm' && rest.charAt(1) !== 'a'; // m/m7/min…（maj 除外）
+    if (/^dim/.test(rest)) minor = true; // 减三和弦归到最近的小三和弦
+    var root = m[1] + m[2];
+    var semi = NOTE_SEMI[m[1]] + (m[2] === '#' ? 1 : (m[2] === 'b' ? -1 : 0));
+    return { root: root, pc: ((semi % 12) + 12) % 12, minor: minor };
+  }
+
+  /** 评估候选书写调：c = 变调夹品数（书写和弦音高 + c = 实际音高）；返回匹配得分 */
+  function evalCapoCandidate(occ, soundingPc, c) {
+    var kcPc = ((soundingPc - c) % 12 + 12) % 12;
+    var kfitTotal = 0, exact = 0, rootIn = 0, borrow = 0, non = 0, mt = 0, mm = 0;
+    for (var i = 0; i < occ.length; i++) {
+      var p = parseChordToken(occ[i].raw);
+      if (!p) continue;
+      p = repairFlatRoot(p, kcPc);
+      kfitTotal++;
+      var rel = ((p.pc - kcPc) % 12 + 12) % 12;
+      var want = DEGREE_QUALITY[rel];
+      if ((want === 'M' && !p.minor) || (want === 'm' && p.minor)) { exact++; rootIn++; }
+      else if (want) { rootIn++; }
+      else if (!p.minor && inNumList(BORROW_DEGREES, rel)) { borrow++; }
+      else { non++; }
+      // 旋律音匹配：和弦实际根音 + 和弦三度/五度是否包含该处简谱旋律音
+      if (occ[i].mel != null) {
+        mt++;
+        var actualPc = (p.pc + c) % 12;
+        var t1 = actualPc, t2 = (actualPc + (p.minor ? 3 : 4)) % 12, t3 = (actualPc + 7) % 12;
+        if (occ[i].mel === t1 || occ[i].mel === t2 || occ[i].mel === t3) mm++;
+      }
+    }
+    var kfit = kfitTotal ? (exact + borrow * 0.45 + (rootIn - exact) * 0.3 - non * 0.1) / kfitTotal : 0;
+    var mfit = mt ? mm / mt : 0;
+    return { c: c, kcPc: kcPc, total: 0.55 * mfit + 0.45 * kfit };
+  }
+
+  /** 分析整曲和弦 → 简单指法上下文（capo 档渲染期调用；纯函数，便于单测） */
+  function buildCapoCtx(ed, metaInput) {
+    var meta = metaInput || {};
+    var S = keyPcOf(meta.key);
+    if (S < 0) return { mode: 'capo', fallback: true };
+    if ((meta.mode || '大调') !== '大调') return { mode: 'capo', fallback: true }; // 小调暂不转调，仅简化
+    var occ = [];
+    var systems = (ed && ed.systems) || [];
+    for (var si = 0; si < systems.length; si++) {
+      var sys = systems[si];
+      var notes = sys.notes || [];
+      var chords = sys.chords || [];
+      for (var ci = 0; ci < chords.length; ci++) {
+        var raw = chords[ci] && chords[ci].c;
+        if (!parseChordToken(raw)) continue;
+        var note = notes[chords[ci].i];
+        var mel = null;
+        if (note && typeof note.n === 'number' && note.n >= 1 && note.n <= 7) {
+          var off = MAJOR_SCALE[note.n - 1] + (note.acc === '#' ? 1 : (note.acc === 'b' ? -1 : 0));
+          mel = ((S + off) % 12 + 12) % 12;
+        }
+        occ.push({ raw: raw, mel: mel });
+      }
+    }
+    if (!occ.length) return { mode: 'capo', fallback: true };
+    // 候选：0（和弦按原调书写）+ 白版预先转成 C/G 指法的书写调（对应 capo 1–6）
+    var cands = [evalCapoCandidate(occ, S, 0)];
+    for (var k = 0; k < 2; k++) {
+      var c = ((S - (k === 0 ? 0 : 7)) % 12 + 12) % 12;
+      if (c >= 1 && c <= 6) cands.push(evalCapoCandidate(occ, S, c));
+    }
+    cands.sort(function (a, b) { return b.total - a.total || a.c - b.c; });
+    var best = cands[0];
+    var c0 = cands[0];
+    for (var ci2 = 0; ci2 < cands.length; ci2++) {
+      if (cands[ci2].c === 0) { c0 = cands[ci2]; break; }
+    }
+    // 只有明显优于「原调书写」时才认定为预先转调；低置信度回退仅简化，避免转错
+    var chosen = 0;
+    if (best.c !== 0 && best.total - c0.total >= 0.10 && best.total >= 0.38) chosen = best.c;
+    if (chosen > 0) {
+      var kc = ((S - chosen) % 12 + 12) % 12; // 一定是 C(0) 或 G(7)
+      return { mode: 'capo', fallback: false, capo: chosen, shape: kc === 0 ? 'C' : 'G', kcPc: kc, delta: 0 };
+    }
+    // 原调书写：统一转成 C/G 开放调指法（实际调 0–6 用 C 调、7–11 用 G 调，capo 0–6 品）
+    var capo = S <= 6 ? S : S - 7;
+    var shapePc = S <= 6 ? 0 : 7;
+    var delta = shapePc - S; // 负值 = 需降低的半音数（即 -capo）
+    return { mode: 'capo', fallback: false, capo: capo, shape: shapePc === 0 ? 'C' : 'G', kcPc: S, delta: delta };
+  }
+
+  /** 和弦文本按档位转换：full 原样；easy 三和弦；capo 转调/修复后三和弦；off/噪声返回 '' */
+  function transformChord(raw, mode, ctx) {
+    if (mode === 'off') return '';
+    if (!mode || mode === 'full' || !CHORD_MODES[mode]) return raw;
+    var p = parseChordToken(raw);
+    if (!p) return '';
+    if (mode === 'capo' && ctx && !ctx.fallback) {
+      p = repairFlatRoot(p, ctx.kcPc);
+      if (ctx.delta) {
+        var idx = ((p.pc + ctx.delta) % 12 + 12) % 12;
+        return PITCH_NAMES[idx] + (p.minor ? 'm' : '');
+      }
+    }
+    return p.root + (p.minor ? 'm' : '');
+  }
+
+  /** 和弦档位页头提示文案（仅非原谱档且本曲有和弦时显示） */
+  function chordNoteText(mode, ctx) {
+    if (mode === 'easy') return '简化和弦';
+    if (mode === 'off') return '已隐藏和弦';
+    if (mode === 'capo') {
+      if (!ctx || ctx.fallback) return '简化和弦';
+      if (!ctx.capo) return '简单指法 · 无需变调夹';
+      return '变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法';
+    }
+    return '';
+  }
+
   // ── 元素构建 ──────────────────────────────────────────────────────────────
 
   /** 小节线（含反复号/终止线），返回 DocumentFragment */
@@ -207,12 +399,20 @@
   // ── 系统 → 段落 ──────────────────────────────────────────────────────────
 
   /** 把一个系统追加进段落（含小节切分 / 覆盖层规格收集） */
-  function appendSystem(para, sys) {
+  function appendSystem(para, sys, chordCtx) {
     var notes = sys.notes || [];
     var base = para.noteEls.length;
+    chordCtx = chordCtx || { mode: 'full', capo: 0 };
 
     var sylMap = indexBy(sys.syls, 'i');
-    var chordMap = indexBy(sys.chords, 'i', 'c');
+    // 和弦按档位转换（空串 = 不渲染；噪声在简化/指法档隐藏）
+    var rawChordMap = indexBy(sys.chords, 'i', 'c');
+    var chordMap = {};
+    for (var ck in rawChordMap) {
+      if (!Object.prototype.hasOwnProperty.call(rawChordMap, ck)) continue;
+      var chordText = transformChord(rawChordMap[ck], chordCtx.mode, chordCtx);
+      if (chordText) chordMap[ck] = chordText;
+    }
 
     // 歌词字按索引拼接
     var sylChars = {};
@@ -375,8 +575,15 @@
 
     var root = el('div', 'jp-score');
 
+    var chordMode = (opts.chordMode && CHORD_MODES[opts.chordMode]) ? opts.chordMode : 'full';
+
     // 头部：序号 + 歌名（序号取索引 no/book，与歌曲列表/原谱一致的曲目编号）
     var meta = data.meta || ed.meta || {};
+    var chordCtx = (chordMode === 'capo') ? buildCapoCtx(ed, meta) : { mode: chordMode };
+    var dataHasChords = false;
+    for (var hc = 0; hc < ed.systems.length; hc++) {
+      if (ed.systems[hc] && ed.systems[hc].chords && ed.systems[hc].chords.length) { dataHasChords = true; break; }
+    }
     var noText = '';
     var rawNo = (data.no !== undefined && data.no !== null && data.no !== '') ? data.no : ed.no;
     if (rawNo !== undefined && rawNo !== null && rawNo !== '') {
@@ -418,7 +625,20 @@
       if (modeText) headParts.push(modeText);
     }
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
-    if (headParts.length) root.appendChild(el('div', 'jp-head', headParts.join('\u3000\u3000')));
+    var headEl = null;
+    if (headParts.length) {
+      headEl = el('div', 'jp-head', headParts.join('\u3000\u3000'));
+      root.appendChild(headEl);
+    }
+    // 非原谱和弦档：页头下方补一行状态（变调夹提示 / 简化和弦 / 已隐藏和弦）
+    if (dataHasChords && chordMode !== 'full') {
+      var noteText = chordNoteText(chordMode, chordCtx);
+      if (noteText) {
+        if (!headEl) { headEl = el('div', 'jp-head'); root.appendChild(headEl); }
+        var noteCls = 'jp-chord-note' + (chordMode === 'capo' && chordCtx && !chordCtx.fallback && chordCtx.capo > 0 ? ' jp-capo' : '');
+        headEl.appendChild(el('span', noteCls, noteText));
+      }
+    }
 
     // 多联（逐节展开）判定：有多个 verse 时每联开头加序号标识
     var verseSet = {};
@@ -454,7 +674,7 @@
       } else {
         para = paras[paras.length - 1];
       }
-      appendSystem(para, sys);
+      appendSystem(para, sys, chordCtx);
       // 多联序号放第一行左边（纯文本，无背景/边框）
       if (newStanza && verseCount > 1) {
         var firstLine = para.el.querySelector('.jp-line');
@@ -595,10 +815,24 @@
     return validData(data);
   }
 
+  /** 数据是否含和弦标注（供调用方决定「和弦」分区是否可用） */
+  function hasChords(data) {
+    if (!data) return false;
+    if (data.editions) return hasChords(data.editions.blue) || hasChords(data.editions.white);
+    var syss = data.systems || [];
+    for (var i = 0; i < syss.length; i++) {
+      if (syss[i] && syss[i].chords && syss[i].chords.length) return true;
+    }
+    return false;
+  }
+
   // ── 导出 ──────────────────────────────────────────────────────────────────
 
   win.CXJianpu = {
     render: render,
-    hasEdition: hasEdition
+    hasEdition: hasEdition,
+    hasChords: hasChords,
+    transformChord: transformChord,
+    buildCapoCtx: buildCapoCtx
   };
 })();

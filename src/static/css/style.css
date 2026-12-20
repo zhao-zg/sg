@@ -768,6 +768,9 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
 .jp-score{--jp-dot:.18em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
 .jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
+/* 和弦档位提示行（非原谱档显示：简化和弦 / 变调夹N品·C调指法 / 已隐藏和弦） */
+.jp-head .jp-chord-note{display:block;margin-top:.55em;font-size:.82em;letter-spacing:.04em;color:var(--text-soft);font-weight:500}
+.jp-head .jp-chord-note.jp-capo{color:var(--brand);font-weight:600}
 .jp-title{font-size:1.05em;font-weight:600;color:var(--heading);margin:0 0 .35em;line-height:1.35;letter-spacing:.01em;text-align:center}
 /* 白版歌名保留加粗/不加粗分段（如「颂赞三一神」加粗、副题常规） */
 .jp-title-seg{font-weight:400}

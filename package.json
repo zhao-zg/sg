@@ -1,6 +1,6 @@
 {
   "name": "zzg-sg-app",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "鐠囨鐡?App",
   "scripts": {
     "scan:songs": "node tools/scan-songs.js",
@@ -9,6 +9,7 @@
     "pack:resources": "node tools/pack-resources.js",
     "pack:combined": "node tools/pack-resources.js --combined-only",
     "test:sponsor": "node --test tests/sponsor-schedule.test.js tests/sponsor-links.test.js",
+    "test:jianpu": "node --test tests/jianpu-chords.test.js",
     "cap:sync": "npx cap sync",
     "cap:open": "npx cap open android",
     "android:build": "npm run cap:sync && cd android && ./gradlew assembleRelease",

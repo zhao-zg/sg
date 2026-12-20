@@ -18,7 +18,7 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Pri
 | `dev-console.js` | 177 | Dev overlay panel; `window.CXDevConsole`; driven by theme-toggle.js dev mode toggle |
 | `nav-stack.js` | 158 | Android back-button stack (`CX.backStack`) |
 | `resource-pack.js` | 22 | **Thin wrapper** — delegates to `SongResources.showDialog()`; `window.CXResourcePack` |
-| `jianpu-renderer.js` | 419 | 简谱渲染器（v4 单版本数据 systems 直出：蓝版逐节展开+白版和弦/节词合入；**整齐节拍分行** layoutAll 按 k 小节/行统一拍数 T；歌名/调号调式拍号页头、SVG 弧线跨行拆分/三连音括号；兼容 v3/v2）；`window.CXJianpu`；零依赖 ES5 |
+| `jianpu-renderer.js` | 839 | 简谱渲染器（v4 单版本数据 systems 直出：蓝版逐节展开+白版和弦/节词合入；**整齐节拍分行** layoutAll 按 k 小节/行统一拍数 T；歌名/调号调式拍号页头、SVG 弧线跨行拆分/三连音括号；**和弦档位** `opts.chordMode`：full 原谱 / easy 简化三和弦 / capo 简单指法（识别书写调+降号修复+转 C/G 指法+变调夹提示）/ off 隐藏；兼容 v3/v2）；`window.CXJianpu`；零依赖 ES5 |
 | `vendor/` | — | jszip.min.js + other vendored libs |
 
 ## WINDOW.CX GLOBAL API (defined in theme-toggle.js)
@@ -42,7 +42,7 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Pri
 | `window.CXSpeech` | `speech.js` | TTS engine (NativeTTS / Web Speech) |
 | `window.CXDevConsole` | `dev-console.js` | Dev log panel |
 | `window.CXResourcePack` | `resource-pack.js` | Thin wrapper → `SongResources.showDialog()` |
-| `window.CXJianpu` | `jianpu-renderer.js` | 简谱渲染：`render(container, data) → {el, refresh, destroy}`（v4 单版本 = 蓝版逐节展开 + 白版和弦/节词/歌名合入）；`hasEdition(data)`。数据源 `src/static/jianpu/{letter}/{stem}.json` + `index.json`（{all} 可用性，随 App 打包；song-app.js 内 `_renderJianpuView` 渲染，简谱视图无蓝/白切换） |
+| `window.CXJianpu` | `jianpu-renderer.js` | 简谱渲染：`render(container, data, opts) → {el, refresh, destroy}`，`opts.chordMode` = `full`（默认原谱）\| `easy`（简化三和弦）\| `capo`（简单指法：自动转 C/G 调指法 + 变调夹提示）\| `off`（隐藏）；`hasEdition(data)`、`hasChords(data)`、`transformChord(raw, mode, ctx)`、`buildCapoCtx(data, meta)`（纯函数，单测 `tests/jianpu-chords.test.js`）。数据源 `src/static/jianpu/{letter}/{stem}.json` + `index.json`（{all} 可用性，随 App 打包；song-app.js 内 `_renderJianpuView` 渲染，简谱视图无蓝/白切换；和弦偏好 localStorage `sg_chord_mode`，入口「更多」面板） |
 
 ## DIALOG PATTERN — ALWAYS USE openDialog FIRST
 

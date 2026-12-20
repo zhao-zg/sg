@@ -46,6 +46,13 @@
     else if (localStorage.getItem('sg_jianpu_view') === '1') _versionPref = 'jianpu'; // 旧偏好迁移
     if (_versionPref === 'white') _lastPdfPref = 'white';
   } catch (e) {}
+  // 简谱和弦档位（全局偏好）：full 原谱 | easy 简化 | capo 简单指法（变调夹）| off 隐藏
+  var _CHORD_MODE_KEY = 'sg_chord_mode';
+  var _chordMode = 'full';
+  try {
+    var _savedChordMode = localStorage.getItem(_CHORD_MODE_KEY);
+    if (_savedChordMode === 'full' || _savedChordMode === 'easy' || _savedChordMode === 'capo' || _savedChordMode === 'off') _chordMode = _savedChordMode;
+  } catch (e) {}
   var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
   // 拖拽兜底预取与相邻歌预加载共用一个在飞去重表（path → loadingTask），
@@ -1230,6 +1237,13 @@
     return ent.blue.indexOf(stem) >= 0;
   }
 
+  /** 当前曲简谱是否含和弦标注（数据已缓存时判定；未加载时返回 false） */
+  function _jpHasChordsNow() {
+    var url = _jpUrlOf(currentSong);
+    var data = url ? _jpDataCache[url] : null;
+    return !!(data && window.CXJianpu && window.CXJianpu.hasChords && window.CXJianpu.hasChords(data));
+  }
+
   // ── 版本选择（蓝版 / 白版 / 简版）─────────────────────────────────────
   /** 版本显示名：蓝版（投影 PDF）、白版（吉他手 PDF）、简版（简谱） */
   function _versionLabel(v) {
@@ -1327,6 +1341,32 @@
     _centerCarousel();
     _updateWhiteBtn(currentSong);
     revealBars();
+  }
+
+  // ── 简谱和弦档位（原谱 / 简化 / 简单指法 / 隐藏）─────────────────────────
+  function _chordModeLabel(m) {
+    return m === 'easy' ? '简化和弦' : (m === 'capo' ? '简单指法' : (m === 'off' ? '隐藏和弦' : '原谱和弦'));
+  }
+
+  /** 记住和弦档位偏好（全局，换歌/冷启动沿用） */
+  function _saveChordMode(m) {
+    if (m !== 'full' && m !== 'easy' && m !== 'capo' && m !== 'off') m = 'full';
+    _chordMode = m;
+    try { localStorage.setItem(_CHORD_MODE_KEY, m); } catch (e) {}
+  }
+
+  /** 切换和弦档位：立即重渲染简谱视图并保持滚动位置 */
+  function _chooseChordMode(m) {
+    if (m !== 'full' && m !== 'easy' && m !== 'capo' && m !== 'off') return false;
+    if (m === _chordMode) return true;
+    _saveChordMode(m);
+    var wrap = document.getElementById('sgJianpuWrap');
+    if (wrap && isJianpuMode) {
+      _jpPendingScroll = wrap.scrollTop;
+      _renderJianpuView();
+      _showFpToast('和弦：' + _chordModeLabel(m));
+    }
+    return true;
   }
 
   /** 打开左上角版本切换面板（蓝版 / 白版 / 简版；本曲无内容的版本置灰） */
@@ -1711,6 +1751,34 @@
               '</div>',
             '</div>'
           ].join('') : ''),
+          (isJianpuMode ? (function () {
+            var chordOk = _jpHasChordsNow();
+            var chordModes = [
+              { m: 'full', label: '原谱和弦' },
+              { m: 'easy', label: '简化和弦' },
+              { m: 'capo', label: '简单指法' },
+              { m: 'off',  label: '隐藏和弦' }
+            ];
+            var itemsHtml = '';
+            for (var ci = 0; ci < chordModes.length; ci++) {
+              var cm = chordModes[ci];
+              var isCur = _chordMode === cm.m;
+              itemsHtml += '<button class="sg-more-item" data-chord-mode="' + cm.m + '"' + (chordOk ? '' : ' disabled') + '>' +
+                '<span class="sg-more-item-label"' + (isCur ? ' style="color:var(--brand);font-weight:700"' : '') + '>' +
+                  cm.label + (isCur ? ' ✓' : '') +
+                '</span>' +
+                '</button>';
+            }
+            return [
+              '<div class="sg-more-section">',
+                '<div class="sg-more-section-title">和弦</div>',
+                '<div class="sg-more-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' + itemsHtml + '</div>',
+                '<div style="margin-top:8px;font-size:11px;color:var(--text-muted);line-height:1.5">' +
+                  (chordOk ? '简单指法：自动转成 C/G 调好按的指法，并提示变调夹品数' : '当前曲目没有和弦标注') +
+                '</div>',
+              '</div>'
+            ].join('');
+          })() : ''),
           '<div class="sg-more-section">',
             '<div class="sg-more-section-title">分享</div>',
             '<div class="sg-more-grid">',
@@ -1735,6 +1803,14 @@
       if (isJianpuMode) _chooseVersion(_lastPdfPref);
       else _chooseVersion('jianpu');
     });
+    var _chordBtns = dlg.mask.querySelectorAll('[data-chord-mode]');
+    for (var _cbi = 0; _cbi < _chordBtns.length; _cbi++) {
+      _chordBtns[_cbi].addEventListener('click', function() {
+        var m = this.getAttribute('data-chord-mode');
+        dlg.close();
+        if (m) _chooseChordMode(m);
+      });
+    }
     document.getElementById('sgMoreFpAdd').addEventListener('click', function() {
       if (_addFootprint()) { dlg.close(); _showFpToast('已添加标记'); }
     });
@@ -3327,7 +3403,7 @@
     var mount = function (data) {
       wrap.innerHTML = '';
       var h = null;
-      try { h = window.CXJianpu.render(wrap, data); } catch (e) { h = null; }
+      try { h = window.CXJianpu.render(wrap, data, { chordMode: _chordMode }); } catch (e) { h = null; }
       if (!h) { _fallbackFromJianpu(); return; }
       _jpHandle = h;
       _revealApp(); // 简谱首帧就绪即揭掉启动经文闪屏（不等 5s 兜底）
