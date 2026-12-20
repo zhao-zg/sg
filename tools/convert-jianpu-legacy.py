@@ -22,9 +22,9 @@ import pymupdf
 import numpy as np
 from PIL import Image
 
-BAR_CH = set('│∣|')
-DOT_CH = set('·‧•')
-HOLD_CH = set('－—–-')
+BAR_CH = set('│∣|Ɯ')
+DOT_CH = set('·‧•Ć')
+HOLD_CH = set('－—–-ů')
 CJK_RE = re.compile(r'^[\u4e00-\u9fff]$')
 PUNCT_RE = re.compile(r'^[，。、；：！？…—‘’“”（）·《》〈〉【】\s]+$')
 CN_NUM = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10}
