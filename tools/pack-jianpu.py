@@ -30,6 +30,9 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
       蓝版页面拍号是读取值，用于时值归一更可靠
     - 歌词字 syls、verseTexts、标题/出处统一繁→简（zhconv，打包期完成，
       渲染器零转换成本，离线自包含）
+    - 多节词的「副」副歌标记拆为独立副歌表 choruses[]（同文去重只存一份），
+      verseTexts[i].chorus 指向其下标（不同联可共用/各用不同副歌；仅一段副歌时
+      未标「副」的联也复用该段，渲染成「1 副 2 副……」）
 
   瘦身规则：
     - 丢弃 src/pages/qc/edition 等调试字段
@@ -148,6 +151,41 @@ def slim_verse_texts(j):
         if nv['text']:
             out.append(nv)
     return out
+
+
+def split_verse_choruses(verse_texts):
+    """把 verseTexts 文本里内嵌的「副」拆为独立副歌表（去重复用）+ 逐节引用。
+
+    返回 (verse_texts, choruses)：
+      choruses: 该曲去重后的副歌文本列表（同文只存一份）
+      verse_texts[i]['chorus']: 指向 choruses 的下标
+    同一首歌不同联可以引用不同副歌（各自「副」后文本不同时）；
+    若全曲只有一段副歌，未标「副」的联也复用这段副歌（「1 副 2 副……」）。
+    """
+    choruses = []
+    cmap = {}
+    out = []
+    for vt in verse_texts:
+        nv = dict(vt)
+        text = nv.get('text') or ''
+        pos = text.find('副')
+        if pos >= 0:
+            post = text[pos + 1:].strip()
+            nv['text'] = text[:pos]
+            if post:
+                ci = cmap.get(post)
+                if ci is None:
+                    ci = len(choruses)
+                    cmap[post] = ci
+                    choruses.append(post)
+                nv['chorus'] = ci
+        out.append(nv)
+    if len(choruses) == 1:
+        for nv in out:
+            if 'chorus' not in nv and nv.get('verse') is not None \
+                    and (nv.get('text') or '').strip():
+                nv['chorus'] = 0
+    return out, choruses
 
 
 def canon_key(k):
@@ -625,9 +663,16 @@ def build_letter(letter):
             verse_texts = slim_verse_texts(wj) or None
             n_white_only += 1
         label_stanzas(systems)
+        choruses = None
+        if verse_texts:
+            verse_texts, choruses = split_verse_choruses(verse_texts)
+            if not choruses:
+                choruses = None
         obj = {'v': 4, 'book': book, 'no': key, 'meta': meta, 'systems': systems}
         if verse_texts:
             obj['verseTexts'] = verse_texts
+        if choruses:
+            obj['choruses'] = choruses
         if repeat_pages:
             obj['repeatPages'] = repeat_pages
         if not meta.get('time'):

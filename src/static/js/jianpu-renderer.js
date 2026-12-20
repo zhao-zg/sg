@@ -2,9 +2,11 @@
    jianpu-renderer.js — 简谱渲染器（零依赖 ES5）
    window.CXJianpu.render(container, data, opts) → handle
      data = pack-jianpu.py 产出的 v4 单版本 JSON：
-           {v:4, book, no, meta, systems, verseTexts?, repeatPages?}
+           {v:4, book, no, meta, systems, verseTexts?, choruses?, repeatPages?}
            （蓝版逐节展开为基底 + 白版和弦（音符序列对齐映射）/多节词/出处/标题合入；
-             歌词/文本已打包期统一转为简体；meta.title 歌名来自歌曲索引全量补全）
+             歌词/文本已打包期统一转为简体；meta.title 歌名来自歌曲索引全量补全；
+             verseTexts[]{verse?,page?,text,chorus?}，choruses[]=去重后的副歌文本，
+             vt.chorus 为 choruses 下标：同曲多联可共用一段副歌，也可各用不同副歌）
            兼容 v3 {editions:{blue,white}} 与 v2 单谱面
      opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
    数据契约（见 tools/pack-jianpu.py）：
@@ -464,29 +466,39 @@
     }
 
     // 多节歌词文本（白版常见；蓝版通常为空）
+    // 数据契约：verseTexts[]{verse?,page?,text,chorus?}，choruses[]=去重后的副歌文本；
+    // vt.chorus 指向 choruses 下标（同曲多联共用一段副歌 / 不同联用不同副歌）。
     var vts = ed.verseTexts || [];
+    var choruses = ed.choruses || [];
     if (vts.length) {
       var vtWrap = el('div', 'jp-vts');
+      var addFu = function (chorusText) {
+        // 副 单独一行标签（与序号同样式）
+        var fuLabel = el('p', 'jp-vt jp-vt-fu-label');
+        fuLabel.appendChild(el('b', 'jp-vt-no', '\u526F'));
+        vtWrap.appendChild(fuLabel);
+        // 副歌歌词缩进
+        var fuText = el('p', 'jp-vt jp-vt-fu-text');
+        fuText.appendChild(document.createTextNode(chorusText));
+        vtWrap.appendChild(fuText);
+      };
       for (var vi = 0; vi < vts.length; vi++) {
         var vt = vts[vi];
         var label = vt.verse ? String(vt.verse) + '.' :
                     (vt.page !== undefined ? '\u9875' + vt.page : '');
         var text = vt.text || '';
-        // 副歌标记：副 单独在左边对齐（与序号同样式），后面的歌词缩进对齐
-        var fuIdx = text.indexOf('\u526F');
         var p = el('p', 'jp-vt');
         if (label) p.appendChild(el('b', 'jp-vt-no', label));
-        if (fuIdx >= 0) {
+        // 旧数据兼容：文本内嵌「副」时按副歌拆分
+        var fuIdx = text.indexOf('\u526F');
+        if (vt.chorus != null && choruses[vt.chorus] != null) {
+          p.appendChild(document.createTextNode(text));
+          vtWrap.appendChild(p);
+          addFu(choruses[vt.chorus]);
+        } else if (fuIdx >= 0) {
           if (fuIdx > 0) p.appendChild(document.createTextNode(text.slice(0, fuIdx)));
           vtWrap.appendChild(p);
-          // 副 单独一行标签
-          var fuLabel = el('p', 'jp-vt jp-vt-fu-label');
-          fuLabel.appendChild(el('b', 'jp-vt-no', '\u526F'));
-          vtWrap.appendChild(fuLabel);
-          // 副歌歌词缩进
-          var fuText = el('p', 'jp-vt jp-vt-fu-text');
-          fuText.appendChild(document.createTextNode(text.slice(fuIdx + 1)));
-          vtWrap.appendChild(fuText);
+          addFu(text.slice(fuIdx + 1));
         } else {
           p.appendChild(document.createTextNode(text));
           vtWrap.appendChild(p);
