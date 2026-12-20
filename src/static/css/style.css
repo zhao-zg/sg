@@ -829,4 +829,5 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-vt{margin:0 0 .5em}
 .jp-vt b{color:var(--brand);font-weight:700;margin-right:.45em}
 .jp-vt-no{display:inline-block;min-width:1.4em}
-.jp-vt-fu{margin-top:.15em}
+.jp-vt-fu-label{margin-top:.15em}
+.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.4em}

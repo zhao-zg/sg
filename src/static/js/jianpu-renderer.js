@@ -479,10 +479,14 @@
         if (fuIdx >= 0) {
           if (fuIdx > 0) p.appendChild(document.createTextNode(text.slice(0, fuIdx)));
           vtWrap.appendChild(p);
-          var fuP = el('p', 'jp-vt jp-vt-fu');
-          fuP.appendChild(el('b', 'jp-vt-no', '\u526F'));
-          fuP.appendChild(document.createTextNode(text.slice(fuIdx + 1)));
-          vtWrap.appendChild(fuP);
+          // 副 单独一行标签
+          var fuLabel = el('p', 'jp-vt jp-vt-fu-label');
+          fuLabel.appendChild(el('b', 'jp-vt-no', '\u526F'));
+          vtWrap.appendChild(fuLabel);
+          // 副歌歌词缩进
+          var fuText = el('p', 'jp-vt jp-vt-fu-text');
+          fuText.appendChild(document.createTextNode(text.slice(fuIdx + 1)));
+          vtWrap.appendChild(fuText);
         } else {
           p.appendChild(document.createTextNode(text));
           vtWrap.appendChild(p);
