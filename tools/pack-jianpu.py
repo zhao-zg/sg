@@ -42,6 +42,7 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
 
   用法：python -X utf8 tools/pack-jianpu.py
 """
+import copy
 import difflib
 import json
 import re
@@ -285,6 +286,129 @@ def align_chords(blue_systems, white_systems):
     return out or None
 
 
+def pitch_seq(syss):
+    """系统列表的音高序列 [(n,o)]（判断两版/各节内容是否同一旋律）"""
+    return [(n.get('n', 0), n.get('o', 0) or 0)
+            for s in syss for n in (s.get('notes') or [])]
+
+
+def stanza_groups(syss):
+    """把逐节展开的系统按节分组 → [(label, [sys_index...])]；非多节返回 None。
+    优先 verse 字段（连续同 verse 归一组）；无 verse 字段时按「各系统音高序列」
+    的重复周期推断（如 9 节×4 行的 36 个系统 → 周期 4）。"""
+    vers = [s.get('verse') for s in syss]
+    if any(v is not None for v in vers):
+        groups = []
+        for i, v in enumerate(vers):
+            if not groups or groups[-1][0] != v:
+                groups.append([v, []])
+            groups[-1][1].append(i)
+        return [(v, idxs) for v, idxs in groups] if len(groups) > 1 else None
+    syms = [tuple(pitch_seq([s])) for s in syss]
+    n = len(syms)
+    for p in range(1, n // 2 + 1):
+        if n % p == 0 and all(syms[i] == syms[i % p] for i in range(n)):
+            return [(None, list(range(k * p, (k + 1) * p))) for k in range(n // p)]
+    return None
+
+
+def expand_white_over_stanzas(bsys, wsys, groups):
+    """以白版谱面为内容、蓝版逐节展开为排版：
+    前提是蓝版每一节的音高序列都与白版单遍音高序列完全相同（内容其实重复）。
+    保留蓝版每节每行的音符数切分、verse 编号、openEnd、repeatOf、歌词、连线弧、
+    marks；把白版的音符（含时值/附点/连音等）、和弦、小节线按节重复铺进蓝版行里
+    —— 这样和弦天然落在白版自己的音符位置，且每节都带和弦。"""
+    wnotes = []
+    wbars = []
+    wchords = {}
+    off = 0
+    for s in wsys:
+        for b in (s.get('bars') or []):
+            at = b.get('at')
+            if isinstance(at, int):
+                wbars.append((off + at, b.get('t')))
+        for ch in (s.get('chords') or []):
+            ci = ch.get('i')
+            if isinstance(ci, int):
+                wchords.setdefault(off + ci, []).append(ch.get('c'))
+        ns = s.get('notes') or []
+        wnotes.extend(ns)
+        off += len(ns)
+
+    out = []
+    for _label, idxs in groups:
+        cur = 0
+        for bi in idxs:
+            src = bsys[bi]
+            k = len(src.get('notes') or [])
+            ns = dict(src)                     # 浅拷贝：保留蓝版排版字段
+            ns['notes'] = copy.deepcopy(wnotes[cur:cur + k])
+            bars = []
+            for bnd, typ in wbars:
+                if cur < bnd <= cur + k:
+                    bars.append({'at': bnd - cur, 't': typ})
+            if bars:
+                ns['bars'] = bars
+            else:
+                ns.pop('bars', None)
+            chords = []
+            for i in range(cur, cur + k):
+                for c in wchords.get(i, []):
+                    chords.append({'c': c, 'i': i - cur})
+            if chords:
+                ns['chords'] = chords
+            else:
+                ns.pop('chords', None)
+            out.append(ns)
+            cur += k
+    return out
+
+
+def chord_flat_map(systems, cmap):
+    """align_chords 的 {sys: [{c,i}]} → {本谱面全局音符索引: c}"""
+    offsets = []
+    acc = 0
+    for s in systems:
+        offsets.append(acc)
+        acc += len(s.get('notes') or [])
+    flat = {}
+    for bi, lst in cmap.items():
+        base = offsets[bi] if bi < len(offsets) else None
+        if base is None:
+            continue
+        for it in lst:
+            flat[base + int(it.get('i', 0))] = it.get('c')
+    return flat
+
+
+def apply_flat_chords(systems, idxs, flat):
+    """把全局音符索引 → 和弦映射写回指定系统组（按该组自己的音符偏移切片）"""
+    cur = 0
+    for bi in idxs:
+        s = systems[bi]
+        k = len(s.get('notes') or [])
+        chords = []
+        for i in range(k):
+            c = flat.get(cur + i)
+            if c:
+                chords.append({'c': c, 'i': i})
+        if chords:
+            s['chords'] = chords
+        else:
+            s.pop('chords', None)
+        cur += k
+
+
+def replicate_chords_to_equal_stanzas(systems, groups, base_flat):
+    """多节曲各节音乐相同（音高序列一致）时，把第一节的和弦挂到其余各节"""
+    if not groups or len(groups) < 2:
+        return
+    base_pitch = pitch_seq([systems[i] for i in groups[0][1]])
+    for _label, idxs in groups[1:]:
+        if pitch_seq([systems[i] for i in idxs]) == base_pitch:
+            apply_flat_chords(systems, idxs, base_flat)
+
+
 def build_letter(letter):
     book = LETTER_MAP[letter]
     blue_dir = SRC / '蓝版' / book
@@ -312,6 +436,7 @@ def build_letter(letter):
     packs = {}
     n_both = n_blue_only = n_white_only = b_skip = w_skip = w_notime = 0
     chorded = 0
+    n_expand = 0
     keys = sorted(set(blue) | set(white))
     for key in keys:
         bj = wj = None
@@ -346,11 +471,32 @@ def build_letter(letter):
         if bj:
             systems = slim_systems(bj, tm)
             if wj:
-                cmap = align_chords(systems, slim_systems(wj, tm))
-                if cmap:
-                    for bi, lst in cmap.items():
-                        systems[bi]['chords'] = lst
-                    chorded += 1
+                wsys = slim_systems(wj, tm)
+                groups = stanza_groups(systems)
+                w_pitch = pitch_seq(wsys)
+                if groups:
+                    b_pitch = pitch_seq([systems[i] for i in groups[0][1]])
+                    if (b_pitch == w_pitch and
+                            all(pitch_seq([systems[i] for i in g])
+                                == w_pitch for _, g in groups)):
+                        systems = expand_white_over_stanzas(systems, wsys, groups)
+                        n_expand += 1
+                        if any(s.get('chords') for s in systems):
+                            chorded += 1
+                    else:
+                        cmap = align_chords(systems, wsys)
+                        if cmap:
+                            for bi, lst in cmap.items():
+                                systems[bi]['chords'] = lst
+                            replicate_chords_to_equal_stanzas(
+                                systems, groups, chord_flat_map(systems, cmap))
+                            chorded += 1
+                else:
+                    cmap = align_chords(systems, wsys)
+                    if cmap:
+                        for bi, lst in cmap.items():
+                            systems[bi]['chords'] = lst
+                        chorded += 1
                 wvts = slim_verse_texts(wj)
                 if wvts:
                     verse_texts = wvts
@@ -394,9 +540,10 @@ def build_letter(letter):
         (out_letter / (stem + '.json')).write_bytes(data)
         raw_total += len(data)
 
-    print('  [%s] %s: 打包 %d 曲（蓝基底 %d，其中白版和弦合入 %d；仅蓝 %d / 仅白 %d）；'
+    print('  [%s] %s: 打包 %d 曲（蓝基底 %d，其中白版和弦合入 %d，白版谱面逐节复用 %d；仅蓝 %d / 仅白 %d）；'
           '跳过 蓝NO_SYS %d、白NO_SYS %d'
-          % (letter, book, len(packs), n_both + n_blue_only, chorded, n_blue_only, n_white_only, b_skip, w_skip))
+          % (letter, book, len(packs), n_both + n_blue_only, chorded, n_expand,
+             n_blue_only, n_white_only, b_skip, w_skip))
     if w_notime:
         print('        无拍号 %d 首（渲染器按 4/4 回退）' % w_notime)
     print('        条目缺包 %d（= 蓝白均不可渲染曲，简谱按钮将隐藏）；孤儿包 %d'
