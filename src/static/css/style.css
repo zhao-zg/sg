@@ -784,7 +784,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;letter-spacing:.04em;line-height:1.15;white-space:nowrap}
 .jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
 /* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
-.jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:center;column-gap:calc(.32em * var(--jp-k,1))}
+.jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.32em * var(--jp-k,1))}
 .jp-line > *{flex-shrink:0}
 /* 行内小节线水平间距交给 column-gap，避免自带左右 margin 叠加导致宽度预测偏差 */
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
