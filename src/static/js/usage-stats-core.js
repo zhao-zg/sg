@@ -1213,6 +1213,23 @@
     }
 
     function fetchRemoteConfig() {
+      // 宿主页已提供共享 version.json 单例（如 sg 的 CX.getVersionJson）时直接复用其结果，
+      // 避免冷启动再并发请求多个镜像域名 + 当前域名的 version.json（重复流量）。
+      var win = deps.win;
+      var sharedGet = (win && win.CX && typeof win.CX.getVersionJson === 'function')
+        ? win.CX.getVersionJson
+        : null;
+      if (sharedGet) {
+        return Promise.resolve().then(function() {
+          return sharedGet.call(win.CX);
+        }).then(function(data) {
+          if (data && isObject(data)) {
+            handleRemoteData(data);
+            return data;
+          }
+          return null;
+        }, function() { return null; });
+      }
       var servers = (state.servers && state.servers.cloudflare) || [];
       if (!Array.isArray(servers)) servers = [];
       var bases = [];

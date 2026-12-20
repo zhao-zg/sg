@@ -87,13 +87,16 @@ function normalizeUrl(urlStr) {
 // --------------------------------------------------------------------------
 
 // 始终走网络、不缓存的文件（版本检测、目录更新用）
-// index.json 是首页目录，每次加载须取最新，离线时降级到缓存版本
+// songs/index.json 是首页目录，每次加载须取最新，离线时降级到缓存版本
+// （只精确匹配 songs/index.json，不能泛匹配 index.json，否则会误伤 jianpu/index.json）
 // zanzhu-* 是赞助二维码，每次须远程获取最新版，不主动缓存
-const NETWORK_ONLY = ['version.json', 'index.json', 'zanzhu-'];
+const NETWORK_ONLY = ['version.json', 'zanzhu-'];
+const NETWORK_ONLY_PATHS = ['/songs/index.json'];
 
 function isNetworkOnly(url) {
   try {
     const path = new URL(url).pathname;
+    if (NETWORK_ONLY_PATHS.some(p => path === p || path.endsWith(p))) return true;
     return NETWORK_ONLY.some(f => path.endsWith('/' + f) || path === '/' + f || path.includes(f));
   } catch (e) { return false; }
 }

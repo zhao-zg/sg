@@ -207,12 +207,25 @@
   // ── 清单获取 ──────────────────────────────────────────────────────────────
 
   var _manifestCache = null;
+  var _manifestPromise = null; // 在途网络请求：并发调用共享同一个 Promise，避免重复测速/拉取
   var MANIFEST_IDB_KEY = '__manifest__'; // IDB 持久化 key
 
-  // 清单和包文件同源均在 R2，先测速再拉取清单；网络失败时从 IDB 降级读取
-  function getManifest() {
+  /** 读取已缓存清单（内存 → IDB），绝不发起网络请求。 */
+  function getCachedManifest() {
     if (_manifestCache) return Promise.resolve(_manifestCache);
-    return pickFastestR2(null).then(function (r2Base) {
+    return idbGet(STORE_FILES, MANIFEST_IDB_KEY).then(function (cached) {
+      if (cached) {
+        _manifestCache = cached;
+        return cached;
+      }
+      return null;
+    }).catch(function () { return null; });
+  }
+
+  /** 联网拉取清单（在途去重）；失败时回退 IDB 缓存。 */
+  function _fetchManifestNetwork() {
+    if (_manifestPromise) return _manifestPromise;
+    _manifestPromise = pickFastestR2(null).then(function (r2Base) {
       return fetch(r2Base + PACKS_JSON_PATH + '?t=' + Date.now(), { cache: 'no-cache' })
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -220,26 +233,44 @@
         })
         .then(function (data) {
           _manifestCache = data;
-          // 持久化到 IDB，供离线降级使用
+          // 持久化到 IDB，供离线降级与后续冷启动直接读取
           idbPut(STORE_FILES, MANIFEST_IDB_KEY, data).catch(function () {});
           return data;
         });
     }).catch(function (err) {
-      console.error('[SongResources] getManifest 失败:', err.message);
-      // 尝试从 IDB 读取离线 manifest 降级
-      return idbGet(STORE_FILES, MANIFEST_IDB_KEY).then(function (cached) {
+      return getCachedManifest().then(function (cached) {
         if (cached) {
-          _manifestCache = cached;
-          console.log('[SongResources] 使用 IDB 缓存的 manifest 降级');
+          console.warn('[SongResources] 清单网络获取失败，使用 IDB 缓存降级:', err.message);
           return cached;
         }
         _invalidateRaceCache();
-        return Promise.reject(err);
-      }).catch(function () {
-        _invalidateRaceCache();
-        return Promise.reject(err);
+        throw err;
       });
+    }).then(function (data) {
+      _manifestPromise = null;
+      return data;
+    }, function (err) {
+      _manifestPromise = null;
+      throw err;
     });
+    return _manifestPromise;
+  }
+
+  /**
+   * 获取资源包清单。
+   * - 默认：内存/IDB 缓存优先，无缓存才联网 —— 冷启动校验/动态分类/播放器等不再探测 R2。
+   * - { refresh: true }：强制联网刷新（资源管理弹框打开时用），失败回退缓存。
+   */
+  function getManifest(opts) {
+    var refresh = !!(opts && opts.refresh);
+    if (_manifestPromise) return _manifestPromise;
+    if (!refresh) {
+      if (_manifestCache) return Promise.resolve(_manifestCache);
+      return getCachedManifest().then(function (cached) {
+        return cached || _fetchManifestNetwork();
+      });
+    }
+    return _fetchManifestNetwork();
   }
 
   // ── 竞速缓存清理 ──────────────────────────────────────────────────────────
@@ -1603,7 +1634,9 @@
   // ── 动态分类 API ──────────────────────────────────────────────────────────
 
   function getDynamicCats() {
-    return getManifest().then(function (manifest) {
+    // 冷启动路径只用本地清单缓存，不触发网络请求
+    return getCachedManifest().then(function (manifest) {
+      if (!manifest) return [];
       var combinedPacks = (manifest.packs || []).filter(function (p) { return p.type === 'combined'; });
       if (combinedPacks.length === 0) return [];
       return openDb().then(function (db) {
@@ -3237,17 +3270,27 @@
       }
 
       // 若已有缓存，立即同步渲染，无加载闪烁
-      var _rendered = false;
+      var _rendered = false, _appliedJson = null;
       if (_manifestCache) {
         _rendered = true;
+        try { _appliedJson = JSON.stringify(_manifestCache); } catch (e) {}
         _applyManifest(_manifestCache);
       } else {
         body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>';
       }
 
-      getManifest().then(function (manifest) {
-        if (!_rendered) _applyManifest(manifest);
+      // 打开资源管理时强制联网刷新清单（失败回退缓存），启动阶段不再探测 R2
+      getManifest({ refresh: true }).then(function (manifest) {
+        if (!dlg.mask || !dlg.mask.parentNode) return; // 弹框已关闭，放弃更新
+        var snapshot = '';
+        try { snapshot = JSON.stringify(manifest); } catch (e) {}
+        if (!_rendered || snapshot !== _appliedJson) {
+          _rendered = true;
+          _appliedJson = snapshot;
+          _applyManifest(manifest);
+        }
       }).catch(function (err) {
+        if (!dlg.mask || !dlg.mask.parentNode) return;
         if (_rendered) return; // 已有缓存内容，忽略网络错误
         console.error('[SongResources] showDialog 加载失败:', err);
         var b = dlg.mask.querySelector('#sgResDlgBody');
@@ -4644,7 +4687,7 @@ _buildExportZip(
           req.onerror   = function () { reject(req.error); };
         });
       }),
-      getManifest().catch(function () { return null; }),
+      getCachedManifest(),
     ]).then(function (results) {
       var packRecords = results[0];
       var fileKeys    = results[1];
@@ -4763,6 +4806,7 @@ _buildExportZip(
     promptDownload:  promptDownload,
     exportBackup:    exportBackup,
     importBackup:    importBackup,
+    getCachedManifest: getCachedManifest,
     getDynamicCats:  getDynamicCats,
     resolveSongData: resolveSongData,
     verifyIntegrity: verifyIntegrity,

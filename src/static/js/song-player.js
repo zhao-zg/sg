@@ -158,7 +158,13 @@
     if (!letter || !(win.SongResources && win.SongResources.getManifest)) {
       _apply(false); return;
     }
-    win.SongResources.getManifest().then(function (manifest) {
+    // 优先读本地清单缓存（冷启动零网络）；无缓存时才按需联网取一次并落 IDB
+    var manifestP = win.SongResources.getCachedManifest
+      ? win.SongResources.getCachedManifest().then(function (m) {
+          return m || win.SongResources.getManifest();
+        })
+      : win.SongResources.getManifest();
+    manifestP.then(function (manifest) {
       var hasGqbz = (manifest.packs || []).some(function (p) {
         return p.type === 'mp3-gqbz' && p.bookLetter === letter;
       });

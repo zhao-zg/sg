@@ -32,6 +32,7 @@
   var isJianpuMode = false;
   var _jpViewPref = false;      // localStorage 记忆的偏好（sg_jianpu_view）
   var _jpIndex = null;          // 可用性索引 {letter:[stems]}（jianpu/index.json）
+  var _jpIndexLoading = false;  // 索引请求进行中标志（失败后清掉以便重试，不再永久占位 {}）
   var _jpDataCache = {};        // url → v2 JSON 数据 / null（404 缺失）
   var _jpHandle = null;         // CXJianpu 渲染句柄 {el, refresh, destroy}
   var _jpRenderToken = 0;       // 简谱渲染竞态令牌
@@ -1152,15 +1153,17 @@
   // ── 简谱视图（CXJianpu）───────────────────────────────────────────────────
   /** 拉取可用性索引 jianpu/index.json：{ v:2, books: { letter: { all:[stems], white:[stems] } } } */
   function _loadJpIndex() {
-    if (_jpIndex) return;
-    _jpIndex = {}; // 先占位避免并发重复请求
+    if (_jpIndex || _jpIndexLoading) return;
+    _jpIndexLoading = true; // 防并发重复请求；失败时释放，下次可重试
     try {
       fetch((window.CX_ROOT || './') + 'jianpu/index.json').then(function (r) {
         return r.ok ? r.json() : null;
       }).then(function (d) {
         if (d && d.books) _jpIndex = d.books;
-      }).catch(function () {});
-    } catch (e) {}
+      }).catch(function () {}).then(function () {
+        _jpIndexLoading = false;
+      });
+    } catch (e) { _jpIndexLoading = false; }
   }
 
   /** 当前歌曲的简谱数据 URL（数据与 songs 索引同一发布通道；null=无对应分类） */
@@ -1175,7 +1178,12 @@
 
   /** 取该曲在 index.json 中的书目条目 {all:[], white:[]}（无则 null） */
   function _jpEntryOf(song) {
-    if (!song || !song.path || !_jpIndex) return null;
+    if (!song || !song.path) return null;
+    if (!_jpIndex) {
+      // 尚未加载成功（首次仍在加载/上次离线失败）：顺带重试拉取，成功后下次判定即可用
+      _loadJpIndex();
+      return null;
+    }
     var m = song.path.match(/^\.\.\/resource\/([^/]+)\//);
     var letter = m ? (_CAT_LETTERS[m[1]] || '') : '';
     if (!letter) return null;
