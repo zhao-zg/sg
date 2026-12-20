@@ -243,6 +243,16 @@ def load_json(p):
     return json.loads(p.read_text(encoding='utf-8'))
 
 
+_REUSE_CACHE = None
+def reuse_map():
+    """同内容曲复用表：{目标书名: {目标 stem: '源 letter/stem'}}（resource/jianpu-json/_reuse.json）"""
+    global _REUSE_CACHE
+    if _REUSE_CACHE is None:
+        p = SRC / '_reuse.json'
+        _REUSE_CACHE = load_json(p) if p.exists() else {}
+    return _REUSE_CACHE
+
+
 def entry_stems(book):
     p = SONGS_DIR / (book + '.json')
     stems = []
@@ -545,7 +555,8 @@ def build_letter(letter):
     book = LETTER_MAP[letter]
     blue_dir = SRC / '蓝版' / book
     white_dir = SRC / '白版' / book
-    if not blue_dir.exists() and not white_dir.exists():
+    reuse_targets = reuse_map().get(book, {}) or {}
+    if not blue_dir.exists() and not white_dir.exists() and not reuse_targets:
         print('  [%s] 目录不存在，跳过' % letter)
         return None
 
@@ -576,6 +587,7 @@ def build_letter(letter):
     chorded = 0
     n_expand = 0
     n_vec = 0
+    n_reused = 0
     keys = sorted(set(blue) | set(white))
     for key in keys:
         bj = wj = vj = None
@@ -681,6 +693,36 @@ def build_letter(letter):
             w_notime += 1
         packs[key] = obj
 
+    # 同内容诗歌复用：直接克隆已打包的源曲 JSON（保留和弦/歌词/副歌结构），
+    # 仅替换目标书名/曲号与目标 songs 索引里的标题等元数据；不覆盖已有真实简谱。
+    for tstem, ref in sorted(reuse_targets.items()):
+        if tstem in packs:
+            continue
+        if '/' not in ref:
+            print('        ⚠ 复用映射格式错误：%s <- %s' % (tstem, ref))
+            continue
+        s_letter, s_stem = ref.split('/', 1)
+        if s_letter == letter:
+            src_pack = packs.get(s_stem)
+        else:
+            src_file = OUT_DIR / s_letter / (s_stem + '.json')
+            src_pack = load_json(src_file) if src_file.exists() else None
+        if not src_pack:
+            print('        ⚠ 复用源缺失：%s/%s <- %s' % (book, tstem, ref))
+            continue
+        obj = copy.deepcopy(src_pack)
+        obj['book'] = book
+        obj['no'] = tstem
+        meta = obj.setdefault('meta', {})
+        ent = songs_meta.get(tstem) or {}
+        if ent.get('title'):
+            meta['title'] = ent['title']
+        for k2 in ('author', 'scripture'):
+            if ent.get(k2):
+                meta[k2] = ent[k2]
+        packs[tstem] = obj
+        n_reused += 1
+
     # 条目覆盖自检：songs 条目 stem 应全部有包（缺的 = 蓝白均不可渲染的曲，
     # 运行时 fetch 失败/404 → 简谱入口隐藏，保持 PDF 视图）
     entries = entry_stems(book)
@@ -702,6 +744,8 @@ def build_letter(letter):
           '跳过 蓝NO_SYS %d、白NO_SYS %d'
           % (letter, book, len(packs), n_both + n_blue_only, chorded, n_expand,
              n_blue_only, n_white_only, b_skip, w_skip))
+    if n_reused:
+        print('        同内容复用 %d 曲（来自 _reuse.json）' % n_reused)
     if w_notime:
         print('        无拍号 %d 首（渲染器按 4/4 回退）' % w_notime)
     print('        条目缺包 %d（= 蓝白均不可渲染曲，简谱按钮将隐藏）；孤儿包 %d'
