@@ -22,7 +22,7 @@ import pymupdf
 import numpy as np
 from PIL import Image
 
-BAR_CH = set('│∣|Ɯ')
+BAR_CH = set('│∣|Ɯǖ')
 DOT_CH = set('·‧•Ć')
 HOLD_CH = set('－—–-ů')
 CJK_RE = re.compile(r'^[\u4e00-\u9fff]$')
