@@ -766,7 +766,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    全部取色走主题 tokens（--text/--text-soft/--brand），三主题自动适配；
    尺寸一律 em：随正文 18px 与系统字号缩放。
    结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
-.jp-score{--jp-dot:.18em;--jp-gutter:1.25em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
+.jp-score{--jp-dot:.18em;--jp-gutter:1.05em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
 .jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
 /* 和弦档位提示行（非原谱档显示：简化和弦 / 变调夹N品·C调指法 / 已隐藏和弦） */
 .jp-head .jp-chord-note{display:block;margin-top:.55em;font-size:.82em;letter-spacing:.04em;color:var(--text-soft);font-weight:500}
@@ -834,8 +834,8 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    歌词正文（含折行）统一缩进到标签右侧 */
 .jp-vts{margin:1.1em .3em 0;font-size:.82em;color:var(--text-soft);line-height:1.85}
 .jp-vt{display:flex;align-items:flex-start;margin:0 0 .5em}
-.jp-vt b{flex:0 0 auto;color:var(--brand);font-weight:700;margin-right:.25em;min-width:1em}
+.jp-vt b{flex:0 0 auto;color:var(--brand);font-weight:700;margin-right:.05em;min-width:1em}
 .jp-vt-text{flex:1 1 auto;min-width:0}
 .jp-vt-no{display:inline-block}
 .jp-vt-fu-label{margin-top:.15em}
-.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.25em}
+.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.05em}
