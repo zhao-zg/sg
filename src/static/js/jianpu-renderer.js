@@ -471,10 +471,22 @@
         var vt = vts[vi];
         var label = vt.verse ? String(vt.verse) + '.' :
                     (vt.page !== undefined ? '\u9875' + vt.page : '');
+        var text = vt.text || '';
+        // 副歌标记：副 单独在左边对齐（与序号同样式），后面的歌词缩进对齐
+        var fuIdx = text.indexOf('\u526F');
         var p = el('p', 'jp-vt');
         if (label) p.appendChild(el('b', 'jp-vt-no', label));
-        p.appendChild(document.createTextNode(vt.text || ''));
-        vtWrap.appendChild(p);
+        if (fuIdx >= 0) {
+          if (fuIdx > 0) p.appendChild(document.createTextNode(text.slice(0, fuIdx)));
+          vtWrap.appendChild(p);
+          var fuP = el('p', 'jp-vt jp-vt-fu');
+          fuP.appendChild(el('b', 'jp-vt-no', '\u526F'));
+          fuP.appendChild(document.createTextNode(text.slice(fuIdx + 1)));
+          vtWrap.appendChild(fuP);
+        } else {
+          p.appendChild(document.createTextNode(text));
+          vtWrap.appendChild(p);
+        }
       }
       root.appendChild(vtWrap);
     }
