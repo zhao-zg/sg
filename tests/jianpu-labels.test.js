@@ -38,6 +38,15 @@ test('多联曲：联号不带点、副字移到左侧标签列（d024）', () =
   assert.equal(sylTexts.indexOf('副'), -1);
 });
 
+test('多联曲同一联的后续行也预留标签槽（d001 每联两行，第二行与首行谱面/歌词对齐）', () => {
+  const data = loadSong('d/001');
+  const doc = renderSong(data);
+  const labels = Array.from(doc.querySelectorAll('.jp-line-label')).map((e) => e.textContent);
+  assert.deepEqual(labels, ['1', '', '2', '', '3', '', '4', '', '5', '', '6', '']);
+  // 同联首行显示联号，第二行无联号但同样预留缩进槽
+  assert.equal(doc.querySelectorAll('.jp-sys.jp-has-gutter').length, data.systems.length);
+});
+
 test('旧数据 syls 内嵌「副」也剥离并显示为左侧标签', () => {
   const data = loadSong('d/024');
   const sys = data.systems[4];

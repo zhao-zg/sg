@@ -719,7 +719,7 @@
       }
       var para;
       if (!paras.length || !prevOpen || newStanza) {
-        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false };
+        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false, verse: curVerse };
         para.svg = svgEl('svg');
         para.svg.setAttribute('class', 'jp-ov');
         para.el.appendChild(para.svg);
@@ -741,9 +741,23 @@
       appendSystem(para, sys, chordCtx, lineLabel);
       prevOpen = !!sys.openEnd;
     }
-    // 含左侧标签的段落统一预留标签槽，保证各行谱面缩进一致、标签垂直对齐
+    // 含左侧标签的段落统一预留标签槽，保证各行谱面缩进一致、标签垂直对齐；
+    // 同一联可能拆成多个段落（换行/非 openEnd 连段），首行显示联号后，该联后续行
+    // 虽不重复显示联号，也须沿用同一标签槽，使谱面与歌词缩进跟首行一致。
+    var gutterVerseOn = null;
     for (var pi = 0; pi < paras.length; pi++) {
-      if (paras[pi].hasLabel) paras[pi].el.className += ' jp-has-gutter';
+      var pg = paras[pi];
+      var hasVerseKey = pg.verse !== undefined && pg.verse !== null;
+      var sameVerse = hasVerseKey && pg.verse === gutterVerseOn;
+      if (pg.hasLabel) {
+        pg.el.className += ' jp-has-gutter';
+        if (hasVerseKey) gutterVerseOn = pg.verse;
+      } else if (sameVerse) {
+        pg.el.className += ' jp-has-gutter';
+      } else if (gutterVerseOn !== null) {
+        // 换联或离开已标注的联：重置，避免影响下一联（下一联首行会重新决定是否预留）
+        gutterVerseOn = null;
+      }
     }
 
     // 多节歌词文本（白版常见；蓝版通常为空）
