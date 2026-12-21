@@ -1814,7 +1814,6 @@
   // ── 「更多」菜单 ─────────────────────────────────────────────────────────
   function openMoreMenu() {
     var hasSong = !!currentSong;
-    if (hasSong) _prefetchJpSong(currentSong); // 打开更多面板即预热本曲简谱（简版视图入口）
     var songLabel = hasSong ? (currentSong.label || currentSong.path) : '';
     var dis = hasSong ? '' : ' disabled';
     var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
@@ -1839,17 +1838,6 @@
               '</button>',
             '</div>',
           '</div>',
-          (window.CXJianpu && hasSong && _jpAvailable(currentSong) ? [
-            '<div class="sg-more-section">',
-              '<div class="sg-more-section-title">视图</div>',
-              '<div class="sg-more-grid">',
-                '<button class="sg-more-item" id="sgMoreJianpu">',
-                  '<span class="sg-more-item-icon">♬</span>',
-                  '<span class="sg-more-item-label">' + (isJianpuMode ? '返回乐谱' : '简版视图') + '</span>',
-                '</button>',
-              '</div>',
-            '</div>'
-          ].join('') : ''),
           (isJianpuMode ? (function () {
             var chordOk = _jpHasChordsNow();
             var chordModes = [
@@ -1896,12 +1884,6 @@
     });
     if (!dlg) return;
     document.getElementById('sgMoreClose').addEventListener('click', function() { dlg.close(); });
-    var _jpBtn = document.getElementById('sgMoreJianpu');
-    if (_jpBtn) _jpBtn.addEventListener('click', function() {
-      dlg.close();
-      if (isJianpuMode) _chooseVersion(_lastPdfPref);
-      else _chooseVersion('jianpu');
-    });
     var _chordBtns = dlg.mask.querySelectorAll('[data-chord-mode]');
     for (var _cbi = 0; _cbi < _chordBtns.length; _cbi++) {
       _chordBtns[_cbi].addEventListener('click', function() {
