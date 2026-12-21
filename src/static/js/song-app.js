@@ -3484,6 +3484,7 @@
   var _jpSlotIdx = { left: -1, center: -1, right: -1 };
   var _jpCommitting = false;   // 滑动提交中：阻止 _centerCarousel 重建（走槽位轮换）
   var _jpDrag = null;          // 简谱拖拽状态
+  var _jpScrollTop = {};       // url → 上次阅读滚动位置（同 PDF 的 _songScrollTop，切回时恢复）
 
   function _jpSlotEl(name) {
     return document.querySelector('#sgJianpuWrap .jp-slot[data-slot="' + name + '"]');
@@ -3543,6 +3544,7 @@
     try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode }); } catch (e) { h = null; }
     if (!h) return null;
     _jpSlots[name] = { handle: h, url: url };
+    slot.scrollTop = _jpScrollTop[url] || 0; // 恢复该曲上次阅读位置
     return h;
   }
 
@@ -3593,21 +3595,27 @@
     if (idx + 1 < _catSongList.length && !_jpSlots.right) _jpRenderSlot('right', _catSongList[idx + 1]);
   }
 
-  /** 简谱三槽轮播提交：动画滑到中心后旋转槽位 DOM 顺序。
-   *  句柄随槽元素整体移动（不迁移 .jp-score，保持渲染器容器绑定一致），
-   *  只重新渲染新暴露的一侧；轮换与重置轨道在同一帧完成，无闪跳。 */
+  /** 简谱三槽轮播提交（与 PDF `_settleShift` 完全同构）：
+   *  先动画平移到目标槽（下一首 -2W / 上一首 0），结束后旋转槽位 DOM 并瞬时归中，
+   *  再更新歌曲状态（标题/历史/播放器）；句柄随槽元素移动，只重渲染新露出的一侧。 */
   function _jpCommit(delta) {
     var idx = _catSongIdx + delta;
-    if (idx < 0 || idx >= _catSongList.length) { _jpSetTrackX(_jpBaseX(), true); return; }
+    var base = _jpBaseX();
+    if (idx < 0 || idx >= _catSongList.length) { _jpSetTrackX(base, true); return; }
+    var w = document.getElementById('sgJianpuWrap');
+    w = w ? w.clientWidth : 0;
+    if (!w) { _jpSetTrackX(base, true); return; }
     _jpCommitting = true;
-    navigateSong(delta); // 更新状态；_centerCarousel 见 _jpCommitting 直接跳过
-    _jpSetTrackX(_jpBaseX(), true);
+    var at = _jpRenderToken;
+    _jpSetTrackX(delta > 0 ? base - w : base + w, true); // 与 PDF 一致：动画落到目标槽
     setTimeout(function () {
+      if (!isJianpuMode || at !== _jpRenderToken) return; // 动画期间离开简版：放弃提交
       _jpRotateSlots(delta, idx);
-      _jpSetTrackX(_jpBaseX(), false);
+      _jpSetTrackX(_jpBaseX(), false); // 旋转后瞬时归中（同一帧，无闪跳）
+      navigateSong(delta); // 更新状态；_centerCarousel 见 _jpCommitting 直接跳过
       _jpCommitting = false;
       _scheduleJpPrefetch();
-    }, 270);
+    }, 260); // 与 PDF _settleShift 一致：240ms 过渡 + 20ms 余量
   }
 
   /** 旋转槽位 DOM 与句柄映射：
@@ -3619,6 +3627,7 @@
     if (delta > 0) {
       var oldL = _jpSlots.left, oldC = _jpSlots.center, oldR = _jpSlots.right;
       var prevCenter = _jpSlotIdx.center, prevRight = _jpSlotIdx.right;
+      if (oldL && oldL.url) _jpScrollTop[oldL.url] = l.scrollTop; // 回收前记下阅读位置
       track.appendChild(l); // 新顺序 [C, R, L]
       c.setAttribute('data-slot', 'left');
       r.setAttribute('data-slot', 'center');
@@ -3631,6 +3640,7 @@
     } else {
       var ol = _jpSlots.left, oc = _jpSlots.center, orr = _jpSlots.right;
       var prevL = _jpSlotIdx.left, prevC2 = _jpSlotIdx.center;
+      if (orr && orr.url) _jpScrollTop[orr.url] = r.scrollTop; // 回收前记下阅读位置
       track.insertBefore(r, track.firstChild); // 新顺序 [R, L, C]
       r.setAttribute('data-slot', 'left');
       l.setAttribute('data-slot', 'center');
@@ -3680,7 +3690,11 @@
           _jpDrag.lastX = cx; _jpDrag.lastT = now;
         }
         _jpDrag.dx = dx;
-        _jpSetTrackX(_jpDrag.base + dx, false);
+        // 边界阻尼 0.35（同 PDF _shiftCarousel）：列表首尾方向拖不动、只做轻微回弹提示
+        var eff = dx;
+        if (dx < 0 && _catSongIdx >= _catSongList.length - 1) eff = dx * 0.35;
+        if (dx > 0 && _catSongIdx <= 0) eff = dx * 0.35;
+        _jpSetTrackX(_jpDrag.base + eff, false);
       }
     }, { passive: false });
     el.addEventListener('touchend', function (e) {
@@ -3697,12 +3711,15 @@
         _jpDrag.dx = fdx;
       }
       var w = el.clientWidth || 1;
-      var dist = Math.abs(_jpDrag.dx), v = _jpDrag.vx;
-      var delta = _jpDrag.dx < 0 ? 1 : -1; // 左滑下一首、右滑上一首
-      var targetIdx = _catSongIdx + delta;
+      var goNext = _jpDrag.dx < 0; // 左移=下一首（同 PDF）
+      var targetIdx = _catSongIdx + (goNext ? 1 : -1);
       var targetOk = targetIdx >= 0 && targetIdx < _catSongList.length &&
         window.CXJianpu && _jpAvailable(_catSongList[targetIdx]);
-      var commit = targetOk && (dist > w * 0.22 || (dist > w * 0.12 && Math.abs(v) > 0.4));
+      // 提交判定同 PDF：位移超过半屏或同方向速度 > 0.5px/ms
+      var directedDist = goNext ? -_jpDrag.dx : _jpDrag.dx;
+      var directedVel = goNext ? -_jpDrag.vx : _jpDrag.vx;
+      var commit = targetOk && (directedDist > w * 0.5 || directedVel > 0.5);
+      var delta = goNext ? 1 : -1;
       _jpDrag = null; decided = false;
       if (commit) { _jpCommit(delta); return; }
       _jpSetTrackX(_jpBaseX(), true);

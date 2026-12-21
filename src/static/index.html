@@ -187,7 +187,7 @@
                    与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏） */
                 .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow:hidden;background:var(--page-bg);transition:opacity .2s ease}
                 /* 简谱三槽轮播：左/中/右并排，拖动时平移，松手吸附（同 PDF 轮播） */
-                .jp-track{display:flex;width:300%;height:100%;transform:translateX(-33.3333%);transition:transform .26s ease;will-change:transform}
+                .jp-track{display:flex;width:300%;height:100%;transform:translateX(-33.3333%);transition:transform 240ms cubic-bezier(.25,.46,.45,.94);will-change:transform}
                 .jp-slot{width:33.3333%;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
                 /* 进入/离开简版时整层淡入淡出（离开后由 JS 延迟隐藏 display:none） */
                 .sg-jianpu-wrap.sg-jp-hidden{opacity:0}
