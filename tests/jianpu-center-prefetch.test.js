@@ -70,12 +70,15 @@ test('居中排版样式：仅 .jp-page-center 状态下谱面行水平居中', 
   assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:center\}/);
 });
 
-test('简版切换有淡入淡出动画，并支持横向滑动切歌', () => {
+test('简版切换有淡入淡出动画，简谱视图三槽轮播支持横向滑动', () => {
   const src = fs.readFileSync(APP_SRC, 'utf8');
   assert.match(src, /function setupJpSwipe\(el\)/);
-  assert.match(src, /function _switchJpSong\(delta\)/);
+  assert.match(src, /function _jpCommit\(delta\)/);
+  assert.match(src, /_jpSetTrackX\(/);
   assert.match(src, /sg-jp-hidden/);
   const html = fs.readFileSync(path.join(ROOT, 'src', 'static', 'index.html'), 'utf8');
+  assert.match(html, /\.jp-track\{/);
+  assert.match(html, /\.jp-slot\{/);
   assert.match(html, /\.jp-score\.jp-anim-in\{animation:jpFadeIn/);
   assert.match(html, /@keyframes jpFadeIn/);
 });
@@ -89,7 +92,7 @@ test('简版数据预加载：预取与正式渲染共享在飞 Promise，并覆
   // PDF 视图重建时预热当前与左右相邻曲
   assert.match(src, /_teardownJianpuDom\(\); \/\/ 回 PDF：销毁简谱句柄\/隐藏容器\/恢复轨道\s*\n\s*_scheduleJpPrefetch\(\);/);
   // 简版挂载后预热相邻曲，下一首切换无需等加载
-  assert.match(src, /_scheduleJpPrefetch\(\); \/\/ 简版内滑动\/停留时预热相邻曲/);
+  assert.match(src, /_scheduleJpPrefetch\(\); \/\/ 预热当前\/相邻曲，下一首切换无需等加载/);
   // 打开版本切换面板即预热本曲（点选「简版」数据已就绪）
   assert.match(src, /_prefetchJpSong\(song\); \/\/ 打开切换面板即预热本曲简谱/);
   // 索引异步就绪后补一次预热（防定时器早于索引加载空跑）
