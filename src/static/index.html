@@ -185,14 +185,14 @@
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
                 /* 简谱视图容器（CXJianpu，静态打包数据 jianpu/<letter>/<stem>.json）：
                    与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏） */
-                .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow-y:auto;overflow-x:hidden;background:var(--page-bg);-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));box-sizing:border-box;transition:opacity .2s ease,transform .2s ease}
+                .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow-y:auto;overflow-x:hidden;background:var(--page-bg);-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));box-sizing:border-box;transition:opacity .2s ease}
                 /* 进入/离开简版时整层淡入淡出（离开后由 JS 延迟隐藏 display:none） */
-                .sg-jianpu-wrap.sg-jp-hidden{opacity:0;transform:translateY(10px)}
+                .sg-jianpu-wrap.sg-jp-hidden{opacity:0}
                 /* 简版内切歌：内容淡入淡出（渲染器挂载后加 jp-anim-in，旧内容先 jp-anim-out） */
                 .jp-score.jp-anim-in{animation:jpFadeIn .22s ease both}
                 .jp-score.jp-anim-out{animation:jpFadeOut .16s ease both}
-                @keyframes jpFadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-                @keyframes jpFadeOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-10px)}}
+                @keyframes jpFadeIn{from{opacity:0}to{opacity:1}}
+                @keyframes jpFadeOut{from{opacity:1}to{opacity:0}}
                 /* 底部留白用真实 DOM 占位元素（.sg-tail-spacer，由 JS 维护在 .sg-pdf-inner 末尾），
                    不用 padding-bottom 也不用 ::after 伪元素：iOS -webkit-overflow-scrolling:touch
                    容器上，padding-bottom 与伪元素都不计入真实滚动上限（真机诊断：scrollH 含 74px
