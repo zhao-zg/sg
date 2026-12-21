@@ -70,6 +70,16 @@ test('居中排版样式：仅 .jp-page-center 状态下谱面行水平居中', 
   assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:center\}/);
 });
 
+test('简版切换有淡入淡出动画，并支持横向滑动切歌', () => {
+  const src = fs.readFileSync(APP_SRC, 'utf8');
+  assert.match(src, /function setupJpSwipe\(el\)/);
+  assert.match(src, /function _switchJpSong\(delta\)/);
+  assert.match(src, /sg-jp-hidden/);
+  const html = fs.readFileSync(path.join(ROOT, 'src', 'static', 'index.html'), 'utf8');
+  assert.match(html, /\.jp-score\.jp-anim-in\{animation:jpFadeIn/);
+  assert.match(html, /@keyframes jpFadeIn/);
+});
+
 test('简版数据预加载：预取与正式渲染共享在飞 Promise，并覆盖当前/相邻曲', () => {
   const src = fs.readFileSync(APP_SRC, 'utf8');
   assert.match(src, /function _fetchJpData\(url\)/);
