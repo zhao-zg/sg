@@ -3622,11 +3622,11 @@
       var cx = e.touches[0].clientX, cy = e.touches[0].clientY;
       var dx = cx - sx, dy = cy - sy;
       if (!decided && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-        decided = Math.abs(dx) > Math.abs(dy) * 1.1; // 水平为主导才接管（略放宽，避免斜滑漏判）
-        if (decided) {
-          if (e.cancelable) e.preventDefault();
-          e.stopPropagation();
-          _ensureJpSideSlots();
+        decided = Math.abs(dx) > Math.abs(dy) * 1.2; // 水平为主导才接管
+      if (decided) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        _ensureJpSideSlots();
           _jpDrag = { startX: sx, base: _jpBaseX(), dx: 0, lastX: cx, lastT: Date.now(), vx: 0 };
         }
       }
@@ -3650,7 +3650,7 @@
       var dist = Math.abs(_jpDrag.dx), v = _jpDrag.vx;
       var delta = _jpDrag.dx < 0 ? 1 : -1; // 左滑下一首、右滑上一首
       var canCommit = (_catSongIdx + delta) >= 0 && (_catSongIdx + delta) < _catSongList.length;
-      var commit = canCommit && (dist > Math.max(60, w * 0.18) || (dist > w * 0.10 && Math.abs(v) > 0.4));
+      var commit = canCommit && (dist > w * 0.22 || (dist > w * 0.12 && Math.abs(v) > 0.4));
       _jpDrag = null;
       if (commit) { _jpCommit(delta); return; }
       _jpSetTrackX(_jpBaseX(), true);
