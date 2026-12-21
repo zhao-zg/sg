@@ -128,7 +128,8 @@ def parse_stream(chars, unknown, flags_local):
     pend_end = False
     cur_arc = None
     struct_marks = []   # (x, ch)
-    trip_marks = []     # (x0, x1)
+    trip_centers = []   # 3 记号紧邻的中间音符索引（解析到该记号时 len(notes)）
+    seen_centers = set()
     def close_arc():
         nonlocal cur_arc
         if cur_arc:
@@ -191,18 +192,18 @@ def parse_stream(chars, unknown, flags_local):
             continue
         if sem == 'trip':
             close_arc()
-            trip_marks.append((x0, x1))
+            # 白版「3」字形位于中间音符之前：此时尚未解析的下一音符即中间音符
+            trip_centers.append(len(notes))
             flags_local.add('triplet')
             continue
         unknown[ch if ch.strip() else 'space_like'] = unknown.get(ch, 0) + 1
     close_arc()
-    # 三连音：以 3 记号为中心取最近 3 个连续音符，时值 ×2/3
-    for x0, x1 in trip_marks:
-        cx = (x0 + x1) / 2
-        cands = sorted(range(len(notes)), key=lambda i: abs(notes[i]['x'] - cx))[:3]
-        cands.sort()
-        if len(cands) == 3 and cands[2] - cands[0] == 2:
-            for i in cands:
+    # 三连音：3 记号紧邻中间音符之前，取 center-1..center+1 三个连续音符，时值 ×2/3
+    # （旧算法按距离选最近 3 个，音符间距不均或距离并列时会选错/漏音）
+    for center in trip_centers:
+        if center >= 1 and center + 1 < len(notes) and center not in seen_centers:
+            seen_centers.add(center)
+            for i in (center - 1, center, center + 1):
                 notes[i]['d'] = round(notes[i]['d'] * 2 / 3, 3)
                 notes[i]['trip'] = 1
         else:

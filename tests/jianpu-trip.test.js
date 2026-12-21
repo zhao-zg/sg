@@ -70,6 +70,66 @@ test('中心索引越界的 marks 直接忽略（q/234）', () => {
   assert.deepEqual(tripGroups(data.systems[9]), []);
 });
 
+test('全库一致性：蓝版 marks 中心与白版 trip 三连音分组一致（白版矢量转换已修正）', () => {
+  const dirs = fs.readdirSync(DATA_DIR);
+  const bad = [];
+  for (const letter of dirs) {
+    const dir = path.join(DATA_DIR, letter);
+    if (!fs.statSync(dir).isDirectory()) continue;
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith('.json') || file === 'index.json') continue;
+      const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      (data.systems || []).forEach((sys, si) => {
+        const notes = sys.notes || [];
+        const marks = (sys.marks || []).filter((m) => m.g === 'three').map((m) => m.i);
+        if (!marks.length || !notes.some((n) => n.trip)) return;
+        const centers = [];
+        let run = -1;
+        for (let i = 0; i <= notes.length; i++) {
+          const t = i < notes.length && notes[i].trip;
+          if (t && run < 0) run = i;
+          if (!t && run >= 0) {
+            for (let k = run; k + 2 < i; k += 3) centers.push(k + 1);
+            run = -1;
+          }
+        }
+        centers.sort((a, b) => a - b);
+        const ms = marks.slice().sort((a, b) => a - b);
+        if (JSON.stringify(centers) !== JSON.stringify(ms)) {
+          bad.push({ id: letter + '/' + file, si, marks: ms, trips: centers });
+        }
+      });
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('白版源数据三连音均为完整连续 3 音符组（矢量转换分组正确）', () => {
+  const root = path.join(ROOT, 'resource', 'jianpu-json', '白版');
+  const bad = [];
+  for (const book of fs.readdirSync(root)) {
+    const dir = path.join(root, book);
+    if (!fs.statSync(dir).isDirectory()) continue;
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith('.json')) continue;
+      const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      (data.systems || []).forEach((sys, si) => {
+        const notes = sys.notes || [];
+        let run = -1;
+        for (let i = 0; i <= notes.length; i++) {
+          const t = i < notes.length && notes[i].trip;
+          if (t && run < 0) run = i;
+          if (!t && run >= 0) {
+            if ((i - run) % 3 !== 0) bad.push({ id: book + '/' + file, si, start: run, len: i - run });
+            run = -1;
+          }
+        }
+      });
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 test('含三连音且带和弦的系统标记 jp-has-trip-abv，用于抬升上方标注避免「3」重叠', () => {
   const data = loadSong('b/463');
   const dom = new JSDOM('<!doctype html><html><body><div id="host" style="width:420px"></div></body></html>',
