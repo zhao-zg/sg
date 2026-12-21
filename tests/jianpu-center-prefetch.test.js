@@ -74,6 +74,7 @@ test('简版切换有淡入淡出动画，简谱视图三槽轮播支持横向�
   const src = fs.readFileSync(APP_SRC, 'utf8');
   assert.match(src, /function setupJpSwipe\(el\)/);
   assert.match(src, /function _jpCommit\(delta\)/);
+  assert.match(src, /function _jpRotateSlots\(delta, newIdx\)/);
   assert.match(src, /_jpSetTrackX\(/);
   assert.match(src, /sg-jp-hidden/);
   const html = fs.readFileSync(path.join(ROOT, 'src', 'static', 'index.html'), 'utf8');

@@ -3518,11 +3518,12 @@
       slot.innerHTML = '<div class="sg-loading">简版加载中…</div>';
       _fetchJpData(url).then(function (d) {
         if (!d || !isJianpuMode) return;
-        var cur = _jpSlotEl(name); if (!cur) return;
+        // 槽位可能在加载期间轮换：只渲染到发起时的那个槽元素，避免把旧请求写进新槽
+        if (_jpSlotEl(name) !== slot) return;
         _jpDestroySlot(name);
-        cur.innerHTML = '';
+        slot.innerHTML = '';
         var h = null;
-        try { h = window.CXJianpu.render(cur, d, { chordMode: _chordMode }); } catch (e) { h = null; }
+        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode }); } catch (e) { h = null; }
         if (h) _jpSlots[name] = { handle: h, url: url };
       }).catch(function () {});
       return null;
@@ -3581,7 +3582,9 @@
     if (idx + 1 < _catSongList.length && !_jpSlots.right) _jpRenderSlot('right', _catSongList[idx + 1]);
   }
 
-  /** 简谱三槽轮播提交：动画滑到中心后轮换句柄，只渲染新暴露的一侧 */
+  /** 简谱三槽轮播提交：动画滑到中心后旋转槽位 DOM 顺序。
+   *  句柄随槽元素整体移动（不迁移 .jp-score，保持渲染器容器绑定一致），
+   *  只重新渲染新暴露的一侧；轮换与重置轨道在同一帧完成，无闪跳。 */
   function _jpCommit(delta) {
     var idx = _catSongIdx + delta;
     if (idx < 0 || idx >= _catSongList.length) { _jpSetTrackX(_jpBaseX(), true); return; }
@@ -3589,21 +3592,44 @@
     navigateSong(delta); // 更新状态；_centerCarousel 见 _jpCommitting 直接跳过
     _jpSetTrackX(_jpBaseX(), true);
     setTimeout(function () {
-      if (delta > 0) {
-        _jpSlots.left = _jpSlots.center; _jpSlotIdx.left = _jpSlotIdx.center;
-        _jpSlots.center = _jpSlots.right; _jpSlotIdx.center = _jpSlotIdx.right;
-        _jpSlots.right = null; _jpSlotIdx.right = idx + 1;
-        if (idx + 1 < _catSongList.length) _jpRenderSlot('right', _catSongList[idx + 1]);
-      } else {
-        _jpSlots.right = _jpSlots.center; _jpSlotIdx.right = _jpSlotIdx.center;
-        _jpSlots.center = _jpSlots.left; _jpSlotIdx.center = _jpSlotIdx.left;
-        _jpSlots.left = null; _jpSlotIdx.left = idx - 1;
-        if (idx - 1 >= 0) _jpRenderSlot('left', _catSongList[idx - 1]);
-      }
+      _jpRotateSlots(delta, idx);
       _jpSetTrackX(_jpBaseX(), false);
       _jpCommitting = false;
       _scheduleJpPrefetch();
     }, 270);
+  }
+
+  /** 旋转槽位 DOM 与句柄映射：
+   *  delta>0：[L,C,R] → [C,R,L]（原右槽滑入居中）；delta<0：[L,C,R] → [R,L,C]（原左槽滑入居中） */
+  function _jpRotateSlots(delta, newIdx) {
+    var track = _jpTrackEl(); if (!track) return;
+    var l = _jpSlotEl('left'), c = _jpSlotEl('center'), r = _jpSlotEl('right');
+    if (!l || !c || !r) return;
+    if (delta > 0) {
+      var oldL = _jpSlots.left, oldC = _jpSlots.center, oldR = _jpSlots.right;
+      var prevCenter = _jpSlotIdx.center, prevRight = _jpSlotIdx.right;
+      track.appendChild(l); // 新顺序 [C, R, L]
+      c.setAttribute('data-slot', 'left');
+      r.setAttribute('data-slot', 'center');
+      l.setAttribute('data-slot', 'right');
+      _jpSlots = { left: oldC, center: oldR, right: null };
+      _jpSlotIdx = { left: prevCenter, center: prevRight, right: newIdx + 1 };
+      if (oldL) { try { oldL.handle.destroy(); } catch (e) {} }
+      l.innerHTML = '';
+      if (newIdx + 1 < _catSongList.length) _jpRenderSlot('right', _catSongList[newIdx + 1]);
+    } else {
+      var ol = _jpSlots.left, oc = _jpSlots.center, orr = _jpSlots.right;
+      var prevL = _jpSlotIdx.left, prevC2 = _jpSlotIdx.center;
+      track.insertBefore(r, track.firstChild); // 新顺序 [R, L, C]
+      r.setAttribute('data-slot', 'left');
+      l.setAttribute('data-slot', 'center');
+      c.setAttribute('data-slot', 'right');
+      _jpSlots = { left: null, center: ol, right: oc };
+      _jpSlotIdx = { left: newIdx - 1, center: prevL, right: prevC2 };
+      if (orr) { try { orr.handle.destroy(); } catch (e) {} }
+      r.innerHTML = '';
+      if (newIdx - 1 >= 0) _jpRenderSlot('left', _catSongList[newIdx - 1]);
+    }
   }
 
   /** 简版视图横向滑动切歌：拖动时左右两槽可见（同 PDF），松手吸附或回弹 */
@@ -3619,14 +3645,19 @@
     }, { passive: true });
     el.addEventListener('touchmove', function (e) {
       if (!tracking) return;
+      if (e.touches.length !== 1) { // 拖动中落下第二指：取消并回弹
+        tracking = false; decided = false;
+        if (_jpDrag) { _jpDrag = null; _jpSetTrackX(_jpBaseX(), true); }
+        return;
+      }
       var cx = e.touches[0].clientX, cy = e.touches[0].clientY;
       var dx = cx - sx, dy = cy - sy;
       if (!decided && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
         decided = Math.abs(dx) > Math.abs(dy) * 1.2; // 水平为主导才接管
-      if (decided) {
-        if (e.cancelable) e.preventDefault();
-        e.stopPropagation();
-        _ensureJpSideSlots();
+        if (decided) {
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          _ensureJpSideSlots();
           _jpDrag = { startX: sx, base: _jpBaseX(), dx: 0, lastX: cx, lastT: Date.now(), vx: 0 };
         }
       }
@@ -3649,13 +3680,19 @@
       var w = el.clientWidth || 1;
       var dist = Math.abs(_jpDrag.dx), v = _jpDrag.vx;
       var delta = _jpDrag.dx < 0 ? 1 : -1; // 左滑下一首、右滑上一首
-      var canCommit = (_catSongIdx + delta) >= 0 && (_catSongIdx + delta) < _catSongList.length;
-      var commit = canCommit && (dist > w * 0.22 || (dist > w * 0.12 && Math.abs(v) > 0.4));
+      var targetIdx = _catSongIdx + delta;
+      var targetOk = targetIdx >= 0 && targetIdx < _catSongList.length &&
+        window.CXJianpu && _jpAvailable(_catSongList[targetIdx]);
+      var commit = targetOk && (dist > w * 0.22 || (dist > w * 0.12 && Math.abs(v) > 0.4));
       _jpDrag = null;
       if (commit) { _jpCommit(delta); return; }
       _jpSetTrackX(_jpBaseX(), true);
     });
-    el.addEventListener('touchcancel', function (e) { e.stopPropagation(); tracking = false; decided = false; _jpDrag = null; });
+    el.addEventListener('touchcancel', function (e) {
+      e.stopPropagation();
+      tracking = false; decided = false;
+      if (_jpDrag) { _jpDrag = null; _jpSetTrackX(_jpBaseX(), true); } // 系统打断：回弹复位
+    });
   }
 
   /** 简谱视图渲染（以 currentSong 为准；数据缺失/渲染失败自动回退 PDF 视图） */
@@ -3673,6 +3710,7 @@
     if (_trackEl) _trackEl.style.display = 'none';
     wrap.style.display = 'block';
     _ensureJpTrack();
+    _jpSetTrackX(_jpBaseX(), false); // 复位轨道（防止上次未完成的偏移残留）
     if (entering) wrap.classList.add('sg-jp-hidden'); // 起始透明，挂载后下一帧淡入
     _syncBarsClearance(); // 底部留白对齐当前条高（工具栏/播放条）
     if (!(window.CXJianpu && _jpAvailable(currentSong))) { _fallbackFromJianpu(); return; }
