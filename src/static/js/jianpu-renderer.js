@@ -546,6 +546,7 @@
 
   function drawOverlay(para) {
     var svg = para.svg;
+    if (!svg || !para.overlays.length) return;
     var w = para.el.offsetWidth, h = para.el.offsetHeight;
     if (!w || !h) return;
     svg.setAttribute('width', w);
@@ -719,10 +720,7 @@
       }
       var para;
       if (!paras.length || !prevOpen || newStanza) {
-        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false, verse: curVerse };
-        para.svg = svgEl('svg');
-        para.svg.setAttribute('class', 'jp-ov');
-        para.el.appendChild(para.svg);
+        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false, verse: curVerse, svg: null };
         paras.push(para);
         root.appendChild(para.el);
       } else {
@@ -739,6 +737,12 @@
       if (sysHasFu) lineLabel = '\u526F';
       else if (newStanza && verseCount > 1) lineLabel = String(curVerse);
       appendSystem(para, sys, chordCtx, lineLabel);
+      // 覆盖层 SVG 按需创建：无延音弧/三连音的段落不生成空 SVG（避免整页大量空节点）
+      if (para.overlays.length && !para.svg) {
+        para.svg = svgEl('svg');
+        para.svg.setAttribute('class', 'jp-ov');
+        para.el.insertBefore(para.svg, para.el.firstChild);
+      }
       prevOpen = !!sys.openEnd;
     }
     // 含左侧标签的段落统一预留标签槽，保证各行谱面缩进一致、标签垂直对齐；
@@ -809,43 +813,116 @@
     var rafPending = false;
     var ro = null;
     var lastFitW = -1;
+    var basePadTop = null;      // .jp-score 初始 padding-top（未做居中补偿时）
+    var basePadBottom = null;   // .jp-score 初始 padding-bottom
+    var curPadTop = 0;          // 当前生效 padding-top（基线或居中补偿值，避免反复读样式）
 
-    /** 识别出的行宽超过容器时等比缩小该行字号（不改变换行；只做版面适配） */
-    function lineContentWidth(line) {
-      var kids = line.children;
-      var gap = parseFloat(win.getComputedStyle(line).columnGap) || 0;
-      var w = 0;
-      for (var i = 0; i < kids.length; i++) w += kids[i].getBoundingClientRect().width;
-      return w + gap * Math.max(0, kids.length - 1);
-    }
+    /** 行宽是否超出容器：只读 line.scrollWidth（浏览器已合并子项宽度与 column-gap）。
+     *  所有写样式与读尺寸分成批次：先批量复位、再批量测量、再批量写 --jp-k / 字号，
+     *  避免每行「写后立刻读 scrollWidth」触发整页强制重排（长曲 64 行时差距可达数倍）。 */
     function fitAll(force) {
       var w0 = root.clientWidth;
-      if (!force && w0 === lastFitW) return;
+      if (!w0) return false; // 容器隐藏（如切换视图时）不测量
+      if (!force && w0 === lastFitW) return false;
       lastFitW = w0;
+      // 居中排版（justify-content:center）在溢出时两侧都不可测，测量前先恢复左对齐
+      if (root.className !== 'jp-score') root.className = 'jp-score';
+
+      // 1) 批量复位上一轮适配留下的内联样式（只写不读）
       for (var i = 0; i < paras.length; i++) {
-        var pEl = paras[i].el;
-        pEl.style.fontSize = '';
+        var pEl0 = paras[i].el;
+        if (pEl0.style.fontSize) pEl0.style.fontSize = '';
+        var lines0 = pEl0.querySelectorAll('.jp-line');
+        for (var li0 = 0; li0 < lines0.length; li0++) {
+          if (lines0[li0].style.fontSize) lines0[li0].style.fontSize = '';
+          if (lines0[li0].style.getPropertyValue('--jp-k')) lines0[li0].style.removeProperty('--jp-k');
+        }
+      }
+      var baseFs = parseFloat(win.getComputedStyle(root).fontSize) || 18;
+
+      // 2) 批量读宽度（只读；此时只有一次整页布局）
+      var all = [];
+      for (var i2 = 0; i2 < paras.length; i2++) {
+        var pEl = paras[i2].el;
         var W = pEl.clientWidth || 360;
-        var baseFs = parseFloat(win.getComputedStyle(pEl).fontSize) || 18;
         var lines = pEl.querySelectorAll('.jp-line');
         for (var li = 0; li < lines.length; li++) {
           var line = lines[li];
-          line.style.fontSize = '';
-          line.style.setProperty('--jp-k', '1');
-          // 行可用宽度：优先用行自身宽度（含左侧标签槽后的剩余宽度）
-          var lineW = line.clientWidth || (W - (paras[i].hasLabel ? 32 : 0));
-          if (lineContentWidth(line) <= lineW + 0.5) continue;
-          // 先按 --jp-k 同步收紧行内间距（音符格最小宽/增时线格宽/行内 gap），
-          // 仍放不下再等比缩小字号
-          line.style.setProperty('--jp-k', '0.66');
-          var fs = baseFs;
-          for (var pass = 0; pass < 3; pass++) {
-            var cw = lineContentWidth(line);
-            if (cw <= lineW + 0.5) break;
-            fs = fs * (lineW / cw);
-            line.style.fontSize = fs + 'px';
+          var lineW = line.clientWidth || (W - (paras[i2].hasLabel ? 32 : 0));
+          if (!lineW) continue;
+          all.push({ line: line, w: lineW, over: line.scrollWidth > lineW + 0.5, fs: 0 });
+        }
+      }
+      var over = [];
+      for (var ai = 0; ai < all.length; ai++) {
+        if (all[ai].over) over.push(all[ai]);
+      }
+      if (!over.length) return false;
+
+      // 3) 批量先按 --jp-k 收紧行内间距（音符格最小宽/增时线格宽/行内 gap）
+      for (var oi = 0; oi < over.length; oi++) over[oi].line.style.setProperty('--jp-k', '0.66');
+
+      // 4) 批量读收紧后的宽度，计算仍溢出行的目标字号
+      var needFs = [];
+      for (var fi = 0; fi < over.length; fi++) {
+        var o = over[fi];
+        var cw = o.line.scrollWidth;
+        if (cw > o.w + 0.5) {
+          o.fs = baseFs * (o.w / cw);
+          needFs.push(o);
+        }
+      }
+      // 5) 批量写首批字号，再最多校验 2 轮（同样每轮先读完再统一写）
+      for (var wi0 = 0; wi0 < needFs.length; wi0++) {
+        needFs[wi0].line.style.fontSize = needFs[wi0].fs + 'px';
+      }
+      for (var pass = 0; pass < 2 && needFs.length; pass++) {
+        var next = [];
+        for (var ni = 0; ni < needFs.length; ni++) {
+          var n = needFs[ni];
+          var cw2 = n.line.scrollWidth;
+          if (cw2 > n.w + 0.5) {
+            n.fs = n.fs * (n.w / cw2);
+            next.push(n);
           }
         }
+        if (!next.length) break;
+        for (var wi = 0; wi < next.length; wi++) {
+          next[wi].line.style.fontSize = next[wi].fs + 'px';
+        }
+        needFs = next;
+      }
+      return true;
+    }
+
+    /** 内容不足一屏（一页）时整页居中：上下用 padding-top 补偿（同 PDF 视图的块级
+     * 居中方案，避免 flex auto margin 在旧 Safari 滚动容器上的负边距问题），
+     * 谱面行同时水平居中（.jp-page-center）；内容超出一屏时不加补偿、保持左对齐滚动。 */
+    function syncPageCenter() {
+      if (destroyed) return;
+      var cw = container.clientWidth || 0;
+      var ch = container.clientHeight || 0;
+      if (!cw || !ch) return;
+      if (basePadTop === null) {
+        var cs0 = win.getComputedStyle(root);
+        basePadTop = parseFloat(cs0.paddingTop) || 0;
+        basePadBottom = parseFloat(cs0.paddingBottom) || 0;
+        curPadTop = basePadTop;
+      }
+      var ccs = win.getComputedStyle(container);
+      var cpb = parseFloat(ccs.paddingBottom) || 0; // 底部导航预留区不计入可视高度
+      var avail = ch - cpb;
+      if (avail <= 0) return;
+      var contentH = root.offsetHeight - curPadTop - basePadBottom;
+      var fits = contentH > 0 && (contentH + basePadTop + basePadBottom <= avail + 1);
+      var wantClass = fits ? 'jp-score jp-page-center' : 'jp-score';
+      if (root.className !== wantClass) root.className = wantClass;
+      var wantTop = fits ? Math.round((avail - contentH) / 2) : basePadTop;
+      if (wantTop < basePadTop) wantTop = basePadTop;
+      if (Math.abs(wantTop - curPadTop) > 0.5) {
+        if (wantTop === basePadTop) root.style.removeProperty('padding-top');
+        else root.style.paddingTop = wantTop + 'px';
+        curPadTop = wantTop;
       }
     }
 
@@ -861,22 +938,25 @@
       });
     }
     function onResize() {
-      fitAll(false);
-      scheduleDraw();
+      var changed = fitAll(false);
+      syncPageCenter();
+      if (changed) scheduleDraw(); // 仅行宽/字号变化时覆盖层几何才变化；高度变化不用重画
     }
 
     if (win.ResizeObserver) {
       ro = new win.ResizeObserver(onResize);
       ro.observe(root);
+      ro.observe(container); // 容器高度变化（横竖屏/视口调整）也要重算是否整页居中
     } else {
       win.addEventListener('resize', onResize);
     }
     fitAll(true);
+    syncPageCenter();
     scheduleDraw();
 
     return {
       el: root,
-      refresh: drawAll,
+      refresh: function () { syncPageCenter(); drawAll(); },
       destroy: function () {
         if (destroyed) return;
         destroyed = true;

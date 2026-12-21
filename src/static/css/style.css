@@ -794,6 +794,8 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-line > *{flex-shrink:0}
 /* 行内小节线水平间距交给 column-gap，避免自带左右 margin 叠加导致宽度预测偏差 */
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
+/* 内容不足一屏时整页居中（渲染器判定后给 .jp-score 加 jp-page-center）：谱面行在可用宽内水平居中 */
+.jp-score.jp-page-center .jp-line{justify-content:center}
 .jp-ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .jp-m{display:inline-flex;align-items:flex-start;flex-wrap:nowrap}
 .jp-n{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:calc(1.45em * var(--jp-k,1));flex:0 0 auto}

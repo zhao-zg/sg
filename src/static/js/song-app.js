@@ -36,7 +36,25 @@
   var isJianpuMode = false;     // 简谱（简版）视图状态（数据 = src/static/jianpu 随 App 打包）
   var _jpIndex = null;          // 可用性索引 {letter:[stems]}（jianpu/index.json）
   var _jpIndexLoading = false;  // 索引请求进行中标志（失败后清掉以便重试，不再永久占位 {}）
-  var _jpDataCache = {};        // url → v2 JSON 数据 / null（404 缺失）
+  var _jpDataCache = {};        // url → v4 JSON 数据 / null（404 缺失）
+  var _jpInFlight = {};         // url → Promise（预取与简版渲染共享，避免同曲重复请求）
+  var _jpPrefetchTimer = 0;     // 当前曲/相邻曲简谱数据预热防抖定时器
+  var _userActivated = false;   // 首次用户交互后才预热简谱数据（冷启动保持零请求）
+  try {
+    var _markUserActive = function () {
+      if (_userActivated) return;
+      _userActivated = true;
+      try {
+        window.removeEventListener('pointerdown', _markUserActive, true);
+        window.removeEventListener('touchstart', _markUserActive, true);
+        window.removeEventListener('keydown', _markUserActive, true);
+      } catch (e) {}
+      _scheduleJpPrefetch(); // 交互后若已停留在某曲，立即预热该曲/相邻曲简谱
+    };
+    window.addEventListener('pointerdown', _markUserActive, true);
+    window.addEventListener('touchstart', _markUserActive, true);
+    window.addEventListener('keydown', _markUserActive, true);
+  } catch (e) {}
   var _jpHandle = null;         // CXJianpu 渲染句柄 {el, refresh, destroy}
   var _jpRenderToken = 0;       // 简谱渲染竞态令牌
   var _jpPendingScroll = null;  // 切版时保留的滚动位置（下次渲染 mount 时恢复）
@@ -1179,6 +1197,7 @@
         if (d && d.books) {
           _jpIndex = d.books;
           _reapplyVersionAfterJpIndex(); // 索引就绪后按偏好重新判定（冷启动偏好简版时切回简版、刷新版本按钮）
+          _scheduleJpPrefetch(); // 索引较慢就绪时补一次预热（此前定时器可能在索引到达前空跑）
         }
       }).catch(function () {}).then(function () {
         _jpIndexLoading = false;
@@ -1194,6 +1213,53 @@
     if (!letter) return null;
     var stem = song.path.split('/').pop().replace(/\.pdf$/i, '');
     return (window.CX_ROOT || './') + 'jianpu/' + letter + '/' + stem + '.json';
+  }
+
+  /** 拉取并缓存单曲简谱 JSON（预取与正式渲染共用同一在飞 Promise，避免重复请求）；
+   *  成功/404 写缓存；网络异常不写缓存（离线首拉恢复网络后可再试）。 */
+  function _fetchJpData(url) {
+    if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) {
+      return Promise.resolve(_jpDataCache[url]);
+    }
+    if (_jpInFlight[url]) return _jpInFlight[url];
+    var p = fetch(url).then(function (r) {
+      return r.ok ? r.json() : null;   // 404 → null（不可用，缓存 fallback）
+    }).then(function (data) {
+      _jpDataCache[url] = data || null;
+      return _jpDataCache[url];
+    });
+    _jpInFlight[url] = p;
+    var clear = function () { try { delete _jpInFlight[url]; } catch (e) { _jpInFlight[url] = null; } };
+    p.then(clear, clear);
+    return p;
+  }
+
+  /** 静默预热某曲简谱数据（仅当索引判定有简谱、尚未缓存且非离线时） */
+  function _prefetchJpSong(song) {
+    if (!song || !window.CXJianpu) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (!_jpAvailable(song)) return;
+    var url = _jpUrlOf(song);
+    if (!url) return;
+    if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) return;
+    if (_jpInFlight[url]) return;
+    _fetchJpData(url).catch(function () {});
+  }
+
+  /** 防抖预热当前曲与左右相邻曲简谱：浏览/切歌后稍等片刻再拉取，
+   *  快速连滑只预热最终停留曲；切换简版或简版内滑动时数据已就绪，免等待加载。 */
+  function _scheduleJpPrefetch() {
+    if (!_userActivated && !isJianpuMode) return; // 冷启动恢复未交互前不发起额外请求
+    if (_jpPrefetchTimer) { clearTimeout(_jpPrefetchTimer); _jpPrefetchTimer = 0; }
+    _jpPrefetchTimer = setTimeout(function () {
+      _jpPrefetchTimer = 0;
+      if (!currentSong) return;
+      _prefetchJpSong(currentSong);
+      if (_catSongList && _catSongIdx >= 0) {
+        _prefetchJpSong(_catSongList[_catSongIdx - 1]);
+        _prefetchJpSong(_catSongList[_catSongIdx + 1]);
+      }
+    }, 220);
   }
 
   /** 取该曲在 index.json 中的书目条目 {all:[], white:[]}（无则 null） */
@@ -1396,6 +1462,7 @@
   function _openVersionSheet() {
     var song = currentSong;
     if (!song) return;
+    _prefetchJpSong(song); // 打开切换面板即预热本曲简谱，点选「简版」时数据已就绪
     var cur = _currentVersion();
     var items = [
       { v: 'blue',   label: '蓝版', icon: '♪' },
@@ -1739,6 +1806,7 @@
   // ── 「更多」菜单 ─────────────────────────────────────────────────────────
   function openMoreMenu() {
     var hasSong = !!currentSong;
+    if (hasSong) _prefetchJpSong(currentSong); // 打开更多面板即预热本曲简谱（简版视图入口）
     var songLabel = hasSong ? (currentSong.label || currentSong.path) : '';
     var dis = hasSong ? '' : ' disabled';
     var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
@@ -3433,16 +3501,14 @@
       _jpHandle = h;
       _revealApp(); // 简谱首帧就绪即揭掉启动经文闪屏（不等 5s 兜底）
       if (keepScroll) wrap.scrollTop = keepScroll; // 切版后恢复原阅读位置
+      _scheduleJpPrefetch(); // 简版内滑动/停留时预热相邻曲，下一首切换无需等加载
     };
     if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) {
       if (_jpDataCache[url]) mount(_jpDataCache[url]); else _fallbackFromJianpu();
       return;
     }
     wrap.innerHTML = '<div class="sg-loading">简版加载中…</div>';
-    fetch(url).then(function (r) {
-      return r.ok ? r.json() : null;   // 404 → null（不可用，缓存 fallback）
-    }).then(function (data) {
-      _jpDataCache[url] = data || null;
+    _fetchJpData(url).then(function (data) {
       if (jt !== _jpRenderToken || token !== _renderToken || !isJianpuMode) return;
       if (data) mount(data); else _fallbackFromJianpu();
     }).catch(function () {
@@ -3457,6 +3523,7 @@
   function _centerCarousel() {
     if (isJianpuMode) { _renderJianpuView(); return; } // 简谱视图分派
     _teardownJianpuDom(); // 回 PDF：销毁简谱句柄/隐藏容器/恢复轨道
+    _scheduleJpPrefetch(); // 预热当前/相邻曲简谱数据，稍后切简版无需等待网络
     var wrap = document.getElementById('sgCanvasWrap');
     if (!wrap || !_trackEl) return;
     // 清理遗留的 settle 结算定时器与拖拽层：新导航立即生效，防旧结算覆盖（I6）

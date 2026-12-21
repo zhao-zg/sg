@@ -1,0 +1,87 @@
+'use strict';
+/* 简谱整页居中与简版预加载回归测试
+ *  - 内容不足一屏时渲染器给 .jp-score 加 jp-page-center 并用 padding-top 做垂直居中，
+ *    谱面行水平居中；内容溢出时自动取消（窗口/容器尺寸变化时重新判定）。
+ *  - song-app 打开歌曲/简版视图/版本切换面板时预热当前与相邻曲简谱数据，
+ *    预取与正式渲染共享在飞 Promise（同曲不重复请求）。
+ * 运行：node --test tests/jianpu-center-prefetch.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..');
+const RENDERER = path.join(ROOT, 'src', 'static', 'js', 'jianpu-renderer.js');
+const APP_SRC = path.join(ROOT, 'src', 'static', 'js', 'song-app.js');
+const CSS_SRC = path.join(ROOT, 'src', 'static', 'css', 'style.css');
+const DATA_DIR = path.join(ROOT, 'src', 'static', 'jianpu');
+
+test('短曲（内容不足一屏）：整页垂直居中 + 谱面行水平居中；内容变长后自动取消', () => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>',
+    { runScripts: 'outside-only', pretendToBeVisual: true });
+  const win = dom.window;
+  win.ResizeObserver = undefined; // 走 window resize 分支，便于测试触发布局重算
+  const host = win.document.getElementById('host');
+  let contentH = 260; // 模拟谱面内容高度（未含 padding-top 补偿）
+
+  // jsdom 无布局：按视口 390x800 模拟容器与 .jp-score 尺寸
+  const proto = win.HTMLElement.prototype;
+  Object.defineProperty(proto, 'clientWidth', {
+    configurable: true,
+    get() {
+      if (this.id === 'host' || (this.classList && this.classList.contains('jp-score'))) return 390;
+      return 0;
+    }
+  });
+  Object.defineProperty(proto, 'clientHeight', {
+    configurable: true,
+    get() { return this.id === 'host' ? 800 : 0; }
+  });
+  Object.defineProperty(proto, 'offsetHeight', {
+    configurable: true,
+    get() {
+      if (this.classList && this.classList.contains('jp-score')) {
+        return contentH + (parseFloat(this.style.paddingTop) || 0) + (parseFloat(this.style.paddingBottom) || 0);
+      }
+      return 0;
+    }
+  });
+
+  win.eval(fs.readFileSync(RENDERER, 'utf8'));
+  const data = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'e/014.json'), 'utf8'));
+  const handle = win.CXJianpu.render(host, data, { chordMode: 'full' });
+  assert.ok(handle);
+  const root = host.querySelector('.jp-score');
+  assert.match(root.className, /jp-page-center/);
+  assert.equal(root.style.paddingTop, '270px'); // (800 - 260) / 2
+
+  // 内容超过一屏：取消居中补偿与居中排版 class，保持顶部起排可滚动
+  contentH = 900;
+  win.dispatchEvent(new win.Event('resize'));
+  assert.doesNotMatch(root.className, /jp-page-center/);
+  assert.equal(root.style.paddingTop, '');
+  handle.destroy();
+});
+
+test('居中排版样式：仅 .jp-page-center 状态下谱面行水平居中', () => {
+  const css = fs.readFileSync(CSS_SRC, 'utf8');
+  assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:center\}/);
+});
+
+test('简版数据预加载：预取与正式渲染共享在飞 Promise，并覆盖当前/相邻曲', () => {
+  const src = fs.readFileSync(APP_SRC, 'utf8');
+  assert.match(src, /function _fetchJpData\(url\)/);
+  assert.match(src, /if \(_jpInFlight\[url\]\) return _jpInFlight\[url\]/);
+  assert.match(src, /function _prefetchJpSong\(song\)/);
+  assert.match(src, /function _scheduleJpPrefetch\(\)/);
+  // PDF 视图重建时预热当前与左右相邻曲
+  assert.match(src, /_teardownJianpuDom\(\); \/\/ 回 PDF：销毁简谱句柄\/隐藏容器\/恢复轨道\s*\n\s*_scheduleJpPrefetch\(\);/);
+  // 简版挂载后预热相邻曲，下一首切换无需等加载
+  assert.match(src, /_scheduleJpPrefetch\(\); \/\/ 简版内滑动\/停留时预热相邻曲/);
+  // 打开版本切换面板即预热本曲（点选「简版」数据已就绪）
+  assert.match(src, /_prefetchJpSong\(song\); \/\/ 打开切换面板即预热本曲简谱/);
+  // 索引异步就绪后补一次预热（防定时器早于索引加载空跑）
+  assert.match(src, /_reapplyVersionAfterJpIndex\(\);[\s\S]{0,200}_scheduleJpPrefetch\(\);/);
+});
