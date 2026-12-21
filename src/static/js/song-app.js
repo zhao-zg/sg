@@ -2614,6 +2614,7 @@
     }
 
     el.addEventListener('touchstart', function (e) {
+      if (isJianpuMode) return; // 简谱视图由 setupJpSwipe 独立处理，PDF 轮播手势完全不接管
       // 冻结层揭层：用户开始触摸即恢复交互（加载中被点击/滑动时不再遮挡）
       if (_freezeLayer) _removeFreezeLayer(true);
       if (_drag) {
@@ -2646,6 +2647,7 @@
     }, { passive: false });
 
     el.addEventListener('touchmove', function (e) {
+      if (isJianpuMode) return; // 简谱视图不接管（由 setupJpSwipe 处理）
       if (stale) return;
       if (_drag) {
         // 跟手翻页进行中：更新位移（单指场景）
@@ -2751,6 +2753,7 @@
     }, { passive: false });
 
     el.addEventListener('touchcancel', function (e) {
+      if (isJianpuMode) return;
       if (stale) { stale = false; return; }
       if (_drag) {
         if (e.touches.length > 0) return; // 多指场景等全部离屏
@@ -2763,6 +2766,7 @@
     });
 
     el.addEventListener('touchend', function (e) {
+      if (isJianpuMode) return;
       if (stale) { stale = false; return; }
       if (_drag) {
         if (e.touches.length > 0) return; // 多指场景等全部离屏
@@ -2791,6 +2795,7 @@
     // 历史：向右滚（deltaX>0，自然滚动下手指左滑）=前进，向左滚=回退。
     var wheelAccum = 0, wheelResetTimer = null, wheelLocked = false;
     el.addEventListener('wheel', function (e) {
+      if (isJianpuMode) return; // 简谱视图不接管横滑
       if (_pdfZoom > 1.01) return; // 放大态：横向滚轮用于平移查看内容，交还原生滚动
       var adx = Math.abs(e.deltaX || 0), ady = Math.abs(e.deltaY || 0);
       if (adx === 0 || adx <= ady * 1.2) return; // 纵向/纵向为主：交还原生滚动
@@ -3497,7 +3502,9 @@
   }
   function _jpBaseX() { var w = document.getElementById('sgJianpuWrap'); return -(w ? w.clientWidth : 1); }
   function _jpDestroySlot(name) {
-    if (_jpSlots[name]) { try { _jpSlots[name].handle.destroy(); } catch (e) {} _jpSlots[name] = null; }
+    var holder = _jpSlots[name];
+    if (holder && holder.handle) { try { holder.handle.destroy(); } catch (e) {} }
+    _jpSlots[name] = null;
   }
   function _jpSetTrackX(px, animate) {
     var track = _jpTrackEl(); if (!track) return;
@@ -3506,7 +3513,7 @@
     if (!animate) { void track.offsetWidth; track.style.transition = ''; }
   }
 
-  /** 渲染单个简谱槽位（数据未就绪时显示加载并异步补齐） */
+  /** 渲染单个简谱槽位（数据未就绪时先占位加载，异步补齐；槽位轮换后按元素当前身份落位） */
   function _jpRenderSlot(name, song) {
     var slot = _jpSlotEl(name); if (!slot || !song) return null;
     _jpDestroySlot(name);
@@ -3515,16 +3522,20 @@
     var url = _jpUrlOf(song);
     var data = _jpDataCache[url];
     if (!data) {
+      if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) return null; // 缓存为 null（404 缺失）
       slot.innerHTML = '<div class="sg-loading">简版加载中…</div>';
+      _jpSlots[name] = { handle: null, url: url, loading: true };
       _fetchJpData(url).then(function (d) {
         if (!d || !isJianpuMode) return;
-        // 槽位可能在加载期间轮换：只渲染到发起时的那个槽元素，避免把旧请求写进新槽
-        if (_jpSlotEl(name) !== slot) return;
-        _jpDestroySlot(name);
+        // 槽位可能在加载期间轮换：按槽元素当前 data-slot 定位，并确认仍是同一次请求
+        var curName = slot.getAttribute('data-slot');
+        if (!curName || _jpSlotEl(curName) !== slot) return;
+        if (!_jpSlots[curName] || _jpSlots[curName].url !== url) return;
+        _jpDestroySlot(curName);
         slot.innerHTML = '';
         var h = null;
         try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode }); } catch (e) { h = null; }
-        if (h) _jpSlots[name] = { handle: h, url: url };
+        if (h) _jpSlots[curName] = { handle: h, url: url };
       }).catch(function () {});
       return null;
     }
@@ -3614,7 +3625,7 @@
       l.setAttribute('data-slot', 'right');
       _jpSlots = { left: oldC, center: oldR, right: null };
       _jpSlotIdx = { left: prevCenter, center: prevRight, right: newIdx + 1 };
-      if (oldL) { try { oldL.handle.destroy(); } catch (e) {} }
+      if (oldL && oldL.handle) { try { oldL.handle.destroy(); } catch (e) {} }
       l.innerHTML = '';
       if (newIdx + 1 < _catSongList.length) _jpRenderSlot('right', _catSongList[newIdx + 1]);
     } else {
@@ -3626,57 +3637,65 @@
       c.setAttribute('data-slot', 'right');
       _jpSlots = { left: null, center: ol, right: oc };
       _jpSlotIdx = { left: newIdx - 1, center: prevL, right: prevC2 };
-      if (orr) { try { orr.handle.destroy(); } catch (e) {} }
+      if (orr && orr.handle) { try { orr.handle.destroy(); } catch (e) {} }
       r.innerHTML = '';
       if (newIdx - 1 >= 0) _jpRenderSlot('left', _catSongList[newIdx - 1]);
     }
   }
 
-  /** 简版视图横向滑动切歌：拖动时左右两槽可见（同 PDF），松手吸附或回弹 */
+  /** 简版视图横向滑动切歌：拖动时左右两槽可见（同 PDF），松手吸附或回弹。
+   *  手势状态机：未判定 → 横向接管 / 纵向放行（交给原生滚动）；拖动 → 提交 / 回弹。 */
   function setupJpSwipe(el) {
     if (!el) return;
-    var sx = 0, sy = 0, decided = false, tracking = false;
+    var sx = 0, sy = 0, tracking = false, decided = false;
+    function rollback() {
+      tracking = false; decided = false;
+      if (_jpDrag) { _jpDrag = null; _jpSetTrackX(_jpBaseX(), true); }
+    }
     el.addEventListener('touchstart', function (e) {
-      e.stopPropagation(); // 简谱容器在 sgCanvasWrap 内，阻止 PDF 轮播手势接管
+      if (e.touches.length !== 1) { rollback(); return; }
       if (_jpCommitting || _jpDrag) { tracking = false; return; }
-      if (e.touches.length !== 1) { tracking = false; return; }
       sx = e.touches[0].clientX; sy = e.touches[0].clientY;
       decided = false; tracking = true;
     }, { passive: true });
     el.addEventListener('touchmove', function (e) {
       if (!tracking) return;
-      if (e.touches.length !== 1) { // 拖动中落下第二指：取消并回弹
-        tracking = false; decided = false;
-        if (_jpDrag) { _jpDrag = null; _jpSetTrackX(_jpBaseX(), true); }
-        return;
-      }
+      if (e.touches.length !== 1) { rollback(); return; }
       var cx = e.touches[0].clientX, cy = e.touches[0].clientY;
       var dx = cx - sx, dy = cy - sy;
-      if (!decided && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-        decided = Math.abs(dx) > Math.abs(dy) * 1.2; // 水平为主导才接管
-        if (decided) {
-          if (e.cancelable) e.preventDefault();
-          e.stopPropagation();
-          _ensureJpSideSlots();
-          _jpDrag = { startX: sx, base: _jpBaseX(), dx: 0, lastX: cx, lastT: Date.now(), vx: 0 };
+      if (!decided) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; // 未超过点击抖动阈值
+        if (Math.abs(dx) <= Math.abs(dy) * 1.2) {
+          tracking = false; return; // 纵向主导：放行原生滚动，本次手势不再接管
         }
+        decided = true;
+        _ensureJpSideSlots();
+        _jpDrag = { startX: sx, base: _jpBaseX(), dx: 0, lastX: cx, lastT: Date.now(), vx: 0 };
       }
-      if (decided && e.cancelable) { e.preventDefault(); e.stopPropagation(); }
-      if (decided && _jpDrag) {
+      if (e.cancelable) e.preventDefault();
+      if (_jpDrag) {
         var now = Date.now();
         if (now - _jpDrag.lastT > 0) {
           _jpDrag.vx = 0.8 * _jpDrag.vx + 0.2 * ((cx - _jpDrag.lastX) / (now - _jpDrag.lastT));
           _jpDrag.lastX = cx; _jpDrag.lastT = now;
         }
-        _jpDrag.dx = cx - _jpDrag.startX;
-        _jpSetTrackX(_jpDrag.base + _jpDrag.dx, false);
+        _jpDrag.dx = dx;
+        _jpSetTrackX(_jpDrag.base + dx, false);
       }
     }, { passive: false });
     el.addEventListener('touchend', function (e) {
-      e.stopPropagation();
       if (!tracking) return;
       tracking = false;
-      if (!decided || !_jpDrag) return;
+      var ct = e.changedTouches && e.changedTouches[0];
+      if (!decided || !_jpDrag) { rollback(); return; }
+      if (ct) { // 用最终触点位置（部分浏览器最后一次 move 坐标有滞后）
+        var fdx = ct.clientX - sx;
+        var fnow = Date.now();
+        if (fnow - _jpDrag.lastT > 0) {
+          _jpDrag.vx = 0.8 * _jpDrag.vx + 0.2 * ((ct.clientX - _jpDrag.lastX) / (fnow - _jpDrag.lastT));
+        }
+        _jpDrag.dx = fdx;
+      }
       var w = el.clientWidth || 1;
       var dist = Math.abs(_jpDrag.dx), v = _jpDrag.vx;
       var delta = _jpDrag.dx < 0 ? 1 : -1; // 左滑下一首、右滑上一首
@@ -3684,15 +3703,11 @@
       var targetOk = targetIdx >= 0 && targetIdx < _catSongList.length &&
         window.CXJianpu && _jpAvailable(_catSongList[targetIdx]);
       var commit = targetOk && (dist > w * 0.22 || (dist > w * 0.12 && Math.abs(v) > 0.4));
-      _jpDrag = null;
+      _jpDrag = null; decided = false;
       if (commit) { _jpCommit(delta); return; }
       _jpSetTrackX(_jpBaseX(), true);
     });
-    el.addEventListener('touchcancel', function (e) {
-      e.stopPropagation();
-      tracking = false; decided = false;
-      if (_jpDrag) { _jpDrag = null; _jpSetTrackX(_jpBaseX(), true); } // 系统打断：回弹复位
-    });
+    el.addEventListener('touchcancel', rollback);
   }
 
   /** 简谱视图渲染（以 currentSong 为准；数据缺失/渲染失败自动回退 PDF 视图） */
