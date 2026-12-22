@@ -22,7 +22,9 @@ function renderSong(data) {
 }
 
 function loadSong(id) {
-  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, id + '.json'), 'utf8'));
+  const [letter, stem] = id.split('/');
+  const bundle = JSON.parse(fs.readFileSync(path.join(DATA_DIR, letter + '.json'), 'utf8'));
+  return bundle.songs[stem];
 }
 
 test('多联曲：联号不带点、副字移到左侧标签列（d024）', () => {

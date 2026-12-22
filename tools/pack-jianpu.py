@@ -13,16 +13,20 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
     src/static/songs/<书>.json                   歌曲索引（条目覆盖自检用）
 
   输出（目录 src/static/jianpu/ 为本脚本产物，每次运行整体重建）：
-    src/static/jianpu/<letter>/<stem>.json       v4 单曲 JSON（单谱面 + 合并白版和弦/节词）
+    src/static/jianpu/<letter>.json              v4 按书合集 {v, letter, book, songs:{stem: 单曲对象}}
+      （单曲对象 = 单谱面 + 合并白版和弦/节词；按书一次下发，首装后全部简谱离线可用）
     src/static/jianpu/index.json                可用性索引 {v:2, books:{letter:{all:[stem]}}}
-      运行时路径：'jianpu/<letter>/<stem>.json'（relative to CX_ROOT）
+      运行时路径：'jianpu/<letter>.json'（relative to CX_ROOT；页面按 stem 切片）
       letter：d 大本 / b 补充本 / x 新歌颂咏 / q 青年诗歌 / e 儿童诗歌 / c 唱诗人
       stem  ：songs 条目 path 的 PDF 文件名（与蓝版 JSON 文件名一一对应）
       白版附录零填充 alias：-001 → -1（蓝版 stem 为规范 key）
 
-  合并规则（谱子冲突以白版为准，其余打包期转换、汉字统一简体）：
-    - 白版可解码 → **白版 systems 为基底**（含和弦、延音弧），蓝版仅贡献元数据
-    - 白版缺文件/扫描件 → 蓝版 systems 为基底（逐节展开，简体歌词本就是简体）
+  合并规则（歌词/歌谱以白版为主，蓝版只保留逐联展开编排，其余打包期转换、汉字统一简体）：
+    - 白版可解码且与蓝版单联音高流可信 → **白版 systems 为内容主体**（音符/时值/小节线/
+      和弦/连线/歌词/副歌），蓝版只提供「一联一联」的联数与联号编排，以及「有副歌
+      情况时每一联都有副歌」的逐联副歌标记；每联重复白版一整遍谱面（副歌随各联复制）
+    - 白版缺文件/扫描件/与蓝版音高流差异过大 → 蓝版 systems 为基底（逐节展开，简体
+      歌词本就是简体）；多节且等音高时仍把白版音符/和弦逐节铺进蓝版排版
     - 白版独有曲（如 b/306 蓝版为扫描件）→ 仅白版入包；蓝白均不可解码的曲不入包
       （运行时该曲无 JSON → 简谱入口隐藏，保持 PDF 视图）
     - meta 合并：key 取白版优先（缺则蓝）；mode 取蓝（白版无）；
@@ -46,6 +50,7 @@ APK 由 cap sync 打进 assets——数据仅 18MB，无需 R2/Pages 资源上�
   用法：python -X utf8 tools/pack-jianpu.py
 """
 import copy
+import collections
 import difflib
 import json
 import re
@@ -77,6 +82,115 @@ LETTER_MAP = {'d': '大本', 'b': '补充本', 'x': '新歌颂咏',
 # 白版参与合并的全部书（实际生效由 decodable 过滤决定：
 # d/e/q/c 的白版多为扫描/矢量绘图页，天然回落蓝版基底）
 WHITE_LETTERS = {'d', 'b', 'x', 'q', 'e', 'c', 'xuanji', 'biye'}
+# 蓝版旋律整首有误、以白版为准的曲目（letter/stem）：
+# x/086《释放》蓝版与白版音高流一致率仅 32%，已确认白版 PDF 正确；
+# 其白版 JSON 的和弦/歌词/分节词已按白版 PDF 重新校正，打包时忽略蓝版谱面。
+WHITE_BASE_SONGS = {
+    'x/086': '蓝版旋律有误，白版为准',
+}
+# 白版只印「调同前首」/续节歌词或无独立白版页，拟按同调且白版和弦完整的成曲沿用和弦
+# （target → reference，均为打包后的同调曲；仅在 target 无和弦时生效）：
+#   261 调同前首(260)；292 调同前首(291)；379 调同前首(378, 英500) → 取同调全和弦的 234；
+#   393 与 392 同调（白版 393 仅有续节歌词页）；388-2/485-2/717-2 为同调补遗版。
+TUNE_REF_SONGS = {
+    ('d', '261'): ('d', '260'),
+    ('d', '292'): ('d', '291'),
+    ('d', '379'): ('d', '234'),
+    ('d', '393'): ('d', '392'),
+    ('d', '388-2'): ('d', '388'),
+    ('d', '485-2'): ('d', '485'),
+    ('d', '717-2'): ('d', '717'),
+}
+
+# 逐事件和弦来源追踪（chord_gen.chordInfo.src/tags 用；不写入曲目 JSON）
+PROVS = {}  # (letter, stem) → {'prov': ChordProv, 'low_voice': [si...], 'extra_src': set()}
+
+
+def _vj_source_tag(source, legacy=False):
+    """白版-提取 source（或旧白版-矢量）→ 来源标签"""
+    if legacy:
+        return 'vj-vector'
+    s = str(source or '').strip().lower()
+    if 'scan' in s:
+        return 'vj-scan'
+    if 'vector' in s:
+        return 'vj-vector'
+    if 'text' in s:
+        return 'vj-text'
+    return 'vj-vector'  # 无 source（旧矢量）按矢量页
+
+
+def _eff_chord_map(systems):
+    """渲染器实际生效的和弦映射（同 i 首条优先，与 jianpu-renderer indexBy 一致）"""
+    out = []
+    for s in systems or []:
+        d = {}
+        for ch in (s.get('chords') or []):
+            i = ch.get('i')
+            if isinstance(i, int) and i not in d and ch.get('c'):
+                d[i] = ch.get('c')
+        out.append(d)
+    return out
+
+
+class ChordProv:
+    """逐事件和弦来源：{(系统下标, 音符索引): (和弦名, 来源标签)}。
+
+    sync() 对比同步前后「首次生效」和弦映射：新出现或和弦名变化的事件归因为 label，
+    被移除/不再生效的条目删除，未变条目保留原归因。fill 复制补齐继承本曲多数来源。"""
+
+    def __init__(self, systems=None, label=None, events=None):
+        self.ev = dict(events) if events else {}
+        if systems is not None:
+            self.reset(systems, label or 'white')
+
+    def reset(self, systems, label):
+        self.ev = {}
+        eff = _eff_chord_map(systems)
+        for si, d in enumerate(eff):
+            for i, c in d.items():
+                self.ev[(si, i)] = (c, label)
+
+    def sync(self, systems, label):
+        eff = _eff_chord_map(systems)
+        for si, d in enumerate(eff):
+            for i, c in d.items():
+                old = self.ev.get((si, i))
+                if old is None or old[0] != c:
+                    self.ev[(si, i)] = (c, label)
+        for k in list(self.ev):
+            si, i = k
+            c = self.ev[k][0]
+            if si >= len(eff) or eff[si].get(i) != c:
+                del self.ev[k]
+
+    def dominant(self):
+        cnt = collections.Counter(v[1] for (k, v) in self.ev.items() if v[1] != 'fill')
+        return cnt.most_common(1)[0][0] if cnt else 'fill'
+
+    def fill_inherit(self, systems):
+        """跨系统补齐后的新事件继承本曲当前多数来源"""
+        dom = self.dominant()
+        eff = _eff_chord_map(systems)
+        for si, d in enumerate(eff):
+            for i, c in d.items():
+                old = self.ev.get((si, i))
+                if old is None or old[0] != c:
+                    self.ev[(si, i)] = (c, dom)
+
+    def labels_counts(self):
+        return collections.Counter(v[1] for v in self.ev.values())
+
+    def src_list(self):
+        cnt = self.labels_counts()
+        items = sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))
+        out = [k for k, _n in items if _n > 0]
+        if 'fill' in out and len(out) > 1:
+            out = [x for x in out if x != 'fill']
+        return out
+
+    def clone(self):
+        return ChordProv(events=self.ev)
 
 
 def canon(stem):
@@ -317,6 +431,7 @@ def load_json(p):
 
 _REUSE_CACHE = None
 PENDING_REUSE = []  # 跨分类延迟复用：目标-letter 构建时源分类尚未构建
+BUILT_PACKS = {}  # letter → {stem: 单曲对象}；全部构建后在 main 统一写出按书合集
 def reuse_map():
     """同内容曲复用表：{目标书名: {目标 stem: '源 letter/stem'}}（resource/jianpu-json/_reuse.json）"""
     global _REUSE_CACHE
@@ -337,8 +452,11 @@ def entry_stems(book):
 
 def align_chords(blue_systems, white_systems):
     """把白版 chords（白版音符索引）映射到蓝版系统。
-    白版=单遍谱面（带和弦），蓝版=逐节展开（前缀）；以音高序列 (n,o) 做
-    SequenceMatcher 对齐，匹配率 < 80% 或白版更长则放弃（返回 None）。
+    先按旧口径以音高序列 (n,o) 做 SequenceMatcher 对齐（白版音符数不多于蓝版、前缀
+    取 nwn+24、匹配率 >= 80%）；失败时再走回退：
+    - 白版多出个别音符/多节时不再直接放弃，按较短流计覆盖率（阈值 70%）；
+    - 两版八度记法整体错位时，回退到仅按音级 n 对齐（阈值 85%）；
+    - 白版多出的音符（insert）上挂的和弦吸附到最近已映射音符。
     返回 {blue_system_index: [{'c','i'}]}（i 为蓝版系统内音符索引）。"""
     if not any(s.get('chords') for s in white_systems):
         return None
@@ -352,7 +470,7 @@ def align_chords(blue_systems, white_systems):
 
     wn = flat(white_systems)
     bn = flat(blue_systems)
-    if not wn or len(wn) > len(bn):
+    if not wn or not bn:
         return None
     w_off, acc = [], 0
     for s in white_systems:
@@ -363,49 +481,108 @@ def align_chords(blue_systems, white_systems):
         b_off.append(acc)
         acc += len(s.get('notes') or [])
 
-    nwn = len(wn)
-    bpref = bn[: min(len(bn), nwn + 24)]
-    sm = difflib.SequenceMatcher(None, wn, bpref, autojunk=False)
-    ops = sm.get_opcodes()
-    matched = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops if tag == 'equal')
-    if matched < 0.80 * nwn:
+    def build_map(ops):
+        bmap = {}
+        for tag, i1, i2, j1, j2 in ops:
+            if tag == 'equal':
+                for k in range(i2 - i1):
+                    bmap[i1 + k] = j1 + k
+            elif i2 > i1:  # replace / delete：按长度比例线性映射到对应段
+                span = max(1, j2 - j1)
+                for k in range(i2 - i1):
+                    bmap[i1 + k] = j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))
+        return bmap
+
+    def emit(bmap, snap=False):
+        out = {}
+        for si, s in enumerate(white_systems):
+            for ch in (s.get('chords') or []):
+                gi = w_off[si] + int(ch.get('i', 0))
+                bg = bmap.get(gi)
+                if bg is None and snap:
+                    for dist in (1, 2):
+                        for cand in (gi - dist, gi + dist):
+                            if cand in bmap:
+                                bg = bmap[cand]
+                                break
+                        if bg is not None:
+                            break
+                if bg is None or bg >= len(bn) or bg < 0:
+                    continue
+                bi = 0
+                for k in range(len(b_off)):
+                    if b_off[k] <= bg:
+                        bi = k
+                    else:
+                        break
+                out.setdefault(bi, []).append({'c': ch.get('c'), 'i': bg - b_off[bi]})
+        for k in out:
+            out[k].sort(key=lambda x: x['i'])
+            seen = set()
+            uniq = []
+            for it in out[k]:
+                if it['i'] in seen:
+                    continue
+                seen.add(it['i'])
+                uniq.append(it)
+            out[k] = uniq
+        return out
+
+    # 旧口径：白版不多于蓝版时先比对蓝版前缀，保持已命中歌曲的映射完全不变
+    if len(wn) <= len(bn):
+        bpref = bn[: min(len(bn), len(wn) + 24)]
+        sm = difflib.SequenceMatcher(None, wn, bpref, autojunk=False)
+        ops = sm.get_opcodes()
+        matched = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops if tag == 'equal')
+        if matched >= 0.80 * len(wn):
+            out = emit(build_map(ops))
+            if out:
+                return out
+
+    # 回退一：整首对整首；白版多出个别音符（insert）或印成多节时不整首放弃
+    wn_pitch = [x[0] for x in wn]
+    bn_pitch = [x[0] for x in bn]
+
+    def match_rate(a, b):
+        sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+        ops = sm.get_opcodes()
+        matched = sum(i2 - i1 for tag, i1, i2, j1, j2 in ops if tag == 'equal')
+        # 白版比蓝版长（多出反复/多节）或更短时，按较短流计覆盖率
+        return matched / max(1, min(len(a), len(b))), ops
+
+    cov, ops = match_rate(wn, bn)
+
+    # 回退一之前先试分节：各节音高完全相同时，把白版对齐到第一节，
+    # 再由 replicate_chords_to_equal_stanzas 平铺到其余各节（白版常多出引子/尾声，
+    # 整首对齐会把和弦散落到后面的节，造成部分系统缺和弦，如 b/316、x/118）。
+    groups = stanza_groups(blue_systems) or []
+    if len(groups) > 1:
+        g0_pitch = pitch_seq([blue_systems[i] for i in groups[0][1]])
+        if all(pitch_seq([blue_systems[i] for i in g]) == g0_pitch for _, g in groups):
+            idxs = groups[0][1]
+            gnotes = [p for i in idxs for p in flat([blue_systems[i]])]
+            cov_g, ops_g = match_rate(wn, gnotes)
+            if cov_g < 0.70:
+                cov_gp, ops_gp = match_rate(wn_pitch, [p[0] for p in gnotes])
+                if cov_gp >= 0.85 and cov_gp > cov_g:
+                    cov_g, ops_g = cov_gp, ops_gp
+            if cov_g >= 0.85:
+                base = b_off[idxs[0]]
+                gmap = {wi: base + gi for wi, gi in build_map(ops_g).items()
+                        if 0 <= base + gi < len(bn)}
+                out = emit(gmap, snap=True)
+                if out:
+                    return out
+
+    # 回退一：整首对整首；白版多出个别音符（insert）或印成多节时不整首放弃
+    if cov < 0.70:
+        # 回退二：两版八度记法整体错位时，仅按音级 n 对齐（需高置信才采用）
+        cov_p, ops_p = match_rate(wn_pitch, bn_pitch)
+        if cov_p >= 0.85 and cov_p > cov:
+            cov, ops = cov_p, ops_p
+    if cov < 0.70:
         return None
-
-    # 白版全局索引 → 蓝版全局索引
-    bmap = {}
-    for tag, i1, i2, j1, j2 in ops:
-        if tag == 'equal':
-            for k in range(i2 - i1):
-                bmap[i1 + k] = j1 + k
-        elif i2 > i1:  # replace / delete：按长度比例线性映射到对应段
-            span = max(1, j2 - j1)
-            for k in range(i2 - i1):
-                bmap[i1 + k] = j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))
-
-    out = {}
-    for si, s in enumerate(white_systems):
-        for ch in (s.get('chords') or []):
-            gi = w_off[si] + int(ch.get('i', 0))
-            bg = bmap.get(gi)
-            if bg is None or bg >= len(bn) or bg < 0:
-                continue
-            bi = 0
-            for k in range(len(b_off)):
-                if b_off[k] <= bg:
-                    bi = k
-                else:
-                    break
-            out.setdefault(bi, []).append({'c': ch.get('c'), 'i': bg - b_off[bi]})
-    for k in out:
-        out[k].sort(key=lambda x: x['i'])
-        seen = set()
-        uniq = []
-        for it in out[k]:
-            if it['i'] in seen:
-                continue
-            seen.add(it['i'])
-            uniq.append(it)
-        out[k] = uniq
+    out = emit(build_map(ops), snap=True)
     return out or None
 
 
@@ -525,6 +702,362 @@ def expand_white_over_stanzas(bsys, wsys, groups):
             out.append(ns)
             cur += k
     return out
+
+
+def _note_stream(syss):
+    """系统列表 → 全局音高对 [(n,o)] + 每系统在流中的起止偏移"""
+    pairs, offs = [], []
+    acc = 0
+    for s in syss:
+        offs.append(acc)
+        for n in (s.get('notes') or []):
+            pairs.append((n.get('n', 0), n.get('o', 0) or 0))
+        acc += len(s.get('notes') or [])
+    offs.append(acc)
+    return pairs, offs
+
+
+def _map_stream(src_pairs, dst_pairs):
+    """src 全局音符索引 → dst 全局音符索引（等音/替换段线性映射）+ 覆盖率。"""
+    if not src_pairs or not dst_pairs:
+        return {}, 0.0
+    sm = difflib.SequenceMatcher(None, src_pairs, dst_pairs, autojunk=False)
+    ops = sm.get_opcodes()
+    matched = 0
+    mp = {}
+    for tag, i1, i2, j1, j2 in ops:
+        if tag == 'equal':
+            matched += i2 - i1
+            for k in range(i2 - i1):
+                mp[i1 + k] = j1 + k
+        elif tag == 'replace' and j2 > j1:
+            span = j2 - j1
+            for k in range(i2 - i1):
+                mp[i1 + k] = j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))
+    cov = matched / max(1, min(len(src_pairs), len(dst_pairs)))
+    return mp, cov
+
+
+def _sys_at(offs, gi):
+    """全局音符索引 → (系统下标, 系统内音符下标)"""
+    for k in range(len(offs) - 1):
+        if offs[k] <= gi < offs[k + 1]:
+            return k, gi - offs[k]
+    return None, None
+
+
+def _mapped_anchors(src_syss, smap, target_offs):
+    """源系统 syls 锚点（按出现顺序）经 smap 映射到目标白版音符位置 → [(系统, 音符, 字)]"""
+    anchors = []
+    off = 0
+    for ss in src_syss:
+        for y in (ss.get('syls') or []):
+            if y.get('c') == '副':
+                continue
+            gi = off + int(y.get('i', 0))
+            tg = smap.get(gi)
+            if tg is None:
+                continue
+            ti, li = _sys_at(target_offs, tg)
+            if ti is not None:
+                anchors.append((ti, li, y.get('c')))
+        off += len(ss.get('notes') or [])
+    return anchors
+
+
+def _write_syls(target_syss, anchors, only_existing=False):
+    """把锚点 [(系统, 音符, 字)] 写回目标系统；only_existing=True 仅补写空歌词谱行。"""
+    by = {}
+    for ti, li, c in anchors:
+        by.setdefault(ti, [])
+        if not any(x['i'] == li for x in by[ti]):
+            by[ti].append({'c': c, 'i': li})
+    for ti, lst in by.items():
+        if only_existing and target_syss[ti].get('syls'):
+            continue
+        lst.sort(key=lambda x: x['i'])
+        target_syss[ti]['syls'] = lst
+
+
+def _assign_chars(anchors, text):
+    """把白版正文分配到蓝版锚点序列；等长直接对应，长度略差按字符相似度对齐替换。"""
+    base = [c for _ti, _li, c in anchors]
+    if not text:
+        return base
+    s = ''.join(base)
+    if len(text) == len(s):
+        return list(text)
+    sm = difflib.SequenceMatcher(None, s, text, autojunk=False)
+    if sm.ratio() < 0.60:
+        return base
+    out = list(base)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            for k in range(i2 - i1):
+                out[i1 + k] = text[j1 + k]
+        elif tag == 'replace' and i2 > i1 and j2 > j1:
+            span = j2 - j1
+            for k in range(i2 - i1):
+                out[i1 + k] = text[j1 + min(span - 1, int((k + 0.5) / (i2 - i1) * span))]
+    return out
+
+
+def _white_stanza_texts(wvts, wchoruses):
+    """白版清洗后的分节歌词 → ({节号: 无标点正文}, {节号: 该节副歌文本})"""
+    texts, chorus_of = {}, {}
+    for vt in (wvts or []):
+        v = vt.get('verse')
+        if v is None:
+            continue
+        t = _vt_norm(vt.get('text') or '')
+        if t:
+            texts[v] = t
+        ci = vt.get('chorus')
+        if ci is not None and 0 <= ci < len(wchoruses or []):
+            chorus_of[v] = _vt_norm(wchoruses[ci])
+    return texts, chorus_of
+
+
+def white_low_voice_flags(wj):
+    """白版双声部排版：低声部行（白版只在主旋律上方印和弦，低声部行
+    既无和弦也无自己的歌词；主旋律行即使某行未印和弦也带歌词）。
+    用「无和弦且无歌词」识别，避免仅按行距把主旋律误判为低声部。"""
+    syss = wj.get('systems') or []
+    flags = [False] * len(syss)
+    if not any(s.get('chords') for s in syss):
+        return flags
+    for i, s in enumerate(syss):
+        if s.get('notes') and not s.get('chords') and not s.get('syls'):
+            flags[i] = True
+    return flags
+
+
+def white_primary_systems(wsys, bsys, wvts=None, wchoruses=None, wlow=None):
+    """白版为主、蓝版编排为辅重建 systems（返回 (systems, info)，不可信时 None）。
+
+    白版提供歌词、歌谱（音符/时值/小节线/和弦/连线）与副歌内容；蓝版只保留
+    「一联一联」的逐节展开编排（联数/联号），以及「有副歌时每联都有副歌」：
+    每联重复白版整遍谱面，副歌标记按蓝版各联的副歌起头映射到白版对应谱行。
+    白版单遍与蓝版单联音高流差异过大（提取失败/版本不同）时不采用，回落蓝版基底。
+    双声部曲（白版主旋律 + 低声部）：低声部无和弦/无歌词，歌词按主旋律声部
+    单独对齐（不能把主/低声部混在一条音高流里，否则歌词会溢到低声部行）。
+    """
+    if not wsys:
+        return None
+    if not wlow or len(wlow) != len(wsys):
+        wlow = [False] * len(wsys)
+    two_voice = any(wlow)
+    top_idx = [i for i in range(len(wsys)) if not wlow[i]]
+    wtop = [wsys[i] for i in top_idx]
+    wtop_notes, wtop_offs = _note_stream(wtop)
+    wnotes, woffs = _note_stream(wsys)
+    if not wnotes:
+        return None
+    groups = stanza_groups(bsys)
+    if not groups:
+        # 单联：白版谱面直接为主；白版谱行缺歌词时用蓝版（按音高对齐）补齐
+        out = copy.deepcopy(wsys)
+        if two_voice:
+            for i in range(len(out)):
+                if wlow[i]:
+                    out[i].pop('syls', None)
+                    out[i].pop('chorus', None)
+            btop = bsys[0::2] if len(bsys) > 1 else bsys
+            btnotes, _boffs = _note_stream(btop)
+            mp, cov = _map_stream(btnotes, wtop_notes) if btnotes else ({}, 0.0)
+            if mp:
+                raw = _mapped_anchors(btop, mp, wtop_offs)
+                anchors = [(top_idx[ti], li, c) for ti, li, c in raw]
+                _write_syls(out, anchors, only_existing=True)
+        else:
+            bnotes, _boffs = _note_stream(bsys)
+            mp, cov = _map_stream(bnotes, wnotes) if bnotes else ({}, 0.0)
+            if mp:
+                anchors = _mapped_anchors(bsys, mp, woffs)
+                _write_syls(out, anchors, only_existing=True)
+        return out, {'mode': 'single', 'coverage': round(cov, 3),
+                     'low_voice': [i for i in range(len(wsys)) if wlow[i]]}
+
+    # 可信判定：白版单遍与蓝版任一联（整联含副歌）音高流一致且音符量级相当。
+    # 不固定取 groups[0]：蓝版个别曲目首联漏了副歌/反复尾句（如 b/308），
+    # 其它联仍与白版整遍完全一致，此时仍以白版为主。
+    trusted = False
+    cov0 = 0.0
+    for _lab, idxs in groups:
+        gnotes0, _o = _note_stream([bsys[i] for i in idxs])
+        if not gnotes0:
+            continue
+        _mp, gcov = _map_stream(gnotes0, wnotes)
+        ratio = len(wnotes) / max(1, len(gnotes0))
+        if gcov >= 0.75 and 0.75 <= ratio <= 1.30:
+            trusted = True
+            cov0 = max(cov0, gcov)
+            break
+    if not trusted:
+        return None
+
+    w_has_chorus = any(s.get('chorus') for s in wsys)
+    vtexts, vchorus = _white_stanza_texts(wvts, wchoruses)
+    out = []
+    low_voice_out = []
+    chorus_stanzas = 0
+    chorus_pos = []        # 白版谱行中副歌起头所在系统下标（各联沿用）
+    chorus_start = None
+    for gi, (label, idxs) in enumerate(groups):
+        gsys = [bsys[i] for i in idxs]
+        gn, _goff = _note_stream(gsys)
+        gmap, gcov = _map_stream(gn, wnotes)
+        stanza = copy.deepcopy(wsys)
+        vlabel = label if label is not None else gi + 1
+        for s in stanza:
+            s['verse'] = vlabel
+        # 副歌谱行白版自带歌词优先保留（各联副歌相同），不再按蓝版逐字重铺
+        locked = set()
+        if gi > 0 and chorus_start is not None:
+            for ti in range(chorus_start, len(stanza)):
+                if wsys[ti].get('syls'):
+                    locked.add(ti)
+        bchor = [k for k, bi in enumerate(idxs) if bsys[bi].get('chorus')]
+        if gcov >= 0.60:
+            if two_voice:
+                # 蓝版双声部按「主旋律、低声部」成对排布，只映射主旋律声部
+                gt = gsys[0::2] if len(gsys) > 1 else gsys
+                gtn, _gto = _note_stream(gt)
+                gmap_t, _gcov_t = _map_stream(gtn, wtop_notes)
+                raw_anchors = _mapped_anchors(gt, gmap_t, wtop_offs)
+                anchors = [(top_idx[ti], li, c) for ti, li, c in raw_anchors]
+            else:
+                anchors = _mapped_anchors(gsys, gmap, woffs)
+            if gi == 0:
+                # 首联：白版自带歌词优先，但需经蓝版同位置歌词校验（白版旧提取器
+                # 偶把别的谱行/副歌行误配到某行）；不匹配的谱行改用映射回的蓝版歌词。
+                by_sys = {}
+                for ti, li, c in anchors:
+                    by_sys.setdefault(ti, []).append((li, c))
+                for ti, alist in by_sys.items():
+                    bchars = [c for _li, c in alist]
+                    wsyls = sorted([y for y in (stanza[ti].get('syls') or [])
+                                    if y.get('c') != '副'], key=lambda y: y.get('i', 0))
+                    wchars = [y.get('c') for y in wsyls]
+                    if stanza[ti].get('chorus'):
+                        # 该行印有副歌起头（副），白版歌词常含行末+副歌前半，原样保留
+                        ok = True
+                    else:
+                        ok = len(wchars) == len(bchars)
+                        if ok and bchars:
+                            sm = difflib.SequenceMatcher(
+                                None, ''.join(t2s(x) for x in wchars),
+                                ''.join(t2s(x) for x in bchars), autojunk=False)
+                            ok = sm.ratio() >= 0.5
+                    if not ok:
+                        stanza[ti]['syls'] = [{'c': c, 'i': li}
+                                              for li, c in sorted(alist)]
+                    else:
+                        stanza[ti]['syls'] = wsyls
+            else:
+                text = vtexts.get(vlabel)
+                if text and vchorus.get(vlabel) and len(text + vchorus[vlabel]) == len(anchors):
+                    text = text + vchorus[vlabel]
+                chars = _assign_chars(anchors, text)
+                _write_syls(stanza, [(ti, li, chars[k])
+                                     for k, (ti, li, c) in enumerate(anchors)
+                                     if ti not in locked])
+        # 副歌编排：白版自带副歌标记可信时优先；白版缺标记才按蓝版副歌起头映射。
+        # 首联确定副歌起头系统后，其余各联沿用同一谱行（每联都有副歌）。
+        if gi == 0:
+            chorus_pos = [ti for ti, s in enumerate(stanza) if s.get('chorus')]
+            if not chorus_pos and bchor:
+                k0 = bchor[0]
+                boff = sum(len(gsys[k].get('notes') or []) for k in range(k0))
+                ns = gsys[k0].get('notes') or []
+                wg = gmap.get(boff) if ns else None
+                ti = _sys_at(woffs, wg)[0] if wg is not None else None
+                if ti is not None:
+                    chorus_pos = [ti]
+                    stanza[ti]['chorus'] = True
+            if chorus_pos:
+                chorus_start = min(chorus_pos)
+        else:
+            for s in stanza:
+                s.pop('chorus', None)
+            for ti in chorus_pos:
+                stanza[ti]['chorus'] = True
+        if chorus_pos:
+            chorus_stanzas += 1
+        if len(stanza) == len(idxs):
+            for si, bi in enumerate(idxs):
+                if bsys[bi].get('repeatOf') is not None:
+                    stanza[si]['repeatOf'] = bsys[bi]['repeatOf']
+        out.extend(stanza)
+        base_off = len(out) - len(stanza)
+        for ti in range(len(wsys)):
+            if wlow[ti]:
+                low_voice_out.append(base_off + ti)
+    return out, {'mode': 'stanzas', 'coverage': round(cov0, 3),
+                 'stanzas': len(groups), 'chorus_stanzas': chorus_stanzas,
+                 'low_voice': low_voice_out}
+
+
+def _flat_pairs(syss):
+    return [(n.get('n', 0), n.get('o', 0) or 0) for s in syss for n in (s.get('notes') or [])]
+
+
+def _map_sys_to_white(pat, wnotes):
+    """蓝版单系统音高流 → 白版全谱音高流位置映射（先精确子串最早出现，再序列相似对齐）。"""
+    L = len(pat)
+    if not L or not wnotes:
+        return {}, 0.0
+    for p in range(len(wnotes) - L + 1):
+        if wnotes[p:p + L] == pat:
+            return {i: p + i for i in range(L)}, 1.0
+    sm = difflib.SequenceMatcher(None, pat, wnotes, autojunk=False)
+    mp, matched = {}, 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            matched += i2 - i1
+            for k in range(i2 - i1):
+                mp[i1 + k] = j1 + k
+        elif tag == 'replace' and i2 > i1 and j2 > j1:
+            for k in range(i2 - i1):
+                mp[i1 + k] = j1 + min(j2 - j1 - 1,
+                                      int((k + 0.5) / (i2 - i1) * (j2 - j1)))
+    return mp, matched / max(1, L)
+
+
+def supplement_chords_from_white(systems, wsys):
+    """回落蓝版基底时，把白版和弦按系统级音高匹配补到仍缺和弦的系统。
+
+    蓝版逐联展开常重复同一段音乐（白版只印一遍），旧 align_chords 的整首前缀
+    对齐会错位/漏行；这里按每个蓝版系统的音高流在白版全谱中的位置（精确子串
+    优先，其次序列相似）回填缺和弦系统，不改已有和弦。返回补到的系统数。"""
+    if not any(s.get('chords') for s in wsys):
+        return 0
+    wnotes = _flat_pairs(wsys)
+    woffs, acc = [], 0
+    for s in wsys:
+        woffs.append(acc)
+        acc += len(s.get('notes') or [])
+    wch = {}
+    for wi, s in enumerate(wsys):
+        for ch in s.get('chords') or []:
+            wch[woffs[wi] + int(ch.get('i', 0))] = ch.get('c')
+    n = 0
+    for bi, s in enumerate(systems):
+        if not s.get('notes') or s.get('chords'):
+            continue
+        bp = _flat_pairs([s])
+        mp, cov = _map_sys_to_white(bp, wnotes)
+        if cov < 0.30:
+            continue
+        seen = {}
+        for i, wg in mp.items():
+            c = wch.get(wg)
+            if c:
+                seen[i] = c
+        if seen:
+            s['chords'] = [{'c': seen[i], 'i': i} for i in sorted(seen)]
+            n += 1
+    return n
 
 
 def chord_flat_map(systems, cmap):
@@ -812,13 +1345,28 @@ def build_letter(letter):
     # 白版提取结果（新目录「白版-提取」优先，旧「白版-矢量」兜底）：
     # 白版无文本层页的音符流 + 和弦索引
     vec = {}
-    for vec_dir in (SRC / '白版-提取' / book, SRC / '白版-矢量' / book):
+    vec_kind = {}
+    for vec_dir, kind in ((SRC / '白版-提取' / book, 'extract'),
+                          (SRC / '白版-矢量' / book, 'legacy')):
         if not vec_dir.exists():
             continue
         for f in vec_dir.glob('*.json'):
             k = canon(f.stem)
             if k not in vec:           # 新目录先入，旧目录不覆盖
                 vec[k] = f
+                vec_kind[k] = kind
+
+    def _vj_tag(k, vj_obj=None):
+        """本曲 vj 文件的和弦来源标签（vj-scan / vj-vector / vj-text）"""
+        if vec_kind.get(k) == 'legacy':
+            return 'vj-vector'
+        src = (vj_obj or {}).get('source')
+        if src is None and k in vec:
+            try:
+                src = load_json(vec[k]).get('source')
+            except Exception:
+                src = None
+        return _vj_source_tag(src)
 
     # 歌曲索引（title 权威字段：补全 meta 歌名；author/scripture 有则带上）
     songs_meta = {}
@@ -831,6 +1379,7 @@ def build_letter(letter):
     n_both = n_blue_only = n_white_only = b_skip = w_skip = w_notime = 0
     chorded = 0
     n_expand = 0
+    n_white_primary = 0
     n_vec = 0
     n_reused = 0
     n_white_only = 0
@@ -842,7 +1391,9 @@ def build_letter(letter):
             vj = load_json(vec[key])
         if key in blue:
             j = load_json(blue[key])
-            if decodable(j):
+            if f'{letter}/{key}' in WHITE_BASE_SONGS:
+                bj = None  # 蓝版整首有误，走下方「仅白」分支以白版谱面成曲
+            elif decodable(j):
                 bj = j
             else:
                 b_skip += 1
@@ -862,9 +1413,8 @@ def build_letter(letter):
             if not (vj and vj.get('fullScore') and any((s.get('notes') or []) for s in (vj.get('systems') or []))):
                 continue
             n_white_vec += 1
-        # v4 单版本（最多最详细）：蓝版逐节展开为基底（更全的歌词/音符），
-        # 合并白版的和弦（音符序列对齐映射到蓝版）、多节词 verseTexts、出处 ref；
-        # 蓝版缺失（扫描件）时以白版单独成谱。meta 为合并结果。
+        # v4 单版本：白版为主（歌词+歌谱+和弦），蓝版只保留逐联展开编排与
+        # 「有副歌时每联都有副歌」；白版不可信时回落蓝版底座。蓝版缺失时白版单独成谱。
         meta = merge_meta(bj, wj)
         # 文本白版提取（vj）自带的页头 meta：仅在蓝/白 meta 缺失时补缺（如 x/146 蓝版无调号）
         if vj and isinstance(vj.get('meta'), dict):
@@ -888,43 +1438,79 @@ def build_letter(letter):
         tm = meta.get('time')
         systems = None
         verse_texts = None
+        verse_split = False
+        vts_choruses = None
         repeat_pages = None
+        white_primary = False
+        prov = None          # ChordProv 逐事件来源
+        low_voice = []       # 白版双声部低声部系统下标
+        vj_label = _vj_tag(key, vj) if vj else None
         if bj:
             systems = slim_systems(bj, tm)
+            prov = ChordProv(systems, 'blue')
             if wj:
                 wsys = slim_systems(wj, tm)
-                groups = stanza_groups(systems)
-                w_pitch = pitch_seq(wsys)
-                if groups:
-                    b_pitch = pitch_seq([systems[i] for i in groups[0][1]])
-                    if (b_pitch == w_pitch and
-                            all(pitch_seq([systems[i] for i in g])
-                                == w_pitch for _, g in groups)):
-                        systems = expand_white_over_stanzas(systems, wsys, groups)
-                        n_expand += 1
-                        if any(s.get('chords') for s in systems):
-                            chorded += 1
+                wraw = slim_verse_texts(wj, meta.get('title'))
+                wvts, wchor = split_verse_choruses(wraw) if wraw else (None, None)
+                # 白版为主：白版谱面/歌词/和弦为内容主体，蓝版只保留逐联展开与
+                # 「有副歌时每联都有副歌」编排；白版不可信时回落蓝版基底
+                res = white_primary_systems(wsys, systems, wvts, wchor, white_low_voice_flags(wj))
+                if res:
+                    systems, _winfo = res
+                    white_primary = True
+                    prov = ChordProv(systems, 'white')
+                    low_voice = list(_winfo.get('low_voice') or [])
+                    n_white_primary += 1
+                    if any(s.get('chords') for s in systems):
+                        chorded += 1
+                else:
+                    groups = stanza_groups(systems)
+                    w_pitch = pitch_seq(wsys)
+                    if groups:
+                        b_pitch = pitch_seq([systems[i] for i in groups[0][1]])
+                        if (b_pitch == w_pitch and
+                                all(pitch_seq([systems[i] for i in g])
+                                    == w_pitch for _, g in groups)):
+                            systems = expand_white_over_stanzas(systems, wsys, groups)
+                            prov.sync(systems, 'white')
+                            n_expand += 1
+                            if any(s.get('chords') for s in systems):
+                                chorded += 1
+                        else:
+                            cmap = align_chords(systems, wsys)
+                            if cmap:
+                                for bi, lst in cmap.items():
+                                    systems[bi]['chords'] = lst
+                                replicate_chords_to_equal_stanzas(
+                                    systems, groups, chord_flat_map(systems, cmap))
+                                chorded += 1
+                            prov.sync(systems, 'white')
+                            supplement_chords_from_white(systems, wsys)
+                            prov.sync(systems, 'white')
                     else:
                         cmap = align_chords(systems, wsys)
                         if cmap:
                             for bi, lst in cmap.items():
                                 systems[bi]['chords'] = lst
-                            replicate_chords_to_equal_stanzas(
-                                systems, groups, chord_flat_map(systems, cmap))
                             chorded += 1
-                else:
-                    cmap = align_chords(systems, wsys)
-                    if cmap:
-                        for bi, lst in cmap.items():
-                            systems[bi]['chords'] = lst
-                        chorded += 1
-                wvts = slim_verse_texts(wj, meta.get('title'))
+                        prov.sync(systems, 'white')
+                        supplement_chords_from_white(systems, wsys)
+                        prov.sync(systems, 'white')
                 if wvts:
                     verse_texts = wvts
+                    verse_split = True
+                    vts_choruses = wchor or None
             if vj and vj.get('systems'):
                 vsys = [{'notes': (s.get('notes') or []), 'chords': (s.get('chords') or [])}
                         for s in vj['systems']]
                 apply_vector_chords(systems, vsys)
+                supplement_chords_from_white(systems, vsys)
+                # 白版双声部低声部行按约定不挂和弦：vj 对齐可能写入低声部，必须清除
+                if low_voice:
+                    for si in low_voice:
+                        if 0 <= si < len(systems):
+                            systems[si].pop('chords', None)
+                prov.sync(systems, vj_label)
                 if any(s.get('chords') for s in systems):
                     chorded += 1
                     n_vec += 1
@@ -941,26 +1527,37 @@ def build_letter(letter):
         else:
             if wj:
                 systems = slim_systems(wj, tm)
+                prov = ChordProv(systems, 'white')
                 verse_texts = slim_verse_texts(wj, meta.get('title')) or None
                 # 仅白曲（无蓝版）也尝试把 vj 提取结果的和弦合入白版谱面
                 if vj and vj.get('systems') and systems:
                     vsys = [{'notes': (s.get('notes') or []), 'chords': (s.get('chords') or [])}
                             for s in vj['systems']]
                     apply_vector_chords(systems, vsys)
+                    supplement_chords_from_white(systems, vsys)
+                    prov.sync(systems, vj_label)
                     if any(s.get('chords') for s in systems):
                         chorded += 1
                         n_vec += 1
             else:
-                systems = slim_systems({'systems': vj['systems']}, None)
+                systems = slim_systems({'systems': vj['systems']}, tm)
+                prov = ChordProv(systems, vj_label or 'vj-vector')
                 verse_texts = None
             n_white_only += 1
-        label_stanzas(systems)
-        fill_empty_chord_systems(systems)
+        if not white_primary:
+            label_stanzas(systems)
+            # 白版为主时逐联已重复白版和弦布局，不再跨系统补齐（尊重白版部分谱行无和弦）
+            fill_empty_chord_systems(systems)
+            if prov is not None:
+                prov.fill_inherit(systems)
         choruses = None
         if verse_texts:
-            verse_texts, choruses = split_verse_choruses(verse_texts)
-            if not choruses:
-                choruses = None
+            if verse_split:
+                choruses = vts_choruses
+            else:
+                verse_texts, choruses = split_verse_choruses(verse_texts)
+                if not choruses:
+                    choruses = None
         obj = {'v': 4, 'book': book, 'no': key, 'meta': meta, 'systems': systems}
         if verse_texts:
             obj['verseTexts'] = verse_texts
@@ -970,6 +1567,9 @@ def build_letter(letter):
             obj['repeatPages'] = repeat_pages
         if not meta.get('time'):
             w_notime += 1
+        if prov is None:
+            prov = ChordProv(systems, 'blue')
+        PROVS[(letter, key)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': set()}
         packs[key] = obj
 
     # 同内容诗歌复用：直接克隆已打包的源曲 JSON（保留和弦/歌词/副歌结构），
@@ -984,10 +1584,9 @@ def build_letter(letter):
         if s_letter == letter:
             src_pack = packs.get(s_stem)
         else:
-            src_file = OUT_DIR / s_letter / (s_stem + '.json')
-            src_pack = load_json(src_file) if src_file.exists() else None
+            src_pack = BUILT_PACKS.get(s_letter, {}).get(s_stem)
         if not src_pack:
-            if s_letter != letter and not src_file.exists():
+            if s_letter != letter and s_letter not in BUILT_PACKS:
                 # 源分类可能在 LETTER_MAP 后面构建，延迟到 main 统一补写（支持跨类任意顺序复用）
                 PENDING_REUSE.append((letter, tstem, ref))
             else:
@@ -996,6 +1595,10 @@ def build_letter(letter):
         obj = copy.deepcopy(src_pack)
         obj['book'] = book
         obj['no'] = tstem
+        src_trc = PROVS.get((s_letter, s_stem))
+        prov = src_trc['prov'].clone() if (src_trc and src_trc.get('prov')) else ChordProv(obj.get('systems') or [], 'reuse')
+        low_voice = list(src_trc.get('low_voice') or []) if src_trc else []
+        extra_src = set(src_trc.get('extra_src') or []) if src_trc else set()
         meta = obj.setdefault('meta', {})
         ent = songs_meta.get(tstem) or {}
         if ent.get('title'):
@@ -1012,10 +1615,53 @@ def build_letter(letter):
                     vsys_t = [{'notes': (s.get('notes') or []), 'chords': (s.get('chords') or [])}
                               for s in vj_t['systems']]
                     apply_vector_chords(sy_t, vsys_t)
+                    # 低声部行不挂和弦
+                    for si in low_voice:
+                        if 0 <= si < len(sy_t):
+                            sy_t[si].pop('chords', None)
+                    prov.sync(sy_t, _vj_tag(tstem, vj_t))
             except Exception:
                 pass
+        PROVS[(letter, tstem)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': extra_src}
         packs[tstem] = obj
         n_reused += 1
+
+    # 同调借和弦：本身白版无谱面/未印和弦，而白版注明「调同前首」或与另一首同调时，
+    # 以同调且白版和弦完整的已打包曲为基准（apply_vector_chords 按音高对齐平铺）。
+    n_tune_ref = 0
+    for (fl, fk), (rl, rk) in TUNE_REF_SONGS.items():
+        if fl != letter:
+            continue
+        tgt = packs.get(fk)
+        src = packs.get(rk) if rl == letter else None
+        if not tgt or not src:
+            continue
+        tsys = tgt.get('systems') or []
+        rsys = src.get('systems') or []
+        if not tsys or not rsys or not any(s.get('chords') for s in rsys):
+            continue
+        if all(s.get('chords') for s in tsys if s.get('notes')):
+            continue
+        t_rec = PROVS.get((letter, fk))
+        if not t_rec:
+            t_rec = {'prov': ChordProv(tsys, 'tune-ref'), 'low_voice': [], 'extra_src': set()}
+        tp = t_rec['prov']
+        src_trc = PROVS.get((rl, rk)) if rl == letter else None
+        res = apply_vector_chords(tsys, rsys)
+        supplement_chords_from_white(tsys, rsys)
+        fill_empty_chord_systems(tsys)
+        if any(s.get('chords') for s in tsys):
+            tp.sync(tsys, 'tune-ref')
+            tp.fill_inherit(tsys)
+            if src_trc:
+                t_rec['extra_src'] |= set(src_trc.get('extra_src') or [])
+                if src_trc.get('prov'):
+                    t_rec['extra_src'] |= set(src_trc['prov'].src_list())
+                t_rec['extra_src'].discard('tune-ref')
+            PROVS[(letter, fk)] = t_rec
+            n_tune_ref += 1
+            print('        同调借用和弦：%s <- %s（%s，覆盖 %.2f）'
+                  % (fk, rk, res.get('mode'), res.get('coverage') or 0))
 
     # 条目覆盖自检：songs 条目 stem 应全部有包（缺的 = 蓝白均不可渲染的曲，
     # 运行时 fetch 失败/404 → 简谱入口隐藏，保持 PDF 视图）
@@ -1024,23 +1670,22 @@ def build_letter(letter):
     missing = sorted(estems - set(packs))
     orphan = sorted(set(packs) - estems)
 
-    # 写出（紧凑 UTF-8 无 BOM；与 songs/*.json 同仓库同发布通道）
-    out_letter = OUT_DIR / letter
-    out_letter.mkdir(parents=True, exist_ok=True)
+    # 暂存内存，由 main() 统一写出按书合集（跨分类复用需跨书读取，不能边建边删）
+    BUILT_PACKS[letter] = packs
     raw_total = 0
     for stem in sorted(packs):
-        data = json.dumps(packs[stem], ensure_ascii=False,
-                          separators=(',', ':')).encode('utf-8')
-        (out_letter / (stem + '.json')).write_bytes(data)
-        raw_total += len(data)
+        raw_total += len(json.dumps(packs[stem], ensure_ascii=False,
+                                    separators=(',', ':')).encode('utf-8'))
 
-    print('  [%s] %s: 打包 %d 曲（蓝基底 %d，其中白版和弦合入 %d，白版谱面逐节复用 %d；仅蓝 %d / 仅白 %d）；'
+    print('  [%s] %s: 打包 %d 曲（蓝基底 %d，白版为主 %d，白版和弦合入 %d，白版谱面逐节复用 %d；仅蓝 %d / 仅白 %d）；'
           '跳过 蓝NO_SYS %d、白NO_SYS %d'
-          % (letter, book, len(packs), n_both + n_blue_only, chorded, n_expand,
+          % (letter, book, len(packs), n_both + n_blue_only, n_white_primary, chorded, n_expand,
              n_blue_only, n_white_only, b_skip, w_skip)
           + ('；扫描整谱兜底 %d 首' % n_white_vec if n_white_vec else ''))
     if n_reused:
         print('        同内容复用 %d 曲（来自 _reuse.json）' % n_reused)
+    if n_tune_ref:
+        print('        同调借用和弦 %d 曲' % n_tune_ref)
     if w_notime:
         print('        无拍号 %d 首（渲染器按 4/4 回退）' % w_notime)
     print('        条目缺包 %d（= 蓝白均不可渲染曲，简谱按钮将隐藏）；孤儿包 %d'
@@ -1057,7 +1702,7 @@ def main():
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
-    print('=== pack-jianpu.py — 简谱 JSON 打包（v4 单版本：蓝基底+白版和弦/节词合入，随 App 打包）===\n')
+    print('=== pack-jianpu.py — 简谱 JSON 打包（v4 单版本：白版为主+蓝版逐联编排，随 App 打包）===\n')
 
     # 重建脚本自有的输出目录（只允许清除纯 JSON 内容，防误删）
     if OUT_DIR.exists():
@@ -1083,18 +1728,20 @@ def main():
             if '/' not in ref:
                 continue
             s_letter, s_stem = ref.split('/', 1)
-            src_file = OUT_DIR / s_letter / (s_stem + '.json')
-            dst_file = OUT_DIR / letter / (tstem + '.json')
-            if not src_file.exists():
+            src_pack = BUILT_PACKS.get(s_letter, {}).get(s_stem)
+            if not src_pack:
                 rest.append((letter, tstem, ref))
                 continue
-            if dst_file.exists():
+            if tstem in BUILT_PACKS.get(letter, {}):
                 continue
             book = LETTER_MAP[letter]
-            src_pack = load_json(src_file)
             obj = copy.deepcopy(src_pack)
             obj['book'] = book
             obj['no'] = tstem
+            src_trc = PROVS.get((s_letter, s_stem))
+            prov = src_trc['prov'].clone() if (src_trc and src_trc.get('prov')) else ChordProv(obj.get('systems') or [], 'reuse')
+            low_voice = list(src_trc.get('low_voice') or []) if src_trc else []
+            extra_src = set(src_trc.get('extra_src') or []) if src_trc else set()
             meta = obj.setdefault('meta', {})
             sp = SONGS_DIR / (book + '.json')
             ent = {}
@@ -1117,12 +1764,17 @@ def main():
                         apply_vector_chords(sy_t, [{'notes': (s.get('notes') or []),
                                                     'chords': (s.get('chords') or [])}
                                                    for s in vj_t['systems']])
+                        for si in low_voice:
+                            if 0 <= si < len(sy_t):
+                                sy_t[si].pop('chords', None)
+                        prov.sync(sy_t, _vj_source_tag(vj_t.get('source')))
                 except Exception:
                     pass
-            data = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-            dst_file.write_bytes(data)
+            PROVS[(letter, tstem)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': extra_src}
+            BUILT_PACKS.setdefault(letter, {})[tstem] = obj
             st = stats_by_letter.get(letter)
             if st:
+                data = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
                 st['count'] += 1
                 st['bytes'] += len(data)
                 st['stems'] = sorted(set(st['stems']) | {tstem})
@@ -1133,8 +1785,49 @@ def main():
     for letter, tstem, ref in pending:
         print('  ⚠ 延迟复用源缺失：%s/%s <- %s' % (LETTER_MAP[letter], tstem, ref))
 
+    # 后处理：脚本生成和弦 + 来源/标识/疑似信息（chord_gen.attach_all）
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import chord_gen as CG
+    traces = {}
+    for letter in BUILT_PACKS:
+        for stem, song in BUILT_PACKS[letter].items():
+            rec = PROVS.get((letter, stem))
+            if rec and rec.get('prov'):
+                p = rec['prov']
+                base = p.src_list()
+                extra = sorted(set(rec.get('extra_src') or set()) - set(base))
+                srcs = base + extra
+                lv = list(rec.get('low_voice') or [])
+            else:
+                srcs = ['white'] if any(s.get('chords') for s in (song.get('systems') or [])) else []
+                lv = []
+            traces[(letter, stem)] = {'src': srcs, 'low_voice': lv,
+                                      'src_counts': dict(rec['prov'].labels_counts()) if (rec and rec.get('prov')) else None}
+    CG.attach_all(BUILT_PACKS, traces)
+
+    # 挂载 chordInfo/chordGen 后重算各书统计与合计（修正旧统计在挂字段前计算）
+    for s in stats:
+        packs_s = BUILT_PACKS.get(s['letter'], {})
+        s['stems'] = sorted(packs_s)
+        s['count'] = len(packs_s)
+        s['bytes'] = sum(len(json.dumps(packs_s[k], ensure_ascii=False,
+                                         separators=(',', ':')).encode('utf-8')) for k in packs_s)
     total = sum(s['count'] for s in stats)
     total_b = sum(s['bytes'] for s in stats)
+    # 写出按书合集（紧凑 UTF-8 无 BOM；与 songs/*.json 同仓库同发布通道）
+    bundle_total = 0
+    for s in stats:
+        letter = s['letter']
+        packs = BUILT_PACKS.get(letter, {})
+        parts = []
+        for stem in sorted(packs):
+            parts.append(json.dumps(stem, ensure_ascii=False).encode('utf-8') + b':' +
+                         json.dumps(packs[stem], ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+        bundle = (b'{"v":4,"letter":' + json.dumps(letter).encode('ascii') +
+                  b',"book":' + json.dumps(s['book'], ensure_ascii=False).encode('utf-8') +
+                  b',"songs":{' + b','.join(parts) + b'}}')
+        (OUT_DIR / (letter + '.json')).write_bytes(bundle)
+        bundle_total += len(bundle)
     # 可用性索引：运行时 song-app 同步判定（免 404 探测）
     # v4 单版本：books[letter] = {all:[有简谱数据的 stem]}
     idx = {'v': 2, 'books': {s['letter']: {'all': s['stems']} for s in stats}}
@@ -1142,10 +1835,10 @@ def main():
         json.dumps(idx, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
     print('\n=== 汇总 ===')
     for s in stats:
-        print('  [%s] %s — %.2f MB（%d 曲）'
-              % (s['letter'], s['book'], s['bytes'] / 1048576, s['count']))
-    print('共 %d 曲，总计 %.1f MB → src/static/jianpu/（随 App 静态打包）'
-          % (total, total_b / 1048576))
+        print('  [%s] %s — %.2f MB（%d 曲 → %s.json）'
+              % (s['letter'], s['book'], s['bytes'] / 1048576, s['count'], s['letter']))
+    print('共 %d 曲，内容 %.1f MB（合集 %.1f MB）→ src/static/jianpu/（随 App 静态打包）'
+          % (total, total_b / 1048576, bundle_total / 1048576))
 
 
 if __name__ == '__main__':

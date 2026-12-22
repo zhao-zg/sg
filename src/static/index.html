@@ -183,7 +183,7 @@
                    滚动范围直接等于真实内容高度；底部留白由 .sg-tail-spacer 占位元素撑出
                    （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位元素说明。 */
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-                /* 简谱视图容器（CXJianpu，静态打包数据 jianpu/<letter>/<stem>.json）：
+                /* 简谱视图容器（CXJianpu，静态打包数据 jianpu/<letter>.json，按书合集，页面按 stem 切片）：
                    与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏）。
                    纸面用 --jp-sheet（= --surface，随三主题），与页面底分出一层“纸”。 */
                 .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow:hidden;background:var(--jp-sheet,var(--surface));transition:opacity .2s ease}
@@ -778,20 +778,27 @@
 
         function dataCacheName(ver){ return 'cx-data-' + ver; }
 
-        // 全量缓存文件列表（含 songs/ 所有 JSON）
+        // 全量缓存文件列表（含 songs/ 所有 JSON + jianpu/ 按书合集）
         // 分类清单不再硬编码：从 songs/index.json 的 categories 推导，避免新增分类
         //（唱诗人选辑/特会标语诗歌/毕业诗歌曾因遗漏而离线打开即「加载失败」）。
         // authors/verses 是详情页与搜索依赖的引用数据，离线缺失会静默降级为空。
+        // 简谱按书合集（jianpu/<letter>.json，共约 30MB）纳入安装清单：首次安装完成后
+        // 全部简谱离线可用，无需逐曲懒加载；字母表取自 jianpu/index.json 的 books，读不到时用兜底。
         function fallbackBooks(){
             return ['大本','补充本','唱诗人','儿童诗歌','青年诗歌','新歌颂咏',
                     '唱诗人选辑','特会标语诗歌','毕业诗歌'];
         }
-        function buildUrlList(catNames){
+        function fallbackJpLetters(){
+            return ['d','b','x','q','e','c','xuanji','tehui','biye'];
+        }
+        function buildUrlList(catNames, jpLetters){
             var base = window.__cxCoreUrls ? window.__cxCoreUrls.slice() : [];
             var books = (catNames && catNames.length) ? catNames : fallbackBooks();
             books.forEach(function(b){ base.push('./songs/'+encodeURIComponent(b)+'.json'); });
             base.push('./songs/authors.json');
             base.push('./songs/verses.json');
+            var letters = (jpLetters && jpLetters.length) ? jpLetters : fallbackJpLetters();
+            letters.forEach(function(l){ base.push('./jianpu/'+encodeURIComponent(l)+'.json'); });
             // app-update.js 实际存在；search.js/font-control.js/highlight.js 已不存在，剔除幽灵引用
             ['app-update.js'].forEach(function(f){
                 if(base.indexOf('./js/'+f)===-1) base.push('./js/'+f);
@@ -819,25 +826,51 @@
                 .then(function(names){ if(timer) clearTimeout(timer); return names; });
         }
 
+        // 读取 jianpu/index.json 的书字母表（安装时生成简谱合集清单）
+        // 超时中止同上：避免半断网连接挂住首次安装的「准备中…」
+        function fetchJpLetters(){
+            var TIMEOUT_MS = 10000;
+            var ctrl = ('AbortController' in window) ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+            var init = {cache:'no-cache'};
+            if(ctrl) init.signal = ctrl.signal;
+            return fetch('./jianpu/index.json', init)
+                .then(function(r){ return r.ok ? r.json() : null; })
+                .then(function(d){
+                    var books = (d && d.books) ? Object.keys(d.books) : [];
+                    return books.length ? books : null;
+                })
+                .catch(function(){ return null; })
+                .then(function(ls){ if(timer) clearTimeout(timer); return ls; });
+        }
+
         // 缓存全部 URL 到指定桶，返回 Promise<{ok,total,failed}>
         // 三态兜底：fetch 失败(reject) 计失败继续；fetch 挂起由超时 abort 兜底；
         //          非 200 响应（如 404）计失败不再静默吞掉。
         // 弱网适配：单文件超时 15s→30s（3G/弱信号下 15s 必然超时，整桶被判失败），
         // 首轮失败的文件再串行重试一轮，仍失败才计入 failed。
-        // 整体预算 5 分钟：30s/文件 × 34 个最坏 17 分钟，而首次安装对话框不可
-        // 关闭——预算耗尽后剩余文件快速计失败、跳过重试，给出明确的 ❌ 结果。
-        function cacheAllInto(cacheName, onProgress, catNames) {
+        // 简谱按书合集（最大约 12MB）需要更宽裕的单文件预算：300s；小文件 30s。
+        // 并发：壳层/索引小文件 4 路并发缩短总时长；简谱合集串行，独占带宽避免
+        // 并行时各自超时。整体预算 15 分钟（原 5 分钟）：39 个小文件 + 约 30MB 简谱包，
+        // 预算耗尽后剩余文件快速计失败、跳过重试，给出明确的 ❌ 结果。
+        function cacheAllInto(cacheName, onProgress, catNames, jpLetters) {
             if(!('caches' in window)) return Promise.resolve({ok:0,total:0,failed:0});
-            var urls = buildUrlList(catNames);
+            var urls = buildUrlList(catNames, jpLetters);
             var total = urls.length, done = 0, failed = 0;
             var failedUrls = [];
-            var TIMEOUT_MS = 30000; // 单文件超时：覆盖 TCP 已连接但永不响应的挂起场景
-            var DEADLINE_MS = 300000; // 整体预算（含重试），见上方注释
+            var TIMEOUT_MS = 30000; // 小文件单文件超时：覆盖 TCP 已连接但永不响应的挂起场景
+            var BUNDLE_TIMEOUT_MS = 300000; // 简谱整书包（jianpu/<letter>.json）单文件超时
+            var DEADLINE_MS = 900000; // 整体预算（含重试）
+            var SMALL_CONCURRENCY = 4; // 小文件并发数
             var t0 = Date.now();
             function overBudget(){ return Date.now() - t0 > DEADLINE_MS; }
-            function fetchOne(cache, url){
+            function isBundleUrl(url){
+                return url.indexOf('./jianpu/') === 0 && url.indexOf('./jianpu/index.json') !== 0;
+            }
+            function fetchOne(cache, url, timeoutMs){
+                var tmo = timeoutMs || TIMEOUT_MS;
                 var ctrl = ('AbortController' in window) ? new AbortController() : null;
-                var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+                var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, tmo) : null;
                 var fetchInit = {cache:'no-cache'};
                 if(ctrl) fetchInit.signal = ctrl.signal; // 超时信号必须传入 fetch 才能真正中断挂起请求
                 var p = fetch(url, fetchInit).then(function(r){
@@ -847,48 +880,61 @@
                 });
                 if(ctrl) p = p.catch(function(e){
                     // abort 超时统一转为网络错误语义，与 reject 场景同路径计失败
-                    if(e && e.name === 'AbortError') throw new TypeError('timeout after ' + TIMEOUT_MS + 'ms');
+                    if(e && e.name === 'AbortError') throw new TypeError('timeout after ' + tmo + 'ms');
                     throw e;
                 });
                 return p.then(function(){ if(timer) clearTimeout(timer); },
                               function(e){ if(timer) clearTimeout(timer); throw e; });
             }
             return caches.open(cacheName).then(function(cache){
-                function next(i){
-                    if(i >= total) return Promise.resolve();
-                    if(overBudget()){
-                        // 预算耗尽：剩余文件快速计失败（不再逐个等 30s 超时），也不重试
-                        for(var j=i;j<total;j++) failedUrls.push(urls[j]);
-                        done = total;
-                        if(onProgress) onProgress(1, done, total);
-                        return Promise.resolve();
-                    }
-                    return fetchOne(cache, urls[i]).catch(function(){
-                        failedUrls.push(urls[i]);
-                    }).then(function(){
-                        done++;
-                        if(onProgress) onProgress(done/total, done, total);
-                        return next(i+1);
-                    });
-                }
-                return next(0).then(function(){
-                    if(!failedUrls.length || overBudget()) return; // 预算耗尽不再重试
-                    // 弱网首轮失败的再试一轮（顺序执行，避免并发抢带宽）
-                    var retry = failedUrls.slice();
+                var smallUrls = [], bundleUrls = [];
+                urls.forEach(function(u){ (isBundleUrl(u) ? bundleUrls : smallUrls).push(u); });
+                function runPool(list, limit, timeoutMs) {
                     var idx = 0;
-                    function nextRetry(){
-                        if(idx >= retry.length || overBudget()) return Promise.resolve();
-                        var url = retry[idx++];
-                        return fetchOne(cache, url).then(function(){
-                            var pos = failedUrls.indexOf(url);
-                            if(pos !== -1) failedUrls.splice(pos, 1);
-                        }).catch(function(){ /* 仍失败，保留在 failedUrls */ }).then(function(){
-                            if(onProgress) onProgress(1, total, total, 'retry', idx, retry.length);
-                            return nextRetry();
-                        });
+                    function work(){
+                        if(idx >= list.length) return Promise.resolve();
+                        var u = list[idx++];
+                        if(overBudget()){
+                            // 预算耗尽：当前与剩余文件快速计失败（不再逐个等超时），也不重试
+                            failedUrls.push(u); done++;
+                            while(idx < list.length){ failedUrls.push(list[idx++]); done++; }
+                            if(onProgress) onProgress(done/total, done, total);
+                            return Promise.resolve();
+                        }
+                        return fetchOne(cache, u, timeoutMs).then(function(){
+                            done++;
+                            if(onProgress) onProgress(done/total, done, total);
+                        }, function(){
+                            failedUrls.push(u); done++;
+                            if(onProgress) onProgress(done/total, done, total);
+                        }).then(work);
                     }
-                    return nextRetry();
-                });
+                    var workers = [];
+                    for(var w=0; w<limit; w++) workers.push(work());
+                    return Promise.all(workers);
+                }
+                // 先小文件并发（壳层/索引先就绪），再简谱合集串行（避免并行抢带宽各自超时）
+                return runPool(smallUrls, SMALL_CONCURRENCY, TIMEOUT_MS)
+                    .then(function(){ return runPool(bundleUrls, 1, BUNDLE_TIMEOUT_MS); })
+                    .then(function(){
+                        if(!failedUrls.length || overBudget()) return; // 预算耗尽不再重试
+                        // 弱网首轮失败的再试一轮（顺序执行，避免并发抢带宽）
+                        var retry = failedUrls.slice();
+                        var idx = 0;
+                        function nextRetry(){
+                            if(idx >= retry.length || overBudget()) return Promise.resolve();
+                            var url = retry[idx++];
+                            var tmo = isBundleUrl(url) ? BUNDLE_TIMEOUT_MS : TIMEOUT_MS;
+                            return fetchOne(cache, url, tmo).then(function(){
+                                var pos = failedUrls.indexOf(url);
+                                if(pos !== -1) failedUrls.splice(pos, 1);
+                            }).catch(function(){ /* 仍失败，保留在 failedUrls */ }).then(function(){
+                                if(onProgress) onProgress(1, total, total, 'retry', idx, retry.length);
+                                return nextRetry();
+                            });
+                        }
+                        return nextRetry();
+                    });
             }).then(function(){
                 failed = failedUrls.length;
                 return {ok: total - failed, total: total, failed: failed};
@@ -1023,9 +1069,9 @@
                     : Promise.resolve();
 
                 return cleanupP.then(function(){
-                    // 先按 index.json 的真实分类生成缓存清单（读不到时用内置兜底名单）
-                    return fetchCatNames().then(function(catNames){
-                        return cacheAllInto(newBucket, onProgress, catNames).then(function(res){
+                    // 先按 index.json 的真实分类/简谱书字母生成缓存清单（读不到时用内置兜底名单）
+                    return Promise.all([fetchCatNames(), fetchJpLetters()]).then(function(meta){
+                        return cacheAllInto(newBucket, onProgress, meta[0], meta[1]).then(function(res){
                             if(res.failed > 0) {
                                 // 有失败：删新桶，保留旧桶（半桶会让离线时部分分类不可用）
                                 return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });

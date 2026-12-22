@@ -249,18 +249,24 @@ def song_bar_seq(song, meta_key_pc=None):
 
 
 def load_all():
+    """读取当前 v4 按书合集（或旧的按曲目录）——两种布局兼容。"""
     songs = []
     for L in ALL_LETTERS:
         d = SRC / L
-        if not d.exists():
-            continue
-        for f in sorted(d.glob('*.json')):
-            j = json.loads(f.read_text(encoding='utf-8'))
+        entries = []
+        if d.exists() and any(d.glob('*.json')):
+            entries = [(f.stem, json.loads(f.read_text(encoding='utf-8'))) for f in sorted(d.glob('*.json'))]
+        else:
+            bp = SRC / (L + '.json')
+            if bp.exists():
+                bk = json.loads(bp.read_text(encoding='utf-8'))
+                entries = sorted((bk.get('songs') or {}).items())
+        for stem, j in entries:
             info = song_bar_seq(j)
             if not info:
                 continue
             info['L'] = L
-            info['stem'] = f.stem
+            info['stem'] = stem
             info['title'] = (j.get('meta') or {}).get('title') or ''
             info['song'] = j
             songs.append(info)

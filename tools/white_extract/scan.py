@@ -27,8 +27,11 @@ CHORD_FONTS = ['times.ttf', 'timesbd.ttf', 'timesi.ttf', 'constan.ttf', 'constan
                'simsun.ttc', 'Deng.ttf', 'msyh.ttc']
 
 _CHORD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#/+-'
+# 矢量白版和弦字形横向被压窄（宽高比约 0.55），需带横向压缩尺度的模板
+CHORD_SCALES_COMPRESSED = (1.0, 0.8, 0.65, 0.52, 0.42)
 _DIGIT_TS = None
 _CHORD_TS = None
+_CHORD_TS_C = None
 
 
 def templates():
@@ -39,6 +42,20 @@ def templates():
         cpairs = [(c, c) for c in _CHORD_CHARS] + [('\u266d', 'b'), ('\u266f', '#')]
         _CHORD_TS = TemplateSet(merge_templates(load_font_templates(cpairs, CHORD_FONTS)), ar_w=0.06)
     return _DIGIT_TS, _CHORD_TS
+
+
+def chord_templates(compressed=False):
+    """compressed=True 时返回含横向压缩尺度的和弦模板（矢量页窄字形）。"""
+    global _CHORD_TS_C
+    if compressed:
+        dts, _ = templates()
+        if _CHORD_TS_C is None:
+            cpairs = [(c, c) for c in _CHORD_CHARS] + [('\u266d', 'b'), ('\u266f', '#')]
+            _CHORD_TS_C = TemplateSet(
+                merge_templates(load_font_templates(cpairs, CHORD_FONTS, scales=CHORD_SCALES_COMPRESSED)),
+                ar_w=0.12)
+        return dts, _CHORD_TS_C
+    return templates()
 
 
 # ---------------- 图像预处理 ----------------
@@ -515,9 +532,9 @@ def anchor_chords(tokens, notes, dh):
                     best_i = 0
                 else:
                     continue
-            ev = {'c': it['c'], 'i': best_i, 'x': round(float(x), 1),
+            ev = {'c': it.get('disp') or it['c'], 'i': best_i, 'x': round(float(x), 1),
                   'conf': round(float(t['conf']), 3), 'raw': it.get('raw') or t['text']}
-            if it.get('alt'):
+            if it.get('alt') and not it.get('disp'):
                 ev['alt'] = it['alt']
             out.append(ev)
     return out

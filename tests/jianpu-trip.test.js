@@ -28,7 +28,9 @@ function tripGroups(sys) {
 }
 
 function loadSong(id) {
-  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, id + '.json'), 'utf8'));
+  const [letter, stem] = id.split('/');
+  const bundle = JSON.parse(fs.readFileSync(path.join(DATA_DIR, letter + '.json'), 'utf8'));
+  return bundle.songs[stem];
 }
 
 test('蓝版 marks 的 i 是三连音中间音符：括号应覆盖 i-1..i+1（b/014）', () => {
@@ -37,19 +39,18 @@ test('蓝版 marks 的 i 是三连音中间音符：括号应覆盖 i-1..i+1（b
   assert.deepEqual(spans, [[5, 7], [10, 12]]);
 });
 
-test('蓝版 marks 与白版 trip:1 同时存在时不重复、不错位（b/463）', () => {
+test('白版为主后 b/463 按白版 trip:1 分组，不重复不叠加（b/463）', () => {
   const data = loadSong('b/463');
   const spans = tripGroups(data.systems[0]);
-  assert.deepEqual(spans, [[0, 2], [4, 6], [10, 12], [13, 15], [16, 18]]);
-  // 连续 9 个 trip 音符 → 3 组，不应与 marks 叠加成更多括号
-  assert.equal(spans.length, 5);
+  // 白版第 1 系统连续 trip:1：0-2、4-6、10-12、13-15（16 个音符内两组 3 连音）
+  assert.deepEqual(spans, [[0, 2], [4, 6], [10, 12], [13, 15]]);
+  assert.equal(spans.length, 4);
 });
 
-test('marks 与原谱括号一致时优先于白版 trip 检测偏移（b/865）', () => {
+test('白版 trip:1 连续 3 音符成组并按联重复（b/865）', () => {
   const data = loadSong('b/865');
-  const spans = tripGroups(data.systems[6]);
-  // 白版 trip:1 标记为 4-6 与 12-14；原谱 marks 中心为 5、14 → 13-15
-  assert.deepEqual(spans, [[4, 6], [13, 15]]);
+  assert.deepEqual(tripGroups(data.systems[5]), [[12, 14]]);
+  assert.deepEqual(tripGroups(data.systems[7]), [[2, 4], [11, 13]]);
 });
 
 test('无 marks 时按白版连续 trip:1 每 3 个音符一组（biye/060）', () => {
@@ -71,14 +72,13 @@ test('中心索引越界的 marks 直接忽略（q/234）', () => {
 });
 
 test('全库一致性：蓝版 marks 中心与白版 trip 三连音分组一致（白版矢量转换已修正）', () => {
-  const dirs = fs.readdirSync(DATA_DIR);
+  const dirs = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.json') && f !== 'index.json');
   const bad = [];
-  for (const letter of dirs) {
-    const dir = path.join(DATA_DIR, letter);
-    if (!fs.statSync(dir).isDirectory()) continue;
-    for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.json') || file === 'index.json') continue;
-      const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  for (const file of dirs) {
+    const bundle = JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
+    const letter = file.slice(0, -5);
+    for (const stem of Object.keys(bundle.songs || {})) {
+      const data = bundle.songs[stem];
       (data.systems || []).forEach((sys, si) => {
         const notes = sys.notes || [];
         const marks = (sys.marks || []).filter((m) => m.g === 'three').map((m) => m.i);
@@ -96,7 +96,7 @@ test('全库一致性：蓝版 marks 中心与白版 trip 三连音分组一致�
         centers.sort((a, b) => a - b);
         const ms = marks.slice().sort((a, b) => a - b);
         if (JSON.stringify(centers) !== JSON.stringify(ms)) {
-          bad.push({ id: letter + '/' + file, si, marks: ms, trips: centers });
+          bad.push({ id: letter + '/' + stem, si, marks: ms, trips: centers });
         }
       });
     }

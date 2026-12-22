@@ -62,8 +62,16 @@ def classify(page,d):
     for ch,tv in TEMPLATES:
         dist=sum(abs(a-b) for a,b in zip(v,tv))/len(v)
         if dist<best[0]: best=(dist,ch)
-    CLASS_CACHE[sig]=best[1]
-    return best[1]
+    ch=best[1]
+    if ch in ('E','F'):
+        # E/F 字形极相似（仅底横差异），按底部行最右墨迹位置区分
+        iw,ih=im.size
+        pts=[x for y in range(int(ih*0.72),ih) for x in range(iw)
+             if im.getpixel((x,y))<180]
+        right=(max(pts)/iw) if pts and iw else 0.5
+        ch='E' if right>0.80 else 'F'
+    CLASS_CACHE[sig]=ch
+    return ch
 
 def find_title_rows(page,dr):
     """页面上所有歌名行（含加粗字形的 CJK 行；排除普通歌词）"""

@@ -338,17 +338,135 @@
     return p.root + (p.minor ? 'm' : '');
   }
 
-  /** 和弦档位胶囊文案（有和弦标注时始终显示；app 点击胶囊打开「简谱显示」面板） */
-  function chordNoteText(mode, ctx) {
-    if (!mode || mode === 'full') return '原谱和弦';
-    if (mode === 'easy') return '简化和弦';
+  /** 和弦档位胶囊文案（有和弦时始终显示；app 点击胶囊打开「简谱显示」面板）
+   *  info：{src:'print'|'gen', hasPrint, hasGen, tags:[], suspect:[]}（可选） */
+  function chordNoteText(mode, ctx, info) {
+    var isGen = !!(info && info.src === 'gen');
+    if (!mode || mode === 'full') {
+      if (isGen) {
+        return (info && info.hasPrint && info.suspect && info.suspect.length) ?
+          '生成和弦 · 原谱有疑' : '生成和弦';
+      }
+      if (info && info.hasPrint && info.suspect && info.suspect.length) return '原谱和弦 · 疑似有误';
+      if (info && info.tags) {
+        if (info.tags.indexOf('scan') >= 0) return '原谱和弦 · 扫描页识别';
+        if (info.tags.indexOf('vector') >= 0) return '原谱和弦 · 矢量页识别';
+      }
+      return '原谱和弦';
+    }
+    if (mode === 'easy') return isGen ? '生成·简化和弦' : '简化和弦';
     if (mode === 'off') return '已隐藏和弦';
     if (mode === 'capo') {
-      if (!ctx || ctx.fallback) return '简化和弦';
-      if (!ctx.capo) return '简单指法 · 无需变调夹';
-      return '变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法';
+      if (!ctx || ctx.fallback) return isGen ? '生成·简化和弦' : '简化和弦';
+      var t = ctx.capo ? ('变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法') : '简单指法 · 无需变调夹';
+      return isGen ? ('生成·' + t) : t;
     }
     return '';
+  }
+
+  // ── 脚本生成和弦（chordGen）与来源选择 ────────────────────────────────────
+  // chordGen：{v:1, key, mode, keySrc, modeSrc, conf, s:[ "i:Chord,i:Chord", ... ]}
+  // chordInfo：{src:[...], tags:['scan'|'vector'|'text'|'partial'], suspect:[...], stats:{}}
+
+  /** 解析 chordGen 单行事件串 → [{c,i}]；容错去重升序，非法项过滤 */
+  function parseGenChords(str) {
+    var out = [];
+    var seen = {};
+    var parts = String(str == null ? '' : str).split(',');
+    for (var k = 0; k < parts.length; k++) {
+      var part = parts[k].trim();
+      if (!part) continue;
+      var colon = part.indexOf(':');
+      if (colon <= 0) continue;
+      var ai = part.slice(0, colon).trim();
+      if (!/^\d+$/.test(ai)) continue;
+      var i = parseInt(ai, 10);
+      var ch = part.slice(colon + 1).trim();
+      if (!ch || !parseChordToken(ch)) continue;
+      if (seen[i]) continue;
+      seen[i] = 1;
+      out.push({ c: ch, i: i });
+    }
+    out.sort(function (a, b) { return a.i - b.i; });
+    return out;
+  }
+
+  /** 生成和弦存在性：chordGen.s 至少含一条合法事件 */
+  function hasGenChords(data) {
+    if (!data || !data.chordGen || !data.chordGen.s || !data.chordGen.s.length) return false;
+    for (var i = 0; i < data.chordGen.s.length; i++) {
+      if (parseGenChords(data.chordGen.s[i]).length) return true;
+    }
+    return false;
+  }
+
+  /** 原谱和弦存在性（v3 editions / v4 systems） */
+  function printedHasChords(data) {
+    if (!data) return false;
+    if (data.editions) {
+      return printedHasChords(data.editions.blue) || printedHasChords(data.editions.white);
+    }
+    var syss = data.systems || [];
+    for (var i = 0; i < syss.length; i++) {
+      if (syss[i] && syss[i].chords && syss[i].chords.length) return true;
+    }
+    return false;
+  }
+
+  /** 和弦来源决策：pref='auto'|'print'|'gen' → 生效来源 + 标识/疑似原因
+   *  自动：有可靠原谱（无 suspect）用原谱；无原谱或原谱疑似有误时用生成保底；
+   *  强制原谱/生成缺失对应数据时回退另一来源；老 v3/v2 无新字段按原行为。 */
+  function resolveChordSource(data, pref) {
+    pref = (pref === 'print' || pref === 'gen') ? pref : 'auto';
+    if (!data) {
+      return { pref: pref, src: 'none', reason: 'no-data', hasPrint: false, hasGen: false, tags: [], suspect: [], info: null, genMeta: null };
+    }
+    var hasPrint = printedHasChords(data);
+    var hasGen = hasGenChords(data);
+    var info = data.chordInfo || {};
+    var tags = (info.tags || []).slice();
+    var suspect = (info.suspect || []).slice();
+    var src = 'none';
+    var reason = '';
+    if (pref === 'auto') {
+      if (hasPrint && !suspect.length) { src = 'print'; reason = 'print-ok'; }
+      else if (hasPrint && suspect.length) {
+        if (hasGen) { src = 'gen'; reason = 'suspect-fallback'; }
+        else { src = 'print'; reason = 'suspect-no-gen'; }
+      } else if (hasGen) { src = 'gen'; reason = 'no-print-fallback'; }
+      else { src = 'none'; reason = 'no-chords'; }
+    } else if (pref === 'print') {
+      if (hasPrint) { src = 'print'; reason = suspect.length ? 'forced-print-suspect' : 'forced-print'; }
+      else if (hasGen) { src = 'gen'; reason = 'fallback-no-print'; }
+      else { src = 'none'; reason = 'no-print-no-gen'; }
+    } else {
+      if (hasGen) { src = 'gen'; reason = (hasPrint && suspect.length) ? 'forced-gen-suspect' : 'forced-gen'; }
+      else if (hasPrint) { src = 'print'; reason = 'fallback-no-gen'; }
+      else { src = 'none'; reason = 'no-gen-no-print'; }
+    }
+    return {
+      pref: pref, src: src, reason: reason, hasPrint: hasPrint, hasGen: hasGen,
+      tags: tags, suspect: suspect, info: data.chordInfo || null,
+      genMeta: data.chordGen || null
+    };
+  }
+
+  /** 按生效来源构造有效系统数组（gen 时以 chordGen.s 替换各行 chords；不改动原数据） */
+  function effectiveSystemsFor(ed, data, src) {
+    var syss = (ed && ed.systems) || [];
+    if (src !== 'gen' || !data || !data.chordGen || !data.chordGen.s) return syss;
+    var gs = data.chordGen.s;
+    var out = [];
+    for (var i = 0; i < syss.length; i++) {
+      var orig = syss[i] || {};
+      var copy = {};
+      for (var k in orig) {
+        if (Object.prototype.hasOwnProperty.call(orig, k)) copy[k] = orig[k];
+      }
+      copy.chords = parseGenChords(gs[i]);
+      out.push(copy);
+    }
+    return out;
   }
 
   // ── 元素构建 ──────────────────────────────────────────────────────────────
@@ -677,9 +795,24 @@
     var ed = pickEdition(data, opts.edition || 'blue');
     if (!ed) return null;
 
+    // 和弦来源（原谱 / 脚本生成 / 自动）：按生效来源构造有效系统副本
+    var chordRes = resolveChordSource(data, opts.chordSource || 'auto');
+    var activeChordSrc = chordRes.src;
+    var effSystems = effectiveSystemsFor(ed, data, activeChordSrc);
+    if (effSystems !== ed.systems) {
+      var edCopy = {};
+      for (var ek in ed) {
+        if (Object.prototype.hasOwnProperty.call(ed, ek)) edCopy[ek] = ed[ek];
+      }
+      edCopy.systems = effSystems;
+      ed = edCopy;
+    }
+
     var layout = opts.layout === 'wrap' ? 'wrap' : 'original';
     var rootBaseClass = 'jp-score ' + (layout === 'original' ? 'jp-layout-original' : 'jp-layout-wrap');
     var root = el('div', rootBaseClass);
+    root.setAttribute('data-chord-src', activeChordSrc);
+    if (chordRes.tags.length) root.setAttribute('data-chord-tags', chordRes.tags.join(' '));
 
     var chordMode = (opts.chordMode && CHORD_MODES[opts.chordMode]) ? opts.chordMode : 'full';
 
@@ -743,10 +876,10 @@
     }
     // 和弦档位胶囊：有和弦标注时始终显示当前档位（点击由 app 绑定打开「简谱显示」面板）
     if (dataHasChords) {
-      var noteText = chordNoteText(chordMode, chordCtx);
+      var noteText = chordNoteText(chordMode, chordCtx, chordRes);
       if (noteText) {
         if (!headEl) { headEl = el('div', 'jp-head'); root.appendChild(headEl); }
-        var noteCls = 'jp-chord-note' + (chordMode === 'capo' && chordCtx && !chordCtx.fallback && chordCtx.capo > 0 ? ' jp-capo' : '');
+        var noteCls = 'jp-chord-note' + (chordMode === 'capo' && chordCtx && !chordCtx.fallback && chordCtx.capo > 0 ? ' jp-capo' : '') + (activeChordSrc === 'gen' ? ' jp-chord-gen' : '');
         var chip = el('button', noteCls, noteText);
         chip.type = 'button';
         chip.setAttribute('data-jp-chord-chip', '1');
@@ -1085,6 +1218,50 @@
       }
     }
 
+    /** 收尾短行：只针对整首曲最后一个系统。若它只占一个视觉行、未被转为横滑、
+     *  且内容宽度不超过行宽一半，则给它的 .jp-row 加 jp-row-center——
+     *  标签槽与谱行作为整体水平居中，像结束句落款；其余谱行一律左对齐。
+     *  返回是否改动了布局（行位置变化后需重画覆盖层）。 */
+    var TAIL_CENTER_MAX_RATIO = 0.5;
+    var tailCenterRow = null;
+    function syncTailCenter() {
+      if (destroyed) return false;
+      var allLines = root.querySelectorAll('.jp-line');
+      var line = null;
+      for (var i = allLines.length - 1; i >= 0; i--) {
+        if (allLines[i].children && allLines[i].children.length) { line = allLines[i]; break; }
+      }
+      var row = (line && line.parentNode && line.parentNode.className &&
+                 (' ' + line.parentNode.className + ' ').indexOf(' jp-row ') >= 0) ? line.parentNode : null;
+      var want = false;
+      if (line && row && line.clientWidth > 0 && !line.classList.contains('jp-line-scroll')) {
+        if (lineRowsInfo(line).length <= 1) {
+          var kids = line.children;
+          var first = kids[0], last = kids[kids.length - 1];
+          var contentW = 0;
+          if (first && last && first.getBoundingClientRect && last.getBoundingClientRect) {
+            var fr = first.getBoundingClientRect(), lr = last.getBoundingClientRect();
+            contentW = lr.right - fr.left;
+          }
+          if (contentW > 0 && contentW <= line.clientWidth * TAIL_CENTER_MAX_RATIO) want = true;
+        }
+      }
+      var changed = false;
+      if (tailCenterRow && tailCenterRow !== (want ? row : null)) {
+        tailCenterRow.classList.remove('jp-row-center');
+        changed = true;
+        tailCenterRow = null;
+      }
+      if (want) {
+        if (!row.classList.contains('jp-row-center')) {
+          row.classList.add('jp-row-center');
+          changed = true;
+        }
+        tailCenterRow = row;
+      }
+      return changed;
+    }
+
     function drawAll() {
       for (var i = 0; i < paras.length; i++) drawOverlay(paras[i]);
     }
@@ -1098,6 +1275,7 @@
     }
     function onResize() {
       var changed = fitAll(false);
+      if (syncTailCenter()) changed = true; // 末系统短行居中开关变化也会移动行内音符
       syncPageCenter();
       if (changed) scheduleDraw(); // 仅行宽/字号变化时覆盖层几何才变化；高度变化不用重画
     }
@@ -1110,12 +1288,13 @@
       win.addEventListener('resize', onResize);
     }
     fitAll(true);
+    syncTailCenter();
     syncPageCenter();
     scheduleDraw();
 
     return {
       el: root,
-      refresh: function () { syncPageCenter(); drawAll(); },
+      refresh: function () { syncTailCenter(); syncPageCenter(); drawAll(); },
       destroy: function () {
         if (destroyed) return;
         destroyed = true;
@@ -1131,15 +1310,11 @@
     return validData(data);
   }
 
-  /** 数据是否含和弦标注（供调用方决定「和弦」分区是否可用） */
+  /** 数据是否含和弦标注（原谱或脚本生成；供调用方决定「和弦」分区是否可用） */
   function hasChords(data) {
     if (!data) return false;
     if (data.editions) return hasChords(data.editions.blue) || hasChords(data.editions.white);
-    var syss = data.systems || [];
-    for (var i = 0; i < syss.length; i++) {
-      if (syss[i] && syss[i].chords && syss[i].chords.length) return true;
-    }
-    return false;
+    return printedHasChords(data) || hasGenChords(data);
   }
 
   // ── 导出 ──────────────────────────────────────────────────────────────────
@@ -1148,6 +1323,10 @@
     render: render,
     hasEdition: hasEdition,
     hasChords: hasChords,
+    printedHasChords: printedHasChords,
+    hasGenChords: hasGenChords,
+    parseGenChords: parseGenChords,
+    resolveChordSource: resolveChordSource,
     tripGroups: tripGroups,
     transformChord: transformChord,
     buildCapoCtx: buildCapoCtx

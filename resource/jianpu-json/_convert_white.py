@@ -14,6 +14,11 @@ sys.path.insert(0, r'.temp\pylibs')
 import pymupdf
 from fontTools.ttLib import TTFont
 
+# 和弦 token 语法：根音 + 性质/数字/升降/括号双和弦 + 可选转位低音
+CHORD_TOKEN_RE = re.compile(
+    r'\(?[A-G][#b]?(?:(?:maj|min|dim|aug|sus|add|m|M|°|ø|\+)|[#b]?\d+|\d*/\d+|\([^)]*\))*\)?'
+    r'(?:/[A-G][#b]?)?')
+
 # ---------- 白版 JianPu 字符码表 ----------
 DIGIT = {'a': 1, 's': 2, 'd': 3, 'f': 4, 'g': 5, 'h': 6, 'j': 7, 'k': 0}
 DUR = {0: 1.0, 1: 0.5, 2: 0.25, 3: 0.125}
@@ -298,9 +303,9 @@ def parse_pdf(path):
         # 和弦行（TimesNewRoman, sz>=16 主行）
         chord_lines = {}
         for ch, x0, y0, x1, y1, sz in tnr_chars:
-            if sz >= 16 and ch.strip():
+            if sz >= 13.5 and ch.strip():
                 chord_lines.setdefault(round((y0 + y1) / 2 / 6), []).append((x0, x1, ch, sz, y0))
-            elif sz < 16 and ch.strip():
+            elif sz < 13.5 and ch.strip():
                 chord_lines.setdefault(('sup', round((y0 + y1) / 2 / 6)), []).append((x0, x1, ch, sz, y0))
         chord_parsed = []   # (y0, [{c, x}])
         sup_keys = [k for k in chord_lines if isinstance(k, tuple)]
@@ -311,36 +316,101 @@ def parse_pdf(path):
             sups = []
             for sk in sup_keys:
                 sy = sk[1] * 6.0
-                if 0 < sy - ymid < 16:
+                if -8 < sy - ymid < 16:
                     sups.extend(chord_lines[sk])
             allc = sorted([(x0, x1, c, 1) for x0, x1, c, _, _ in mains] +
                            [(x0, x1, c, 0) for x0, x1, c, _, _ in sups])
+            _seen_c = set()
+            _dedup_c = []
+            for it in allc:  # 有些白版 PDF 和弦文字层重复叠放（b/467），按坐标去重
+                key = (round(it[0], 1), round(it[1], 1), it[2], it[3])
+                if key not in _seen_c:
+                    _seen_c.add(key)
+                    _dedup_c.append(it)
+            allc = _dedup_c
+            # 按和弦语法逐 token 识别，不能只按字距拼接：白版相邻两个和弦
+            # 字距可小到 4pt（如 FmBm、CG7C、AmD7），旧 >=12pt 会并成错误和弦。
+            txt = ''.join(c for x0, x1, c, _m in allc)
             chords = []
-            for x0, x1, c, is_main in allc:
-                if chords and x0 - chords[-1]['x1'] >= 12 and is_main:
-                    chords.append({'c': c, 'x0': x0, 'x1': x1})
-                else:
-                    if chords and x0 - chords[-1]['x1'] < 12:
-                        chords[-1]['c'] += c
-                        chords[-1]['x1'] = max(chords[-1]['x1'], x1)
-                    else:
-                        chords.append({'c': c, 'x0': x0, 'x1': x1})
-            chord_parsed.append((cy0, chords))
+            for mt in CHORD_TOKEN_RE.finditer(txt):
+                tok = mt.group(0)
+                if not tok:
+                    continue
+                a = allc[mt.start()]
+                b = allc[mt.end() - 1]
+                chords.append({'c': tok, 'x0': a[0], 'x1': b[1]})
+            if any(re.search(r'\d/\d', cd.get('c', '')) for cd in chords):
+                continue  # 调号/拍号页头（如 b 4/4），不是和弦
+            if chords:
+                chord_parsed.append((cy0, chords))
         sys_ys = []
         band_keys = sorted(bands)
-        jp_span_sorted = sorted(jp_span_ys)
+        # 同一谱行可能被拆成多个 JianPu 文本 span（长号/连音/多段小节），
+        # y0 相同或相邻；去重后再按行索引映射，避免 ry 行号整体后移导致
+        # 和弦/歌词锚到上一行（b/308 第 3 行起整行错位）
+        jp_span_sorted = []
+        for y in sorted(jp_span_ys):
+            if not jp_span_sorted or y - jp_span_sorted[-1] > 0.5:
+                jp_span_sorted.append(y)
         ry_map = {}
         for i, k in enumerate(band_keys):
             lst = bands[k]
             ymid = statistics.median([(c[3] + c[5]) / 2 for c in lst])
-            if i < len(jp_span_sorted):
-                ry = jp_span_sorted[i]
-            else:
-                ry = min(c[3] for c in lst) - 22.6
+            # 谱行锚点直接由本行字形顶部推回 rawdict 行顶（不再按 band 序号取
+            # jp_span_ys：空白/无音符的额外 band 会让后续行整体错位，b/020 等）
+            ry = min(c[3] for c in lst) - 22.6
             ry_map[k] = ry
             sys_ys.append((ymid, ry, k, lst))
-        all_rys = [ry_map[k] for k in band_keys]
-        for ymid, ry, k, lst in sys_ys:
+        # 同一视觉谱行被拆成多个 JianPu span（y 略错开数 pt，如 x/007 一行 16 音符
+        # 分成两段）时合并为一个系统，否则后半段会丢和弦
+        merged_sys = []
+        for item in sys_ys:
+            if merged_sys and abs(item[0] - merged_sys[-1][0]) < 10.0:
+                prev = merged_sys[-1]
+                lst = prev[3] + item[3]
+                ymid = statistics.median([(c[3] + c[5]) / 2 for c in lst])
+                merged_sys[-1] = (ymid, min(c[3] for c in lst) - 22.6, prev[2], lst)
+            else:
+                merged_sys.append(item)
+        sys_ys = merged_sys
+        all_rys = [x[1] for x in sys_ys]
+        valid_band_idx = [
+            j for j, (_ymid, _ry, _k, lst0) in enumerate(sys_ys)
+            if any(resolve(c[0], c[1])[0] == 'n' for c in lst0)]
+        valid_set = set(valid_band_idx)
+        # 先按「最近的上方和弦行」把每条和弦行挂到唯一一条谱行（主旋律行）：
+        # 双声部里低声部紧贴主旋律，也会落在同一条和弦行的感应区间内，所以
+        # 必须一条和弦行只归最近的那行，不能每行各自抢同一条。
+        # 跳过无音符伪 band（如反复结尾号 1` 31 的 JianPu 行），否则和弦被
+        # 挂到随后被丢弃的 band 上（x/044 第 7 行漏 C F C）。
+        matched_ch = {}
+        for cy, chords in chord_parsed:
+            best_i, best_d = None, None
+            for si2, (ymid2, ry2, k2, lst2) in enumerate(sys_ys):
+                if si2 not in valid_set:
+                    continue
+                dd = cy - ry2
+                if -45 < dd < 10 and (best_d is None or abs(dd) < best_d):
+                    best_d = abs(dd)
+                    best_i = si2
+            if best_i is not None:
+                matched_ch[best_i] = chords
+        # 白版双声部排版：主旋律下方紧邻的低声部行没有和弦行（白版只在主旋律
+        # 上方印和弦）；低声部保留 notes/bars/slurs，不挂和弦/歌词。
+        low_flags = [False] * len(sys_ys)
+        for i2, (ymid2, _ry2, _k2, lst2) in enumerate(sys_ys):
+            if i2 in matched_ch:
+                continue
+            # 仅对邻接「有和弦的主旋律行」且行距很近（<90pt）的无和弦行判为低声部
+            for j2 in (i2 - 1, i2 + 1):
+                if 0 <= j2 < len(sys_ys) and j2 in matched_ch:
+                    if 0 < abs(sys_ys[j2][0] - ymid2) < 90:
+                        low_flags[i2] = True
+                        break
+        valid_ry = [all_rys[j] for j in range(len(sys_ys))
+                    if not low_flags[j]] if all_rys else []
+        for si, (ymid, ry, k, lst) in enumerate(sys_ys):
+            is_low = low_flags[si]
             sems = []
             unk = {}
             fl = set()
@@ -379,27 +449,26 @@ def parse_pdf(path):
                     if abs(n['x'] - x) < bd: bd, best = abs(n['x'] - x), i
                 if best is not None:
                     sysd.setdefault('marks', []).append({'g': 'struct' + ch, 'i': best})
-            # 和弦（谱行上方 8~16pt 的 TimesNewRoman 行，以 rawdict 谱行 y0 为锚）
-            # 锚定带：和弦行 y0 通常在谱行 y0 上方 1~16pt，但部分行与谱行顶几乎
-            # 持平（实测 b/150 第 2/3/4/8 行 cy-ry≈+0.1，原窄带 -16~-1 整行漏掉），
-            # 放宽到 -20~+8（和弦行间距约 73pt，不会跨系统误挂）
-            for cy, chords in chord_parsed:
-                if -20 < cy - ry < 8:
+            # 和弦（TimesNewRoman 行）：按本行 y 锚点找最近一条上方和弦行。
+            # 不同曲目和弦行与谱行间距 8~35pt 不等（b/135 部分行 cy-ry≈-20.3），
+            # 放宽到 -45~+10 并取最近一条；和弦行间距远大于此不会误挂。
+            if not is_low:
+                best_ch = matched_ch.get(si)
+                if best_ch is not None:
                     ent = []
-                    for cd in chords:
+                    for cd in best_ch:
                         cx = (cd['x0'] + cd['x1']) / 2
                         best, bd = None, 1e18
                         for i, n in enumerate(notes):
                             if abs(n['x'] - cx) < bd: bd, best = abs(n['x'] - cx), i
-                        if best is not None and bd < dh * 3:
+                        if best is not None and bd < dh * 4:
                             ent.append({'c': cd['c'], 'i': best})
                     if ent:
                         sysd['chords'] = ent
-                    break
-            # 歌词：本谱行下方 35~160pt 内的行（第一行=第一段），截断到下一谱行
-            below = [li for li in line_infos if 35 < li['y0'] - ry < 160]
+            # 歌词：本谱行下方 35~160pt 内的行（第一行=第一段），截断到下一主旋律谱行
+            below = [] if is_low else [li for li in line_infos if 35 < li['y0'] - ry < 160]
             below.sort(key=lambda li: li['y0'])
-            nxt_ry = [y for y in all_rys if y > ry]
+            nxt_ry = [y for y in valid_ry if y > ry]
             if nxt_ry:
                 below = [li for li in below if li['y0'] < nxt_ry[0] - 6]
             below = below[:6]

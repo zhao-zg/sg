@@ -19,7 +19,10 @@ _MARK_RE = re.compile(r'^(?:N\.?C\.?|Fine\.?|D\.?[SC]\.?|To\s*Coda|Coda|%)$', re
 
 def _norm(s):
     s = (s or '').strip().replace('\u266d', 'b').replace('\u266f', '#')
+    # 部分 PDF 字体把降号映射成 °；D°m 实际是 Dbm（D° 仍保留为减和弦）
+    s = s.replace('\u00b0m', 'bm').replace('\u00b0M', 'bM')
     s = s.replace('\uff0d', '-').replace('\u2014', '-').replace(' ', '')
+    s = s.replace('\uff08', '(').replace('\uff09', ')')
     if not s:
         return ''
     # 前缀降/升号：bB → Bb；#F → F#（根音必须是大写 A-G，小写字母多为 OCR 噪声）
@@ -60,19 +63,26 @@ def normalize(raw):
 
 def parse_token(raw):
     """解析一个和弦 token（可能含双记谱/连字符链）→ [{c, alt?, raw, pos}]；pos∈(0,1) 为链内位置。"""
-    raw = (raw or '').strip()
+    raw = (raw or '').strip().replace('\uff08', '(').replace('\uff09', ')')
     if not raw or is_mark(raw):
         return []
     alt = None
+    inner_raw = None
     m = re.match(r'^([^()]*)\(([^()]*)\)(.*)$', raw)
     if m:
+        inner_raw = m.group(2).strip()
         head = (m.group(1) + m.group(3)).strip()
-        cand = _norm(m.group(2))
+        cand = _norm(inner_raw)
         alt = cand if valid_chord(cand) else None
     else:
         head = raw
     head = _norm(head)
     if not head:
+        # 纯括号和弦如 (E)：保留括号写法，供双记谱/续行备用和弦显示
+        if inner_raw is not None:
+            cand = _norm(inner_raw)
+            if valid_chord(cand):
+                return [{'c': '(' + cand + ')', 'raw': raw, 'pos': 0.5}]
         return []
     # 连字符链：Asus4-C7- → ['Asus4','C7']；前缀 '-' 忽略
     segs = [x for x in re.split(r'-+', head) if x]
@@ -87,5 +97,10 @@ def parse_token(raw):
         item = {'c': s, 'raw': seg, 'pos': round((k + 0.5) / n, 4)}
         if alt:
             item['alt'] = alt
+        if inner_raw is not None and n == 1:
+            # 双和弦/括号补充写法（D(C)、A(7)、F6(Dm)、B(7)）：disp 保留括号原样用于显示，
+            # 不能只保留主体和弦导致括号内容丢失
+            inner_disp = alt or _norm(inner_raw) or inner_raw
+            item['disp'] = s + '(' + inner_disp + ')'
         out.append(item)
     return out

@@ -413,7 +413,9 @@ def _decode_group(glyphs, chord_ts, unit_h):
             cur.clear()
 
     in_paren = False
-    for c in glyphs:
+    # 按字形中心 x 排序：升/降号等上标字形位于前后字母之间且左侧可能被后一字母包围，
+    # 用 x0 排序会把 "#" 排到 "m" 之后导致 F#m 读成 Fm。
+    for c in sorted(glyphs, key=lambda z: (z['x0'] + z['x1']) / 2.0):
         hh = c['h']
         if hh > 0 and c['w'] <= 0.32 * hh and 0.08 * unit_h <= hh <= 0.35 * unit_h:
             # 细弧线：按顶部/中部位置判断方向
@@ -538,16 +540,16 @@ def anchor_token_items(tokens, notes, unit_h):
                     best_i = 0
                 else:
                     continue
-            ev = {'c': it['c'], 'i': best_i, 'x': round(float(x), 1),
+            ev = {'c': it.get('disp') or it['c'], 'i': best_i, 'x': round(float(x), 1),
                   'conf': round(float(t['conf']), 3), 'raw': it.get('raw') or t['text']}
-            if it.get('alt'):
+            if it.get('alt') and not it.get('disp'):
                 ev['alt'] = it['alt']
             out.append(ev)
     return out
 
 
 def extract_page(pdf_path):
-    digit_ts, chord_ts = S.templates()
+    digit_ts, chord_ts = S.chord_templates(compressed=True)
     doc = pymupdf.open(str(pdf_path))
     page = doc[0]
     subs = get_subpaths(page)

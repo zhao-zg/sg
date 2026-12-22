@@ -36,8 +36,12 @@
   var isJianpuMode = false;     // 简谱（简版）视图状态（数据 = src/static/jianpu 随 App 打包）
   var _jpIndex = null;          // 可用性索引 {letter:[stems]}（jianpu/index.json）
   var _jpIndexLoading = false;  // 索引请求进行中标志（失败后清掉以便重试，不再永久占位 {}）
-  var _jpDataCache = {};        // url → v4 JSON 数据 / null（404 缺失）
-  var _jpInFlight = {};         // url → Promise（预取与简版渲染共享，避免同曲重复请求）
+  var _jpDataCache = {};        // 缓存键（jianpu/<letter>/<stem>.json）→ v4 单曲数据 / null（初始无简谱）
+  var _jpInFlight = {};         // 缓存键 → Promise（预取与简版渲染共享，避免同曲重复请求）
+  var _jpBookData = {};         // letter → {songs:{stem:单曲对象}}（按书合集 jianpu/<letter>.json，常驻内存）
+  var _jpBookInFlight = {};     // letter → Promise（整书包请求共享，同书多曲并发只下一份）
+  var _jpBookOrder = [];        // 整书包 LRU 顺序（最多常驻 2 本，大本解析后约 60MB 堆）
+  var _JP_BOOK_KEEP = 2;
   var _jpPrefetchTimer = 0;     // 当前曲/相邻曲简谱数据预热防抖定时器
   var _userActivated = false;   // 首次用户交互后才预热简谱数据（冷启动保持零请求）
   try {
@@ -71,6 +75,13 @@
   try {
     var _savedChordMode = localStorage.getItem(_CHORD_MODE_KEY);
     if (_savedChordMode === 'full' || _savedChordMode === 'easy' || _savedChordMode === 'capo' || _savedChordMode === 'off') _chordMode = _savedChordMode;
+  } catch (e) {}
+  // 简谱和弦来源（全局偏好）：auto 自动（原谱优先，缺失/疑似有误时生成保底）| print 原谱 | gen 脚本生成
+  var _CHORD_SRC_KEY = 'sg_chord_src';
+  var _chordSrc = 'auto';
+  try {
+    var _savedChordSrc = localStorage.getItem(_CHORD_SRC_KEY);
+    if (_savedChordSrc === 'auto' || _savedChordSrc === 'print' || _savedChordSrc === 'gen') _chordSrc = _savedChordSrc;
   } catch (e) {}
   // 简谱谱行排列（全局偏好）：original 原谱整行（默认）| wrap 自动折行
   var _JP_LAYOUT_KEY = 'sg_jp_layout';
@@ -1258,23 +1269,87 @@
     return (window.CX_ROOT || './') + 'jianpu/' + letter + '/' + stem + '.json';
   }
 
-  /** 拉取并缓存单曲简谱 JSON（预取与正式渲染共用同一在飞 Promise，避免重复请求）；
-   *  成功/404 写缓存；网络异常不写缓存（离线首拉恢复网络后可再试）。 */
-  function _fetchJpData(url) {
-    if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) {
-      return Promise.resolve(_jpDataCache[url]);
+  /** 拉取并缓存单曲简谱：按书合集 jianpu/<letter>.json 一次加载后按 stem 切片；
+   *  同书多曲共享在飞 Promise；成功/404 写缓存，网络异常不写缓存（离线首拉恢复网络后可再试）。 */
+  function _jpParseKey(url) {
+    var m = /(?:^|\/)jianpu\/([A-Za-z0-9_-]+)\/([^\/]+)\.json$/.exec(String(url || ''));
+    if (!m) return null;
+    var stem = m[2];
+    try { stem = decodeURIComponent(stem); } catch (e) {}
+    return { letter: m[1], stem: stem };
+  }
+  /** 从已加载整书包取单曲：undefined=整包未加载；null=该曲无简谱 */
+  function _jpFromBook(letter, stem) {
+    var bk = _jpBookData[letter];
+    if (!bk || !bk.songs) return undefined;
+    return Object.prototype.hasOwnProperty.call(bk.songs, stem) ? (bk.songs[stem] || null) : null;
+  }
+  /** 缓存查找（含整书包切片）：undefined=尚未加载，null=缺失 */
+  function _jpLookup(url) {
+    if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) return _jpDataCache[url];
+    var k = _jpParseKey(url);
+    if (!k) return undefined;
+    var d = _jpFromBook(k.letter, k.stem);
+    if (d !== undefined) {
+      _jpDataCache[url] = d;
+      return d;
     }
+    return undefined;
+  }
+  /** 记住已加载整书包并限制常驻数量；被淘汰的书下次取曲时从缓存重取重解 */
+  function _jpRememberBook(letter) {
+    var i = _jpBookOrder.indexOf(letter);
+    if (i !== -1) _jpBookOrder.splice(i, 1);
+    _jpBookOrder.push(letter);
+    while (_jpBookOrder.length > _JP_BOOK_KEEP) {
+      var old = _jpBookOrder.shift();
+      try { delete _jpBookData[old]; } catch (e) { _jpBookData[old] = undefined; }
+      try { delete _jpBookInFlight[old]; } catch (e) { _jpBookInFlight[old] = null; }
+    }
+  }
+  function _fetchJpData(url) {
+    var cached = _jpLookup(url);
+    if (cached !== undefined) return Promise.resolve(cached);
     if (_jpInFlight[url]) return _jpInFlight[url];
-    var p = fetch(url).then(function (r) {
-      return r.ok ? r.json() : null;   // 404 → null（不可用，缓存 fallback）
-    }).then(function (data) {
-      _jpDataCache[url] = data || null;
-      return _jpDataCache[url];
-    });
-    _jpInFlight[url] = p;
+    var key = _jpParseKey(url);
+    var req;
+    if (key) {
+      var bookP = _jpBookInFlight[key.letter];
+      if (!bookP) {
+        var root = (window.CX_ROOT || './') + 'jianpu/' + key.letter + '.json';
+        bookP = fetch(root).then(function (r) {
+          if (!r.ok) return { songs: {} };   // 整包 404：该书无简谱（缓存空包，不反复请求）
+          return r.json();
+        }).then(function (d) {
+          var bk = (d && d.songs) ? d : { songs: {} };
+          _jpBookData[key.letter] = bk;
+          _jpRememberBook(key.letter);
+          return bk;
+        });
+        _jpBookInFlight[key.letter] = bookP;
+        // 网络异常不缓存：清在飞标记，恢复网络后下次请求可重试
+        bookP.catch(function () {
+          try { delete _jpBookInFlight[key.letter]; } catch (e) { _jpBookInFlight[key.letter] = null; }
+        });
+      }
+      req = bookP.then(function (bk) {
+        var data = (bk && bk.songs && Object.prototype.hasOwnProperty.call(bk.songs, key.stem)) ? (bk.songs[key.stem] || null) : null;
+        _jpDataCache[url] = data;
+        return data;
+      });
+    } else {
+      // 未按书打包的旧路径：直接取单曲 JSON（兼容旧缓存/旧部署）
+      req = fetch(url).then(function (r) {
+        return r.ok ? r.json() : null;   // 404 → null（不可用，缓存 fallback）
+      }).then(function (data) {
+        _jpDataCache[url] = data || null;
+        return _jpDataCache[url];
+      });
+    }
+    _jpInFlight[url] = req;
     var clear = function () { try { delete _jpInFlight[url]; } catch (e) { _jpInFlight[url] = null; } };
-    p.then(clear, clear);
-    return p;
+    req.then(clear, clear);
+    return req;
   }
 
   /** 静默预热某曲简谱数据（仅当索引判定有简谱、尚未缓存且非离线时） */
@@ -1284,7 +1359,7 @@
     if (!_jpAvailable(song)) return;
     var url = _jpUrlOf(song);
     if (!url) return;
-    if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) return;
+    if (_jpLookup(url) !== undefined) return;
     if (_jpInFlight[url]) return;
     _fetchJpData(url).catch(function () {});
   }
@@ -1346,11 +1421,18 @@
     return ent.blue.indexOf(stem) >= 0;
   }
 
-  /** 当前曲简谱是否含和弦标注（数据已缓存时判定；未加载时返回 false） */
-  function _jpHasChordsNow() {
+  /** 当前曲简谱和弦来源状态（数据已缓存时判定；未加载返回 null） */
+  function _jpChordStateNow() {
     var url = _jpUrlOf(currentSong);
-    var data = url ? _jpDataCache[url] : null;
-    return !!(data && window.CXJianpu && window.CXJianpu.hasChords && window.CXJianpu.hasChords(data));
+    var data = url ? _jpLookup(url) : null;
+    if (!data || !window.CXJianpu || !window.CXJianpu.resolveChordSource) return null;
+    try { return window.CXJianpu.resolveChordSource(data, _chordSrc); } catch (e) { return null; }
+  }
+
+  /** 当前曲简谱是否可显示和弦（原谱或脚本生成） */
+  function _jpHasChordsNow() {
+    var st = _jpChordStateNow();
+    return !!(st && st.src !== 'none');
   }
 
   // ── 版本选择（蓝版 / 白版 / 简版）─────────────────────────────────────
@@ -1475,9 +1557,9 @@
     revealBars();
   }
 
-  // ── 简谱和弦档位（原谱 / 简化 / 简单指法 / 隐藏）─────────────────────────
+  // ── 简谱和弦档位（完整 / 简化 / 简单指法 / 隐藏）与来源（自动/原谱/生成） ──
   function _chordModeLabel(m) {
-    return m === 'easy' ? '简化和弦' : (m === 'capo' ? '简单指法' : (m === 'off' ? '隐藏和弦' : '原谱和弦'));
+    return m === 'easy' ? '简化和弦' : (m === 'capo' ? '简单指法' : (m === 'off' ? '隐藏和弦' : '完整和弦'));
   }
 
   /** 记住和弦档位偏好（全局，换歌/冷启动沿用） */
@@ -1519,11 +1601,111 @@
   var _JP_FONT_ITEMS = [[16, '小'], [18, '标准'], [20, '大']];
   var _JP_DENSITY_ITEMS = [['comfort', '舒适'], ['compact', '紧凑']];
   var _CHORD_MODE_ITEMS = [
-    { m: 'full', label: '原谱和弦' },
+    { m: 'full', label: '完整和弦' },
     { m: 'easy', label: '简化和弦' },
     { m: 'capo', label: '简单指法' },
     { m: 'off', label: '隐藏和弦' }
   ];
+  var _CHORD_SRC_ITEMS = [
+    { k: 'auto', label: '自动' },
+    { k: 'print', label: '原谱' },
+    { k: 'gen', label: '生成' }
+  ];
+  var _CHORD_SRC_LABELS = { auto: '自动', print: '原谱', gen: '生成' };
+  var _CHORD_SUSPECT_TEXT = {
+    lowDiatonic: '调外和弦偏多', weakMelody: '与旋律不匹配',
+    sparse: '和弦过少', noisyToken: '含可疑记号'
+  };
+  var _CHORD_TAG_TEXT = { scan: '扫描页识别', vector: '矢量页识别', text: '文字层提取' };
+
+  /** 和弦来源分段控件（简谱显示面板 / 更多面板共用）；属性独立于 data-chord-mode */
+  function _jpChordSrcSegHtml() {
+    return _CHORD_SRC_ITEMS.map(function (it) {
+      var on = _chordSrc === it.k;
+      return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-chord-src-pref="' + it.k + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '">' + it.label + '</button>';
+    }).join('');
+  }
+
+  function _chordSrcReasonText(list) {
+    return (list || []).map(function (r) { return _CHORD_SUSPECT_TEXT[r] || r; }).join('、');
+  }
+
+  /** 和弦来源说明文案（面板内动态更新） */
+  function _jpChordNoteText(st) {
+    if (st === undefined) st = _jpChordStateNow();
+    if (!st) return '简谱数据加载后显示和弦来源说明';
+    var gm = st.genMeta || {};
+    var bits = [];
+    if (st.src === 'none') {
+      bits.push('当前曲目没有可显示的和弦');
+    } else if (st.src === 'gen') {
+      if (st.hasPrint && st.suspect && st.suspect.length) {
+        bits.push('原谱和弦疑似有误（' + _chordSrcReasonText(st.suspect) + '），已用脚本生成和弦保底；可切回原谱核对');
+      } else if (!st.hasPrint) {
+        bits.push('本曲原谱未印和弦，已用脚本按调性与旋律生成保底（仅供参考）');
+      } else {
+        bits.push('正在显示脚本生成和弦（依据调性与旋律推算，仅供参考）');
+      }
+      if (gm.keySrc === 'default') {
+        bits.push(gm.mode === '小调' ? '本曲调性未知，生成和弦按 1=C（A 小调）记写' : '本曲调性未知，生成和弦按 1=C 记写');
+      }
+    } else {
+      if (st.hasPrint && st.suspect && st.suspect.length) {
+        bits.push('正在显示原谱和弦（疑似有误：' + _chordSrcReasonText(st.suspect) + '），建议切到生成和弦');
+      }
+      var tagNames = (st.tags || []).filter(function (t) { return _CHORD_TAG_TEXT[t]; })
+        .map(function (t) { return _CHORD_TAG_TEXT[t]; });
+      if (tagNames.length) {
+        bits.push('原谱和弦来自' + tagNames.join('/') + '，可能有个别识别误差；可切换生成和弦');
+      }
+    }
+    if (st.src !== 'gen' && (st.tags || []).indexOf('partial') >= 0) {
+      bits.push('部分谱行原谱未印和弦，可切「生成」获得全覆盖');
+    }
+    if (!bits.length) {
+      bits.push('完整和弦为原谱标注；简单指法会自动转成 C/G 调好按的指法并提示变调夹品数');
+    }
+    bits.push('自动：有可靠原谱时用原谱；无原谱或疑似有误时用脚本生成。');
+    return bits.join(' ');
+  }
+
+  /** 记住和弦来源偏好 */
+  function _saveChordSrc(k) {
+    if (k !== 'auto' && k !== 'print' && k !== 'gen') k = 'auto';
+    _chordSrc = k;
+    try { localStorage.setItem(_CHORD_SRC_KEY, k); } catch (e) {}
+  }
+
+  /** 切换和弦来源：立即重渲染简谱并保留滚动位置 */
+  function _chooseChordSrc(k) {
+    if (k !== 'auto' && k !== 'print' && k !== 'gen') return false;
+    if (k === _chordSrc) return true;
+    _saveChordSrc(k);
+    if (isJianpuMode) {
+      _rerenderJianpuKeepScroll();
+      _showFpToast('和弦来源：' + (_CHORD_SRC_LABELS[k] || k));
+    }
+    return true;
+  }
+
+  /** 面板内刷新来源分段与动态说明（不关闭面板） */
+  function _refreshChordSrcUi(root) {
+    if (!root) return;
+    var st = _jpChordStateNow();
+    var notes = root.querySelectorAll('#sgJpChordSrcNote, #sgMoreChordSrcNote');
+    var noteText = _jpChordNoteText(st);
+    for (var ni = 0; ni < notes.length; ni++) notes[ni].textContent = noteText;
+    var segs = root.querySelectorAll('#sgJpChordSrcSeg, #sgMoreChordSrcSeg');
+    for (var i = 0; i < segs.length; i++) {
+      var kids = segs[i].children;
+      for (var j = 0; j < kids.length; j++) {
+        var on = kids[j].getAttribute('data-chord-src-pref') === _chordSrc;
+        kids[j].classList.toggle('on', on);
+        kids[j].setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    }
+  }
 
   /** 和弦档位分段控件（简谱显示面板 / 更多面板共用）；disabled 时整组置灰 */
   function _jpChordSegHtml(disabled) {
@@ -1579,6 +1761,7 @@
       if (sel === '#sgJpLayoutSeg') on = b.getAttribute('data-jp-layout') === _jpLayout;
       else if (sel === '#sgJpFontSeg') on = parseInt(b.getAttribute('data-jp-font'), 10) === _jpFontSize;
       else if (sel === '#sgJpDensitySeg') on = b.getAttribute('data-jp-density') === _jpDensity;
+      else if (sel === '#sgJpChordSrcSeg' || sel === '#sgMoreChordSrcSeg') on = b.getAttribute('data-chord-src-pref') === _chordSrc;
       else on = b.getAttribute('data-chord-mode') === _chordMode;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -1612,9 +1795,14 @@
         '<div class="jp-set-note">原谱整行（默认）：保持原谱每行排列不折行，放不下时整行等比缩小；自动折行：按小节折行</div>' +
       '</div>' +
       '<div class="sg-more-section">' +
+        '<div class="sg-more-section-title">和弦来源</div>' +
+        '<div class="jp-seg" id="sgJpChordSrcSeg">' + _jpChordSrcSegHtml() + '</div>' +
+        '<div class="jp-set-note" id="sgJpChordSrcNote">' + _jpChordNoteText() + '</div>' +
+      '</div>' +
+      '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">和弦</div>' +
         '<div class="jp-seg" id="sgJpChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>' +
-        '<div class="jp-set-note">' + (chordOk ? '简单指法：自动转成 C/G 调好按的指法，并提示变调夹品数' : '当前曲目没有和弦标注') + '</div>' +
+        '<div class="jp-set-note">完整和弦：显示完整和弦；简化和弦：三和弦；简单指法：自动转成 C/G 调好按的指法并提示变调夹品数；隐藏：不渲染和弦</div>' +
       '</div>' +
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">谱面字号</div>' +
@@ -1636,6 +1824,8 @@
     dlg.mask.addEventListener('click', function (e) {
       var t = e.target;
       if (t.closest('#sgJpSetClose')) { dlg.close(); return; }
+      var cs = t.closest('[data-chord-src-pref]');
+      if (cs && !cs.disabled) { _chooseChordSrc(cs.getAttribute('data-chord-src-pref')); _refreshChordSrcUi(dlg.mask); return; }
       var cm = t.closest('[data-chord-mode]');
       if (cm && !cm.disabled) { dlg.close(); _chooseChordMode(cm.getAttribute('data-chord-mode')); return; }
       var lb = t.closest('[data-jp-layout]');
@@ -2023,11 +2213,14 @@
             var chordOk = _jpHasChordsNow();
             return [
               '<div class="sg-more-section">',
+                '<div class="sg-more-section-title">和弦来源</div>',
+                '<div class="jp-seg" id="sgMoreChordSrcSeg">' + _jpChordSrcSegHtml() + '</div>',
+                '<div class="jp-set-note" id="sgMoreChordSrcNote">' + _jpChordNoteText() + '</div>',
+              '</div>',
+              '<div class="sg-more-section">',
                 '<div class="sg-more-section-title">和弦</div>',
                 '<div class="jp-seg" id="sgMoreChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>',
-                '<div class="jp-set-note">' +
-                  (chordOk ? '简单指法：自动转成 C/G 调好按的指法，并提示变调夹品数' : '当前曲目没有和弦标注') +
-                '</div>',
+                '<div class="jp-set-note">完整和弦 / 简化和弦 / 简单指法（转 C/G 调并提示变调夹）/ 隐藏和弦</div>',
                 '<div class="sg-more-grid" style="grid-template-columns:1fr;margin-top:10px">',
                   '<button class="sg-more-item" id="sgMoreJpDisplay">',
                     '<span class="sg-more-item-icon">Aa</span>',
@@ -2055,6 +2248,13 @@
     });
     if (!dlg) return;
     document.getElementById('sgMoreClose').addEventListener('click', function() { dlg.close(); });
+    var _srcBtns = dlg.mask.querySelectorAll('[data-chord-src-pref]');
+    for (var _sbi = 0; _sbi < _srcBtns.length; _sbi++) {
+      _srcBtns[_sbi].addEventListener('click', function() {
+        var k = this.getAttribute('data-chord-src-pref');
+        if (k) { _chooseChordSrc(k); _refreshChordSrcUi(dlg.mask); }
+      });
+    }
     var _chordBtns = dlg.mask.querySelectorAll('[data-chord-mode]');
     for (var _cbi = 0; _cbi < _chordBtns.length; _cbi++) {
       _chordBtns[_cbi].addEventListener('click', function() {
@@ -3736,9 +3936,8 @@
     slot.innerHTML = '';
     if (!(window.CXJianpu && _jpAvailable(song))) return null;
     var url = _jpUrlOf(song);
-    var data = _jpDataCache[url];
-    if (!data) {
-      if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) return null; // 缓存为 null（404 缺失）
+    var data = url ? _jpLookup(url) : null;
+    if (data === undefined) {
       slot.innerHTML = _jpSkeletonHtml();
       _jpSlots[name] = { handle: null, url: url, loading: true };
       _fetchJpData(url).then(function (d) {
@@ -3750,7 +3949,7 @@
         _jpDestroySlot(curName);
         slot.innerHTML = '';
         var h = null;
-        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode, layout: _jpLayout }); } catch (e) { h = null; }
+        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode, layout: _jpLayout, chordSource: _chordSrc }); } catch (e) { h = null; }
         if (h) {
           _bindJpScoreExtras(h);
           _jpSlots[curName] = { handle: h, url: url };
@@ -3760,8 +3959,9 @@
       }).catch(function () {});
       return null;
     }
+    if (!data) return null; // 该曲无简谱（404 / 索引外）
     var h = null;
-    try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode, layout: _jpLayout }); } catch (e) { h = null; }
+    try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode, layout: _jpLayout, chordSource: _chordSrc }); } catch (e) { h = null; }
     if (!h) return null;
     _bindJpScoreExtras(h);
     _jpSlots[name] = { handle: h, url: url };

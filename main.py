@@ -190,6 +190,10 @@ def generate_app_config():
 def copy_static():
     """复制 src/static/ 到 output/（不删除 output/ 中已有的生成目录）"""
     OUTPUT.mkdir(exist_ok=True)
+    # jianpu/ 为 pack-jianpu.py 整体重建产物：先清 output/jianpu，避免旧版按曲文件残留被一起部署
+    jp_out = OUTPUT / 'jianpu'
+    if jp_out.exists():
+        shutil.rmtree(jp_out)
     for item in SRC_STATIC.rglob('*'):
         rel = item.relative_to(SRC_STATIC)
         dest = OUTPUT / rel

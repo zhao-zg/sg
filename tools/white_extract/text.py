@@ -29,10 +29,29 @@ def _clean_token(s):
     return s
 
 
+def _split_concatenated(raw):
+    """把一个无空格连写的和弦串拆成多个合法和弦（如 FmCm → Fm + Cm）。
+    返回 [(chord, start_char, end_char)]；无法完全拆分返回 []。"""
+    n = len(raw)
+    if n < 2:
+        return []
+    # dp[i] = [(chord, start, end)] 覆盖 raw[:i] 的拆分方案
+    dp = {0: []}
+    for i in range(n):
+        if i not in dp:
+            continue
+        for j in range(i + 1, min(n, i + 7) + 1):
+            seg = raw[i:j]
+            c = G.normalize(seg)
+            if c and j not in dp:
+                dp[j] = dp[i] + [(c, i, j)]
+    return dp.get(n, []) if n in dp and len(dp.get(n, [])) >= 2 else []
+
+
 def extract_text_chords(page):
     """返回 [{y, x0, x1, raw, items, conf}]（坐标 PDF pt）。"""
     d = page.get_text('rawdict')
-    lines = []
+    raw_lines = []
     for b in d['blocks']:
         for l in b.get('lines', []):
             chars = []
@@ -47,12 +66,28 @@ def extract_text_chords(page):
             if not chars:
                 continue
             chars.sort(key=lambda z: z['x0'])
-            lines.append(chars)
+            ys = sorted((c['y0'] + c['y1']) / 2.0 for c in chars if not c['c'].isspace())
+            yc = ys[len(ys) // 2] if ys else (chars[0]['y0'] + chars[0]['y1']) / 2.0
+            raw_lines.append((yc, chars))
+    # 合并同一水平行的碎片：PDF 把和弦里的小号 m / 括号 / 上标 # 拆成独立文字行
+    #（如 F# 与 m(Em) 分属两行，视觉上连成 F#m(Em)），按 y 中心把碎片并回同一行
+    raw_lines.sort(key=lambda z: z[0])
+    rows = []
+    for yc, chars in raw_lines:
+        if rows and abs(yc - rows[-1][0]) <= 8.0:
+            rows[-1][1].extend(chars)
+            rows[-1][1].sort(key=lambda z: z['x0'])
+        else:
+            rows.append([yc, list(chars)])
+    lines = [chars for _, chars in rows]
     # 按行内空格/大间隙切成 token
     tokens = []
     for chars in lines:
         txt = ''.join(c['c'] for c in chars)
         if CJK_RE.search(txt):
+            continue
+        # 页头调号行「Bb (G) 4/4」：括号/key 与拍号同行，不是和弦行
+        if re.search(r'(?:^|\s)\d+\s*/\s*\d+(?:\s|$)', txt):
             continue
         runs = []
         cur = []
@@ -76,6 +111,7 @@ def extract_text_chords(page):
         if not runs:
             continue
         parsed = []
+        valid_chars = 0
         for run in runs:
             raw = _clean_token(''.join(c['c'] for c in run))
             if not raw:
@@ -83,11 +119,22 @@ def extract_text_chords(page):
             items = G.parse_token(raw)
             if items:
                 parsed.append((run, raw, items))
+                valid_chars += len(raw)
+                continue
+            # 无空格连写（PDF 字距太紧）：FmCm → Fm + Cm，按字符位置拆开
+            parts = _split_concatenated(raw)
+            if parts:
+                items = []
+                total = len(raw)
+                for chord, a, b in parts:
+                    items.append({'c': chord, 'raw': raw[a:b],
+                                  'pos': round((a + (b - a) / 2.0) / total, 4)})
+                parsed.append((run, raw, items))
+                valid_chars += total
         if not parsed:
             continue
         # 和弦行判定：合法 token 覆盖了该行至少 60% 的非空白字符
         total_chars = sum(1 for c in chars if not c['c'].isspace())
-        valid_chars = sum(len(run) for run, _, _ in parsed)
         if valid_chars < total_chars * 0.6:
             continue
         for run, raw, items in parsed:
@@ -126,9 +173,9 @@ def anchor_tokens(tokens, notes, unit_h):
                     best_i = 0
                 else:
                     continue
-            ev = {'c': it['c'], 'i': best_i, 'x': round(float(x), 1),
+            ev = {'c': it.get('disp') or it['c'], 'i': best_i, 'x': round(float(x), 1),
                   'conf': 1.0, 'raw': it.get('raw') or t['raw']}
-            if it.get('alt'):
+            if it.get('alt') and not it.get('disp'):
                 ev['alt'] = it['alt']
             out.append(ev)
     return out

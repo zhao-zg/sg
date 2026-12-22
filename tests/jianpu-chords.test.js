@@ -25,7 +25,9 @@ function loadJianpu() {
 }
 
 function loadSong(id) {
-  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, id + '.json'), 'utf8'));
+  const [letter, stem] = id.split('/');
+  const bundle = JSON.parse(fs.readFileSync(path.join(DATA_DIR, letter + '.json'), 'utf8'));
+  return bundle.songs[stem];
 }
 
 const J = loadJianpu();

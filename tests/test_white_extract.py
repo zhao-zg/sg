@@ -53,6 +53,24 @@ class TestChordGrammar(unittest.TestCase):
         self.assertAlmostEqual(chain[1]['pos'], 0.75)
         self.assertEqual(G.parse_token('N.C.'), [])
         self.assertEqual(G.parse_token('Fine'), [])
+        # 字体把降号映射成 ° 时，D°m 应按 Dbm 识别
+        self.assertEqual(G.parse_token('D°m')[0]['c'], 'Dbm')
+        self.assertTrue(G.valid_chord('C°'))
+        # 括号双和弦/括号补充：整体显示不能丢括号内容
+        self.assertEqual(G.parse_token('D(C)')[0]['disp'], 'D(C)')
+        self.assertEqual(G.parse_token('Em(Dm)')[0]['disp'], 'Em(Dm)')
+        self.assertEqual(G.parse_token('F6(Dm)')[0]['disp'], 'F6(Dm)')
+        self.assertEqual(G.parse_token('A(7)')[0]['disp'], 'A(7)')
+        self.assertEqual(G.parse_token('B(7)')[0]['disp'], 'B(7)')
+        self.assertEqual(G.parse_token('C（A）')[0]['disp'], 'C(A)')
+        self.assertEqual(G.parse_token('(E)')[0]['c'], '(E)')
+
+    def test_text_split_concatenated_chords(self):
+        """PDF 字距过紧导致和弦连写（FmCm）时应能按字符位置拆开。"""
+        from white_extract import text as T
+        self.assertEqual(T._split_concatenated('FmCm'), [('Fm', 0, 2), ('Cm', 2, 4)])
+        self.assertEqual(T._split_concatenated('FmCmFm'), [('Fm', 0, 2), ('Cm', 2, 4), ('Fm', 4, 6)])
+        self.assertEqual(T._split_concatenated('Am7'), [])
 
 
 class TestAlign(unittest.TestCase):
@@ -120,6 +138,22 @@ class TestAlign(unittest.TestCase):
         info = P.apply_vector_chords(systems, vsys)
         self.assertEqual(info['mode'], 'global')
         self.assertEqual([(c['i'], c['c']) for c in systems[0].get('chords') or []], [(1, 'F')])
+
+
+class TestVectorChordTemplates(unittest.TestCase):
+    def test_q197_compressed_chord_glyphs(self):
+        """矢量页和弦字形被横向压窄且升号上标：压缩模板+中心排序应读对 F#m 等和弦。"""
+        pdf = ROOT / 'resource' / 'white' / 'split' / 'q' / '197.pdf'
+        if not pdf.exists():
+            self.skipTest('missing 197.pdf')
+        from white_extract import vector
+        out = vector.extract_page(pdf)
+        syss = out['systems']
+        self.assertGreaterEqual(len(syss), 5)
+        self.assertEqual([c['c'] for c in syss[0].get('chords', [])],
+                         ['D', 'A', 'Bm', 'F#m', 'G', 'D', 'Em', 'A'])
+        self.assertEqual([c['c'] for c in syss[4].get('chords', [])],
+                         ['D', 'Bm', 'F#m', 'G', 'D'])
 
 
 if __name__ == '__main__':

@@ -20,6 +20,21 @@ def load_pack():
 PACK = load_pack()
 
 
+_BUNDLES = {}
+
+
+def load_bundle(letter):
+    if letter not in _BUNDLES:
+        p = ROOT / 'src' / 'static' / 'jianpu' / (letter + '.json')
+        _BUNDLES[letter] = json.loads(p.read_text(encoding='utf-8')).get('songs') or {}
+    return _BUNDLES[letter]
+
+
+def load_pack(letter, stem):
+    """从按书合集 src/static/jianpu/<letter>.json 取单曲对象"""
+    return load_bundle(letter)[stem]
+
+
 class TestCleanVerseTexts(unittest.TestCase):
     def test_去噪声并按页合并为一节(self):
         raw = [
@@ -72,6 +87,251 @@ class TestCleanVerseTexts(unittest.TestCase):
         vts2, chor = PACK.split_verse_choruses(vts)
         self.assertEqual(chor, ['哦主我已奉献给你哦主我已献给你，'])
         self.assertTrue(all(v.get('chorus') == 0 for v in vts2))
+
+
+class TestAlignChordsFallback(unittest.TestCase):
+    def _sys(self, seq, chords=None, octave=0):
+        return {'notes': [{'n': n, 'o': octave} for n in seq],
+                'chords': [{'c': c, 'i': i} for i, c in (chords or [])]}
+
+    def test_白版比蓝版多一个音仍能映射(self):
+        blue = [self._sys([1, 2, 3, 4, 5])]
+        white = [self._sys([1, 2, 3, 4, 5, 1], [(0, 'C'), (4, 'G'), (5, 'D')])]
+        out = PACK.align_chords(blue, white)
+        self.assertIsNotNone(out)
+        self.assertEqual(out[0][0]['c'], 'C')
+        self.assertEqual([x['c'] for x in out[0]], ['C', 'G'])
+        self.assertEqual([x['i'] for x in out[0]], [0, 4])
+
+    def test_八度记法整体错位时按音级回退(self):
+        blue = [self._sys([3, 5, 1, 3, 2], octave=1)]
+        white = [self._sys([3, 5, 1, 3, 2], [(0, 'G'), (2, 'D')], octave=0)]
+        out = PACK.align_chords(blue, white)
+        self.assertIsNotNone(out)
+        self.assertEqual([(x['c'], x['i']) for x in out[0]], [('G', 0), ('D', 2)])
+
+    def test_内容不匹配不硬挂和弦(self):
+        blue = [self._sys([1, 2, 3, 4, 5, 6, 7, 1])]
+        white = [self._sys([7, 6, 5, 4, 3, 2, 1, 7], [(0, 'C')])]
+        self.assertIsNone(PACK.align_chords(blue, white))
+
+    def test_真实数据_b005_白版多一音仍回填和弦(self):
+        root = ROOT / 'resource' / 'jianpu-json'
+        bj = json.loads((root / '蓝版' / '补充本' / '005.json').read_text(encoding='utf-8'))
+        wj = json.loads((root / '白版' / '补充本' / '005.json').read_text(encoding='utf-8'))
+        tm = PACK.merge_meta(bj, wj).get('time')
+        bsys = PACK.slim_systems(bj, tm)
+        wsys = PACK.slim_systems(wj, tm)
+        self.assertEqual(len(PACK.pitch_seq(wsys)), len(PACK.pitch_seq(bsys)) + 1)
+        out = PACK.align_chords(bsys, wsys)
+        self.assertIsNotNone(out)
+        self.assertGreater(sum(len(v) for v in out.values()), 0)
+
+    def test_真实数据_x014_八度错位仍回填和弦(self):
+        root = ROOT / 'resource' / 'jianpu-json'
+        bj = json.loads((root / '蓝版' / '新歌颂咏' / '014.json').read_text(encoding='utf-8'))
+        wj = json.loads((root / '白版' / '新歌颂咏' / '014.json').read_text(encoding='utf-8'))
+        tm = PACK.merge_meta(bj, wj).get('time')
+        out = PACK.align_chords(PACK.slim_systems(bj, tm), PACK.slim_systems(wj, tm))
+        self.assertIsNotNone(out)
+        self.assertGreater(sum(len(v) for v in out.values()), 0)
+
+    def test_真实数据_x086_以白版为准且带和弦(self):
+        root = ROOT / 'resource' / 'jianpu-json'
+        white = json.loads((root / '白版' / '新歌颂咏' / '086.json').read_text(encoding='utf-8'))
+        blue = json.loads((root / '蓝版' / '新歌颂咏' / '086.json').read_text(encoding='utf-8'))
+        pack = load_pack('x', '086')
+        self.assertIn('x/086', PACK.WHITE_BASE_SONGS)
+        pack_pitch = PACK.pitch_seq(PACK.slim_systems(pack, [4, 4]))
+        white_pitch = PACK.pitch_seq(PACK.slim_systems(white, [4, 4]))
+        blue_pitch = PACK.pitch_seq(PACK.slim_systems(blue, [4, 4]))
+        self.assertEqual(pack_pitch, white_pitch)
+        self.assertNotEqual(pack_pitch, blue_pitch)
+        # 白版 6 个系统均带和弦，歌词按白版 PDF 六行正确对应
+        self.assertEqual(len(pack['systems']), 6)
+        self.assertTrue(all(s.get('chords') for s in pack['systems']))
+        self.assertEqual(''.join(x['c'] for x in pack['systems'][2]['syls']),
+                         '内住同在亲爱无比时刻将你来供给')
+        self.assertEqual(''.join(x['c'] for x in pack['systems'][5]['syls']),
+                         '别无他名天下人间惟有耶稣施救援')
+        self.assertEqual(len(pack.get('verseTexts') or []), 2)
+
+
+class TestWhitePrimary(unittest.TestCase):
+    """白版为主：白版歌词/歌谱为内容主体，蓝版只保留逐联展开与每联副歌编排"""
+
+    def test_白版歌词修正蓝版错字_并逐联展开(self):
+        j = load_pack('b', '017')
+        ss = [s for s in j['systems'] if s.get('notes')]
+        self.assertEqual(len(ss), 15)  # 5 联 × 3 行（蓝版逐联编排）
+        self.assertEqual(sorted({s['verse'] for s in ss}), [1, 2, 3, 4, 5])
+        syl_all = ''.join(''.join(y['c'] for y in (s.get('syls') or [])) for s in ss)
+        self.assertIn('教会一地一地出现', syl_all)   # 白版作「教会」
+        self.assertNotIn('召会一地', syl_all)
+
+    def test_白版为主_单联蓝版错字与异音以白版为准(self):
+        w = json.loads((ROOT / 'resource' / 'jianpu-json' / '白版' / '补充本' / '421.json')
+                       .read_text(encoding='utf-8'))
+        j = load_pack('b', '421')
+        wp = PACK.pitch_seq(PACK.slim_systems(w, [4, 4]))
+        jp = PACK.pitch_seq([s for s in j['systems'] if s.get('notes')])
+        self.assertEqual(jp, wp)
+        self.assertTrue(''.join(y['c'] for y in j['systems'][0]['syls'])
+                        .startswith('我只有一个心志'))
+
+    def test_白版和弦行漏识与双声部低声部无和弦(self):
+        # b/135：旧版按行号/窄带取和弦会漏第 2、3 行；修复后 6 行都有和弦
+        b135 = load_pack('b', '135')
+        ss = [s for s in b135['systems'] if s.get('notes')]
+        self.assertEqual(len(ss), 6)
+        self.assertTrue(all(s.get('chords') for s in ss))
+        self.assertEqual([c['c'] for c in ss[1]['chords']], ['G', 'Am', 'G', 'Am'])
+        # b/815：白版双声部，低声部行不挂和弦/歌词，主旋律行都有和弦
+        b815 = load_pack('b', '815')
+        ss = [s for s in b815['systems'] if s.get('notes')]
+        self.assertEqual(len(ss), 30)  # 5 联 × 6 声部行
+        for i, s in enumerate(ss[:6]):
+            if i % 2 == 0:
+                self.assertTrue(s.get('chords'), 'b/815 主旋律行 %d 应有和弦' % i)
+                self.assertTrue(s.get('syls'))
+            else:
+                self.assertFalse(s.get('chords'), 'b/815 低声部行 %d 不应有和弦' % i)
+                self.assertFalse(s.get('syls'), 'b/815 低声部行 %d 不应有歌词' % i)
+
+    def test_和弦token不粘连且重复文字层去重(self):
+        # 白版相邻和弦字距可小于 12pt（旧按字距拼接会并成 DG/FmBm/AmD7）
+        b019 = load_pack('b', '019')
+        self.assertEqual([c['c'] for c in b019['systems'][3]['chords']],
+                         ['G', 'D', 'G', 'D', 'G'])
+        b461 = load_pack('b', '461')
+        ch0 = [c['c'] for c in b461['systems'][0]['chords']]
+        self.assertIn('F#m', ch0)
+        self.assertIn('Bm', ch0)
+        self.assertNotIn('FmBm', ch0)
+        self.assertNotIn('Fm', ch0)
+        # 白版 PDF 重复叠放的和弦文字层（b/467）不应产生 Dmm/重复和弦
+        b467 = load_pack('b', '467')
+        self.assertEqual([c['c'] for c in b467['systems'][0]['chords']],
+                         ['Dm', 'C', 'Dm', 'A7'])
+        # rit. 等速度文字不应被当成和弦 token
+        b004 = load_pack('b', '004')
+        all_ch = [c['c'] for s in b004['systems'] for c in (s.get('chords') or [])]
+        self.assertFalse(any('rit' in c or c == '>' for c in all_ch))
+
+    def test_大本连续页白版和弦补齐(self):
+        # 旧白版大本 split 只取起始页，续页和弦缺失；从整编本连续页提取后
+        # d/181、d/293、d/439 等 27 首补完，全大本 789 首每行都有和弦
+        for stem, n_sys in [('181', 24), ('293', 30), ('439', 24)]:
+            j = load_pack('d', stem)
+            ss = [s for s in j['systems'] if s.get('notes')]
+            self.assertEqual(len(ss), n_sys, stem)
+            self.assertTrue(all(s.get('chords') for s in ss), 'd/%s 仍有缺和弦行' % stem)
+        vf = json.loads((ROOT / 'resource' / 'jianpu-json' / '白版-矢量' / '大本' / '181.json')
+                        .read_text(encoding='utf-8'))
+        self.assertTrue(all(s.get('chords') for s in vf['systems']))
+
+    def test_新歌颂咏044等白版和弦补全(self):
+        # x.pdf 144 页? 实际歌曲 044：旧提取把结尾号伪行当系统、上标 7/m 脱落，
+        # 导致第 5 行 C7/G7/Em 错误、第 7 行 C/F/C 整行丢失；修复后全谱有和弦
+        x044 = load_pack('x', '044')
+        ss = [s for s in x044['systems'] if s.get('notes')]
+        self.assertEqual(len(ss), 16)  # 2 联 × 8 行
+        self.assertEqual([c['c'] for c in ss[4]['chords']],
+                         ['C', 'F', 'C', 'C7', 'G7', 'Em'])
+        self.assertEqual([c['c'] for c in ss[6]['chords']], ['C', 'F', 'C'])
+        self.assertTrue(''.join(y['c'] for y in ss[6]['syls']).startswith('你怎能唱尽爱'))
+        # x/007、x/138 旧提取把同一行拆成多个系统导致空歌词/空和弦，重整后完整
+        for stem in ('007', '138'):
+            j = load_pack('x', stem)
+            ss = [s for s in j['systems'] if s.get('notes')]
+            self.assertTrue(all(s.get('chords') for s in ss), 'x/%s 仍有缺和弦行' % stem)
+            self.assertTrue(all(s.get('syls') for s in ss), 'x/%s 仍有空歌词行' % stem)
+
+    def test_蓝基回落曲按系统级音高匹配回填白版和弦(self):
+        # 白版行数与蓝版不同（逐联反复）时，旧整首前缀对齐会错位漏和弦；
+        # b/341、b/824、b/926 等回落曲应全部系统补齐白版和弦
+        for letter, stem in [('b', '341'), ('b', '824'), ('b', '926')]:
+            j = load_pack(letter, stem)
+            ss = [s for s in j['systems'] if s.get('notes')]
+            self.assertTrue(all(s.get('chords') for s in ss),
+                            '%s/%s 仍有缺和弦系统' % (letter, stem))
+
+    def test_b308_白版正确识别且按三联展开(self):
+        """b/308 白版单行多 span（长号/反复）曾被旧提取器错行；修复后应以白版为准"""
+        j = load_pack('b', '308')
+        ss = [s for s in j['systems'] if s.get('notes')]
+        self.assertEqual(len(ss), 21)  # 3 联 × 白版 7 行
+        self.assertEqual([c['c'] for c in ss[0]['chords']], ['C', 'F', 'C', 'Dm', 'G'])
+        self.assertEqual(''.join(y['c'] for y in ss[0]['syls']),
+                         '主每代你有一人如朋友亚伯')
+        # 反复尾句按联分给：1 联「班」、2 联「伴无所不谈」、3 联「底坚定不移」
+        self.assertEqual(''.join(y['c'] for y in ss[3]['syls']), '班')
+        self.assertEqual(''.join(y['c'] for y in ss[10]['syls']), '伴无所不谈')
+        self.assertEqual(''.join(y['c'] for y in ss[17]['syls']), '底坚定不移')
+        # 有副歌：每联都带副歌，歌词/和弦来自白版
+        self.assertEqual([i for i, s in enumerate(ss) if s.get('chorus')], [4, 11, 18])
+        self.assertTrue(all(ss[i].get('chords') for i in (4, 11, 18)))
+        vts = {v['verse']: v['text'] for v in j.get('verseTexts') or []}
+        self.assertIn('伴无所不谈', vts[2])
+        self.assertNotIn('底坚定不移', vts[2])
+        self.assertIn('底坚定不移', vts[3])
+        self.assertEqual(len(j.get('choruses') or []), 1)
+
+    def test_有副歌时每一联都有副歌(self):
+        for letter, stem in [('b', '019'), ('b', '020'), ('b', '015')]:
+            j = load_pack(letter, stem)
+            ss = [s for s in j['systems'] if s.get('notes')]
+            verses = {}
+            for s in ss:
+                verses.setdefault(s.get('verse'), []).append(s)
+            self.assertGreaterEqual(len(verses), 2, stem)
+            for v, lst in verses.items():
+                self.assertTrue(any(s.get('chorus') for s in lst),
+                                '%s 第 %s 联缺副歌' % (stem, v))
+        # 白版歌词与白版和弦：b/019 每联副歌文字来自白版、和弦随各联重复
+        b19 = load_pack('b', '019')
+        chorus_lines = [s for s in b19['systems'] if s.get('chorus')]
+        self.assertEqual(len(chorus_lines), 5)
+        self.assertTrue(all(s.get('chords') for s in chorus_lines))
+        self.assertEqual(len(b19.get('choruses') or []), 1)
+
+
+class TestDualChordParens(unittest.TestCase):
+    def test_双和弦括号写法保留(self):
+        root = ROOT / 'src' / 'static' / 'jianpu'
+        b246 = load_pack('b', '246')
+        self.assertEqual([c['c'] for c in b246['systems'][0]['chords']], ['D(C)', 'Em(Dm)', 'A7(G7)'])
+        self.assertIn('F#m(Em)', [c['c'] for c in b246['systems'][1]['chords']])
+        b302 = load_pack('b', '302')
+        self.assertIn('F6(Dm)', [c['c'] for c in b302['systems'][2]['chords']])
+        b846 = load_pack('b', '846')
+        self.assertIn('B(7)', [c['c'] for c in b846['systems'][2]['chords']])
+        x039 = load_pack('x', '039')
+        self.assertIn('(E)', [c['c'] for c in x039['systems'][2]['chords']])
+        self.assertIn('G/B', [c['c'] for c in x039['systems'][0]['chords']])
+        x139 = load_pack('x', '139')
+        self.assertIn('A(7)', [c['c'] for c in x139['systems'][2]['chords']])
+
+
+class TestTuneRefSongs(unittest.TestCase):
+    def test_大本与补充本无整首缺和弦(self):
+        bad = []
+        for letter in ('d', 'b'):
+            songs = load_bundle(letter)
+            for stem, j in songs.items():
+                ss = [s for s in j.get('systems') or [] if s.get('notes')]
+                if not any(s.get('chords') for s in ss):
+                    bad.append(stem)
+        self.assertEqual(bad, [])
+
+    def test_同调借用和弦曲目(self):
+        self.assertIn(('d', '261'), PACK.TUNE_REF_SONGS)
+        for letter, stem in [('d', '261'), ('d', '292'), ('d', '379'), ('d', '393'),
+                             ('d', '388-2'), ('d', '485-2'), ('d', '717-2')]:
+            j = load_pack(letter, stem)
+            ss = [s for s in j.get('systems') or [] if s.get('notes')]
+            self.assertTrue(any(s.get('chords') for s in ss), stem)
+            self.assertTrue(all(s.get('chords') for s in ss), stem)
 
 
 if __name__ == '__main__':

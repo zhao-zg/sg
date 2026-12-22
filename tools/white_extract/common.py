@@ -224,8 +224,11 @@ def norm_glyph(im, size=36):
     return v, float(w) / max(1.0, float(h))
 
 
-def load_font_templates(pairs, font_names, size=160, vec=36):
-    """{font: [(label, vec, ar), ...]}；字体文件缺失时跳过。"""
+def load_font_templates(pairs, font_names, size=160, vec=36, scales=None):
+    """{font: [(label, vec, ar), ...]}；字体文件缺失时跳过。
+
+    scales：可选横向压缩比例（如和弦字形在原谱里被水平压窄），
+    对同一字形按比例缩窄后分别生成模板，ar 随模板实际宽高比记录。"""
     out = {}
     for fn in font_names:
         fp = os.path.join(FONT_DIR, fn)
@@ -246,8 +249,14 @@ def load_font_templates(pairs, font_names, size=160, vec=36):
                 b2 = t.point(lambda p: 255 if p < 128 else 0).getbbox()
                 if not b2:
                     continue
-                v, ar = norm_glyph(t.crop(b2), vec)
-                T.append((lab, v, ar))
+                base = t.crop(b2)
+                for sc in (scales or (1.0,)):
+                    if sc == 1.0:
+                        im = base
+                    else:
+                        im = base.resize((max(1, int(round(base.width * sc))), base.height), Image.LANCZOS)
+                    v, ar = norm_glyph(im, vec)
+                    T.append((lab, v, ar))
             except Exception:
                 pass
         if T:

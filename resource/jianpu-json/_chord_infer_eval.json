@@ -4,62 +4,62 @@
   "b"
  ],
  "model": {
-  "states_major": 27,
-  "states_minor": 21,
-  "train_songs": 1247
+  "states_major": 25,
+  "states_minor": 19,
+  "train_songs": 1298
  },
  "result": {
-  "train_songs": 1247,
-  "test_songs": 829,
-  "bars": 39914,
-  "root_acc": 0.484,
-  "exact_acc": 0.417,
-  "any_in_bar_acc": 0.535,
+  "train_songs": 1298,
+  "test_songs": 837,
+  "bars": 40242,
+  "root_acc": 0.499,
+  "exact_acc": 0.436,
+  "any_in_bar_acc": 0.561,
   "by_letter": {
    "biye": {
-    "bars": 1027,
-    "root": 0.353,
-    "exact": 0.255,
-    "any": 0.306
+    "bars": 988,
+    "root": 0.365,
+    "exact": 0.304,
+    "any": 0.365
    },
    "c": {
     "bars": 2695,
-    "root": 0.44,
-    "exact": 0.4,
-    "any": 0.565
+    "root": 0.442,
+    "exact": 0.405,
+    "any": 0.572
    },
    "e": {
     "bars": 5330,
-    "root": 0.618,
-    "exact": 0.569,
-    "any": 0.719
+    "root": 0.613,
+    "exact": 0.561,
+    "any": 0.711
    },
    "q": {
-    "bars": 17077,
-    "root": 0.466,
-    "exact": 0.396,
-    "any": 0.498
+    "bars": 16789,
+    "root": 0.483,
+    "exact": 0.418,
+    "any": 0.529
    },
    "tehui": {
-    "bars": 915,
-    "root": 0.505,
-    "exact": 0.423,
-    "any": 0.479
+    "bars": 971,
+    "root": 0.439,
+    "exact": 0.354,
+    "any": 0.419
    },
    "x": {
-    "bars": 9586,
-    "root": 0.487,
-    "exact": 0.418,
-    "any": 0.553
+    "bars": 10323,
+    "root": 0.512,
+    "exact": 0.445,
+    "any": 0.585
    },
    "xuanji": {
-    "bars": 3284,
-    "root": 0.421,
-    "exact": 0.342,
-    "any": 0.439
+    "bars": 3146,
+    "root": 0.462,
+    "exact": 0.383,
+    "any": 0.493
    }
   },
-  "repeat_baseline_tonic": 0.394,
+  "repeat_baseline_tonic": 0.392,
   "notes": "根音命中=预测根音与印刷和弦同（相对各自书写调）；精确=根音+性质；小节内任一=该小节印刷的任一和弦与预测完全一致。"
  }
 }

@@ -808,6 +808,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-head .jp-chord-note{display:inline-flex;align-items:center;margin:0;padding:.42em .95em;border-radius:999px;font:inherit;font-size:.98em;font-weight:600;letter-spacing:.04em;line-height:1.2;background:var(--interactive-soft-bg);color:var(--brand);border:1px solid var(--interactive-soft-border);cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
 .jp-head .jp-chord-note:active{opacity:.75}
 .jp-head .jp-chord-note.jp-capo{color:var(--brand)}
+.jp-head .jp-chord-note.jp-chord-gen{border-style:dashed}
 /* 段落节奏：联 / 副起首段落加发丝线与上留白；有和弦的段落留出“批注带” */
 .jp-sys{position:relative;display:block;margin:0 0 2.1em}
 .jp-sys.jp-stanza{padding-top:1.45em;margin-top:.15em}
@@ -834,6 +835,10 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
 /* 谱面行始终左对齐（折行时居中会参差）；仅内容不足一屏时整页垂直居中（jp-page-center） */
 .jp-score.jp-page-center .jp-line{justify-content:flex-start}
+/* 收尾短行：整首曲最后一个系统若内容很少（JS 判定：单视觉行且内容宽度 ≤ 行宽一半），
+   给 .jp-row 加 jp-row-center，把「左侧标签槽 + 谱行」作为整体水平居中；其余谱行保持左对齐 */
+.jp-score .jp-row.jp-row-center{justify-content:center}
+.jp-score .jp-row.jp-row-center .jp-line{flex:0 1 auto;justify-content:center}
 /* 单个小节宽于行宽：该行横向可滑（两侧渐隐提示），绝不压字 */
 .jp-line.jp-line-scroll{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;padding:0 10px .4em;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 10px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 10px),transparent 100%)}
 .jp-line.jp-line-scroll::-webkit-scrollbar{display:none;height:0}
