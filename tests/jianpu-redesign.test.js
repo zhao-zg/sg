@@ -130,6 +130,8 @@ test('折行布局契约：渲染器不再写行内 font-size，支持横滑行�
   assert.match(src, /function lineRowsInfo\(/);
   assert.match(src, /jp-line-scroll/);
   assert.match(src, /寡行兜底/);
+  assert.match(src, /var MIN_LINE_FS = 12/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
+  assert.match(src, /if \(it\.fs < MIN_LINE_FS\)/, '低于下限的原谱整行应改用横滑');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
   assert.match(css, /--jp-chord:#4a55bb/);
   assert.match(css, /--jp-chord:#8a5a1f/);
@@ -188,6 +190,8 @@ test('简谱页面交互：页头胶囊打开显示面板（排列/和弦/字号
   assert.match(html, /\.jp-progress\{/);
   assert.match(html, /\.jp-top-btn\{/);
   assert.doesNotMatch(html, /\.jp-song-flash\{/);
+  assert.match(html, /\.sg-more-sheet\{[^}]*max-height:calc\(100vh - 16px\)[^}]*overflow-y:auto/, '面板在小屏应限制高度并可滚动');
+  assert.match(html, /\.sg-more-sheet\{[^}]*touch-action:pan-y/);
   assert.match(html, /\.jp-skel\{/);
   assert.match(app, /_jpSkeletonHtml\(\)/);
   assert.match(app, /_jpBindSlotScroll\(slot\)/);

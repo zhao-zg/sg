@@ -826,7 +826,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
 .jp-line-label-num{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);font-size:.72em;font-weight:600;letter-spacing:0;line-height:1;font-variant-numeric:tabular-nums}
 .jp-label-fu{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--interactive-soft-bg);border:1px solid var(--interactive-soft-border);color:var(--brand);font-size:.72em;font-weight:700;letter-spacing:0;line-height:1}
-/* 谱行：小节级折行、字号恒定；--jp-k 为音符格/间距收紧缩放系数（默认 .8，寡行兜底时渲染器可降到 .56） */
+/* 谱行：自动折行模式下小节级折行、字号恒定（原谱整行模式由 .jp-layout-original 覆盖为不折行 + --jp-fs 整行缩放）；--jp-k 为音符格/间距收紧缩放系数（默认 .8，超宽行收紧时可降到 .66 / 寡行兜底 .56） */
 .jp-line{--jp-k:.8;flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.34em * var(--jp-k,1));row-gap:2.05em}
 .jp-line > *{flex-shrink:0}
 /* 原谱整行（默认）：不折行，一个系统固定一行；--jp-fs 为 fitAll 为超宽行算出的整行缩放字号 */

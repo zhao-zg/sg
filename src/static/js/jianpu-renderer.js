@@ -943,7 +943,9 @@
     }
 
     /** 原谱整行排列：一个系统固定一行（不折行），超宽时先收紧 --jp-k，
-     *  再整行等比缩小字号（--jp-fs 写到 .jp-line 上，子元素 em 随之缩放）。 */
+     *  再整行等比缩小字号（--jp-fs 写到 .jp-line 上，子元素 em 随之缩放）；
+     *  目标字号低于 MIN_LINE_FS 时不再压字，改为该行横向可滑（.jp-line-scroll）。 */
+    var MIN_LINE_FS = 12;
     function fitOriginal(lines) {
       // 1) 批量读宽度，筛出超宽行
       var over = [];
@@ -961,13 +963,29 @@
         var o = over[b], cw = o.line.scrollWidth;
         if (cw > o.w + 0.5) need.push({ line: o.line, w: o.w, fs: baseFs * (o.w / cw) });
       }
-      for (var w1 = 0; w1 < need.length; w1++) need[w1].line.style.setProperty('--jp-fs', need[w1].fs + 'px');
-      // 4) 最多校验 2 轮（同样先读完再统一写）
+      for (var w1 = 0; w1 < need.length; w1++) {
+        var it = need[w1];
+        if (it.fs < MIN_LINE_FS) {
+          it.line.style.setProperty('--jp-fs', MIN_LINE_FS + 'px');
+          it.line.classList.add('jp-line-scroll');
+        } else {
+          it.line.style.setProperty('--jp-fs', it.fs + 'px');
+        }
+      }
+      // 4) 最多校验 2 轮（同样先读完再统一写）；低于下限的行转横滑并保留下限字号
       for (var pass = 0; pass < 2 && need.length; pass++) {
         var next = [];
         for (var r = 0; r < need.length; r++) {
           var n = need[r], cw2 = n.line.scrollWidth;
-          if (cw2 > n.w + 0.5) { n.fs = n.fs * (n.w / cw2); next.push(n); }
+          if (cw2 > n.w + 0.5) {
+            n.fs = n.fs * (n.w / cw2);
+            if (n.fs < MIN_LINE_FS) {
+              n.line.style.setProperty('--jp-fs', MIN_LINE_FS + 'px');
+              n.line.classList.add('jp-line-scroll');
+              continue;
+            }
+            next.push(n);
+          }
         }
         if (!next.length) break;
         for (var w2 = 0; w2 < next.length; w2++) next[w2].line.style.setProperty('--jp-fs', next[w2].fs + 'px');
