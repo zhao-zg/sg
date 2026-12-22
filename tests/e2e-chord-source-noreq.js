@@ -1,0 +1,31 @@
+const http=require('http'), fs=require('fs'), path=require('path'); const {chromium}=require('playwright');
+const ROOT=path.resolve(__dirname,'..','output');
+const MIME={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml'};
+const srv=http.createServer((req,res)=>{let p=decodeURIComponent((req.url||'/').split('?')[0]); if(p==='/')p='/index.html'; const f=path.join(ROOT,p); if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){res.writeHead(404);res.end();return;} res.writeHead(200,{'Content-Type':MIME[path.extname(f).toLowerCase()]||'application/octet-stream'}); fs.createReadStream(f).pipe(res);});
+srv.listen(0,'127.0.0.1',async()=>{
+ const port=srv.address().port; const b=await chromium.launch({channel:'chrome',headless:true});
+ const ctx=await b.newContext({viewport:{width:390,height:844}});
+ await ctx.addInitScript(()=>{try{sessionStorage.setItem('cx_access','ok');}catch(e){} try{localStorage.setItem('sg_version_pref','jianpu');localStorage.setItem('sg_jianpu_view','1');localStorage.setItem('sg_chord_mode','full');localStorage.setItem('sg_chord_src','auto');}catch(e){}});
+ const page=await ctx.newPage(); const reqs=[]; page.on('request',r=>reqs.push(r.url())); const errs=[]; page.on('pageerror',e=>errs.push(String(e)));
+ await page.goto(`http://127.0.0.1:${port}/index.html`,{waitUntil:'domcontentloaded'});
+ await page.waitForSelector('.sg-cat-card[data-idx]',{timeout:15000});
+ await page.evaluate(()=>{[...document.querySelectorAll('.sg-cat-card[data-idx]')].find(x=>x.textContent.includes('大本')).click();});
+ await page.waitForSelector('.sg-song-card[data-path$="/314.pdf"]',{state:'attached'});
+ await page.evaluate(()=>{[...document.querySelectorAll('.sg-song-card')].find(x=>(x.getAttribute('data-path')||'').endsWith('/314.pdf')).click();});
+ await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="print"]',{timeout:15000});
+ await page.waitForTimeout(2500); // 等周边预热/音频探测结束
+ reqs.length = 0;
+ await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').click();
+ await page.waitForSelector('#sgJpChordSrcSeg',{timeout:5000});
+ await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="gen"]').click();
+ await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="gen"]',{timeout:5000});
+ const chipGen=(await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim();
+ const noteGen=await page.locator('#sgJpChordSrcNote').innerText();
+ const chords=(await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-ch').allInnerTexts());
+ await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="print"]').click();
+ await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="print"]',{timeout:5000});
+ const chipPrint=(await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim();
+ await page.waitForTimeout(500);
+ console.log(JSON.stringify({ switchOk: chipGen==='生成和弦'&&chipPrint==='原谱和弦 · 矢量页识别'&&chords.length>0&&chords.includes('Bb7')&&noteGen.includes('正在显示脚本生成和弦'), chipGen, chipPrint, chordCount:chords.length, requestsDuringSwitch:reqs.length, reqUrls:reqs.slice(0,5), pageErrors:errs }, null, 1));
+ await b.close(); srv.close();
+});

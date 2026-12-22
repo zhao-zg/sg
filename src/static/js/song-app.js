@@ -2581,6 +2581,7 @@
       : null;
     if (!dbCat) { _showDownloadTip(); _revealApp(); return; }
     _withTimeout(loadCat(dbCat), 4000, '加载大本分类').then(function (cat) {
+      if (_restoreCancelled) { _revealApp(); return; } // 用户已手动操作，放弃默认 D001 恢复
       if (!cat || !cat.songs) { _showDownloadTip(); _revealApp(); return; }
       _buildCatSongList(cat); // 建立 _catSongList 使左右滑动可用
       var song = null;
@@ -2596,9 +2597,10 @@
         thought: song.thought || '', background: song.background || '', scripture: song.scripture || ''
       };
       _withTimeout(window.SongResources.resolvePdf(song.path), 4000, '解析D001路径').then(function (url) {
+        if (_restoreCancelled) { _revealApp(); return; } // 用户已手动操作，放弃默认 D001 恢复
         if (url) { _doOpenPdf(songObj, label); }
         else { _showDownloadTip(); _revealApp(); } // 没有下载资源，显示下载提示
-      }).catch(function () { _showDownloadTip(); _revealApp(); });
+      }).catch(function () { if (!_restoreCancelled) { _showDownloadTip(); _revealApp(); } });
     }).catch(function () { _showDownloadTip(); _revealApp(); });
   }
 
