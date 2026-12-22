@@ -790,8 +790,9 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    设计语言「谱纸 · 校样」：谱面是正文，歌词是注解，和弦是批注，旁注退到页边。
    取色全部走主题 tokens（--text / --text-soft / --jp-*），三主题自动适配；
    尺寸一律 em：随 .jp-score 基准字号（--jp-base-fs，默认 18px，设置里 16/18/20）。
-   排版策略：全曲恒定字号；一行装不下时以小节（.jp-m）为单位折行（flex-wrap），
-   只在单个小节超宽时横向可滑（.jp-line-scroll）；绝不为塞进一行而压小字号。
+   排版策略：默认「原谱整行」——一个系统固定一行（.jp-layout-original），超宽时收紧间距并整行等比缩小字号；
+   可选「自动折行」（.jp-layout-wrap）——一行装不下时以小节（.jp-m）为单位折行（flex-wrap），
+   只在单个小节超宽时横向可滑（.jp-line-scroll）。
    结构：.jp-score > .jp-title + .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-row > .jp-line > .jp-m(小节) > .jp-n(音符格) */
 .jp-score{--jp-dot:.18em;--jp-gutter:1.95em;max-width:42em;margin:0 auto;padding:.9em .9em 1.5em;font-size:var(--jp-base-fs,18px);color:var(--text);-webkit-user-select:text;user-select:text}
 @media(min-width:900px){.jp-score{max-width:52em}}
@@ -828,6 +829,8 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 /* 谱行：小节级折行、字号恒定；--jp-k 为音符格/间距收紧缩放系数（默认 .8，寡行兜底时渲染器可降到 .56） */
 .jp-line{--jp-k:.8;flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.34em * var(--jp-k,1));row-gap:2.05em}
 .jp-line > *{flex-shrink:0}
+/* 原谱整行（默认）：不折行，一个系统固定一行；--jp-fs 为 fitAll 为超宽行算出的整行缩放字号 */
+.jp-layout-original .jp-line{flex-wrap:nowrap;font-size:var(--jp-fs,1em)}
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
 /* 谱面行始终左对齐（折行时居中会参差）；仅内容不足一屏时整页垂直居中（jp-page-center） */
 .jp-score.jp-page-center .jp-line{justify-content:flex-start}
@@ -903,7 +906,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-vt-fu-text{margin:0 0 .85em;padding-left:.62em;border-left:2px solid var(--brand)}
 .jp-vt-fu-text .jp-vt-text{color:var(--text-soft)}
 
-/* ── 二十九、简谱显示设置面板（和弦档位 / 字号 / 行距 分段控件）────── */
+/* ── 二十九、简谱显示设置面板（排列 / 和弦档位 / 字号 / 行距 分段控件）────── */
 .jp-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--surface-alt);border:1px solid var(--border);border-radius:12px}
 .jp-seg-item{min-height:40px;padding:6px 4px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:12.5px;font-weight:500;color:var(--text-secondary);line-height:1.25;cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;text-align:center}
 .jp-seg-item.on{background:var(--surface);color:var(--brand);font-weight:700;box-shadow:var(--shadow-sm)}

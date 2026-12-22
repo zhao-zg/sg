@@ -72,6 +72,13 @@
     var _savedChordMode = localStorage.getItem(_CHORD_MODE_KEY);
     if (_savedChordMode === 'full' || _savedChordMode === 'easy' || _savedChordMode === 'capo' || _savedChordMode === 'off') _chordMode = _savedChordMode;
   } catch (e) {}
+  // 简谱谱行排列（全局偏好）：original 原谱整行（默认）| wrap 自动折行
+  var _JP_LAYOUT_KEY = 'sg_jp_layout';
+  var _jpLayout = 'original';
+  try {
+    var _savedJpLayout = localStorage.getItem(_JP_LAYOUT_KEY);
+    if (_savedJpLayout === 'original' || _savedJpLayout === 'wrap') _jpLayout = _savedJpLayout;
+  } catch (e) {}
   // 简谱阅读偏好（全局）：谱面基准字号 16/18/20px（不影响正文），行距 comfort/compact
   var _JP_FONT_KEY = 'sg_jp_font_size';
   var _JP_DENSITY_KEY = 'sg_jp_density';
@@ -1492,7 +1499,7 @@
     return true;
   }
 
-  /** 记住当前曲谱的滚动位置后重渲染简谱视图（换和弦档位 / 字号 / 行距时保持阅读位置） */
+  /** 记住当前曲谱的滚动位置后重渲染简谱视图（换排列 / 和弦档位 / 字号 / 行距时保持阅读位置） */
   function _rerenderJianpuKeepScroll() {
     if (!isJianpuMode || !currentSong) return;
     var slot = _jpSlotEl('center');
@@ -1504,7 +1511,11 @@
     _renderJianpuView();
   }
 
-  // ── 简谱阅读偏好（字号三档 / 行距两档）───────────────────────────────────
+  // ── 简谱阅读偏好（排列：原谱整行 / 自动折行；字号三档 / 行距两档）──────────
+  var _JP_LAYOUT_ITEMS = [
+    { k: 'original', label: '原谱整行' },
+    { k: 'wrap', label: '自动折行' }
+  ];
   var _JP_FONT_ITEMS = [[16, '小'], [18, '标准'], [20, '大']];
   var _JP_DENSITY_ITEMS = [['comfort', '舒适'], ['compact', '紧凑']];
   var _CHORD_MODE_ITEMS = [
@@ -1521,6 +1532,17 @@
       return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-chord-mode="' + it.m + '"' +
         (disabled ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' + it.label + '</button>';
     }).join('');
+  }
+
+  /** 设置谱行排列：写偏好 → 重渲染简谱（保留滚动）→ 轻提示 */
+  function _setJpLayout(v) {
+    if (v !== 'original' && v !== 'wrap') return false;
+    if (v === _jpLayout) return true;
+    _jpLayout = v;
+    try { localStorage.setItem(_JP_LAYOUT_KEY, v); } catch (e) {}
+    _rerenderJianpuKeepScroll();
+    _showFpToast('排列：' + (v === 'wrap' ? '自动折行' : '原谱整行'));
+    return true;
   }
 
   /** 设置阅读偏好：写 localStorage → 落根元素 CSS → 重渲染简谱（保留滚动）→ 轻提示 */
@@ -1554,7 +1576,8 @@
     if (!box) return;
     Array.prototype.forEach.call(box.children, function (b) {
       var on;
-      if (sel === '#sgJpFontSeg') on = parseInt(b.getAttribute('data-jp-font'), 10) === _jpFontSize;
+      if (sel === '#sgJpLayoutSeg') on = b.getAttribute('data-jp-layout') === _jpLayout;
+      else if (sel === '#sgJpFontSeg') on = parseInt(b.getAttribute('data-jp-font'), 10) === _jpFontSize;
       else if (sel === '#sgJpDensitySeg') on = b.getAttribute('data-jp-density') === _jpDensity;
       else on = b.getAttribute('data-chord-mode') === _chordMode;
       b.classList.toggle('on', on);
@@ -1562,10 +1585,14 @@
     });
   }
 
-  /** 「简谱显示」面板：和弦档位（分段控件）+ 谱面字号三档 + 行距（舒适 / 紧凑）。
+  /** 「简谱显示」面板：排列（原谱整行 默认 / 自动折行）+ 和弦档位 + 谱面字号三档 + 行距（舒适 / 紧凑）。
    *  入口：页头和弦档位胶囊 / 「更多」面板的和弦分区。 */
   function _openJianpuSettingsSheet() {
     var chordOk = _jpHasChordsNow();
+    var layoutHtml = _JP_LAYOUT_ITEMS.map(function (it) {
+      var on = _jpLayout === it.k;
+      return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-jp-layout="' + it.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + it.label + '</button>';
+    }).join('');
     var fontHtml = _JP_FONT_ITEMS.map(function (it) {
       var on = _jpFontSize === it[0];
       return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-jp-font="' + it[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + it[1] + '</button>';
@@ -1578,6 +1605,11 @@
       '<div class="sg-more-header">' +
         '<span class="sg-more-header-title">简谱显示</span>' +
         '<button class="sg-more-close" id="sgJpSetClose" aria-label="关闭">×</button>' +
+      '</div>' +
+      '<div class="sg-more-section">' +
+        '<div class="sg-more-section-title">排列</div>' +
+        '<div class="jp-seg" id="sgJpLayoutSeg">' + layoutHtml + '</div>' +
+        '<div class="jp-set-note">原谱整行（默认）：保持原谱每行排列不折行，放不下时整行等比缩小；自动折行：按小节折行</div>' +
       '</div>' +
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">和弦</div>' +
@@ -1606,6 +1638,8 @@
       if (t.closest('#sgJpSetClose')) { dlg.close(); return; }
       var cm = t.closest('[data-chord-mode]');
       if (cm && !cm.disabled) { dlg.close(); _chooseChordMode(cm.getAttribute('data-chord-mode')); return; }
+      var lb = t.closest('[data-jp-layout]');
+      if (lb) { _setJpLayout(lb.getAttribute('data-jp-layout')); _syncSegOn(dlg.mask, '#sgJpLayoutSeg'); return; }
       var fb = t.closest('[data-jp-font]');
       if (fb) { _setJpReadingPref('font', fb.getAttribute('data-jp-font')); _syncSegOn(dlg.mask, '#sgJpFontSeg'); return; }
       var db = t.closest('[data-jp-density]');
@@ -3616,10 +3650,9 @@
     return document.querySelector('#sgJianpuWrap .jp-slot[data-slot="' + name + '"]');
   }
   function _jpTrackEl() { return document.getElementById('sgJpTrack'); }
-  /** 简版容器内部结构：进度轨 + 切歌歌名条 + 三槽轨道 + 回顶按钮（离开简版时被清空，重入需重建） */
+  /** 简版容器内部结构：进度轨 + 三槽轨道 + 回顶按钮（离开简版时被清空，重入需重建） */
   function _jpWrapInnerHtml() {
     return '<div class="jp-progress" id="sgJpProgress" aria-hidden="true"><i id="sgJpProgressBar"></i></div>' +
-      '<div class="jp-song-flash" id="sgJpFlash" aria-live="polite"></div>' +
       '<div class="jp-track" id="sgJpTrack">' +
         '<div class="jp-slot" data-slot="left"></div>' +
         '<div class="jp-slot" data-slot="center"></div>' +
@@ -3648,13 +3681,7 @@
     '</div>';
   }
 
-  // ── 简版阅读辅助：进度轨 / 回顶 / 切歌歌名条 ─────────────────────────────
-  var _jpFlashTimer = null;
-  var _jpFlashKey = '';
-  function _jpFlashKeyNow() {
-    return currentSong ? ((currentSong.path || '') + '|' + (currentSong.label || currentSong.title || '')) : '';
-  }
-  function _jpMarkFlashKey() { _jpFlashKey = _jpFlashKeyNow(); }
+  // ── 简版阅读辅助：进度轨 / 回顶 ─────────────────────────────────────────
   /** 按 center 槽滚动位置更新右侧进度轨与回顶按钮 */
   function _jpSyncReadingAids(slot) {
     if (!slot) return;
@@ -3669,23 +3696,6 @@
     var topBtn = document.getElementById('sgJpTopBtn');
     if (topBtn) topBtn.classList.toggle('show', slot.scrollTop > 420);
   }
-  /** 切歌后顶部短暂浮出歌名条（1.6s 自动消失；同一曲的档位/字号重渲染不重复闪） */
-  function _jpFlashTitle() {
-    var el = document.getElementById('sgJpFlash');
-    if (!el || !currentSong) return;
-    var key = _jpFlashKeyNow();
-    if (!key || key === _jpFlashKey) return;
-    _jpFlashKey = key;
-    var txt = currentSong.label || currentSong.title || '';
-    if (!txt) return;
-    el.textContent = txt;
-    el.classList.add('show');
-    if (_jpFlashTimer) clearTimeout(_jpFlashTimer);
-    _jpFlashTimer = setTimeout(function () {
-      el.classList.remove('show');
-      _jpFlashTimer = null;
-    }, 1600);
-  }
   /** 每个槽首次渲染前绑定滚动监听（槽元素轮换不换元素，监听不丢）；槽→中心时再刷新阅读辅助 */
   function _jpBindSlotScroll(slot) {
     if (!slot || slot._jpScrollBound) return;
@@ -3694,7 +3704,7 @@
       if (slot.getAttribute('data-slot') === 'center') _jpSyncReadingAids(slot);
     }, { passive: true });
   }
-  /** 渲染后绑定页头「和弦档位胶囊」→ 打开「简谱显示」面板（和弦 / 字号 / 行距） */
+  /** 渲染后绑定页头「和弦档位胶囊」→ 打开「简谱显示」面板（排列 / 和弦 / 字号 / 行距） */
   function _bindJpScoreExtras(h) {
     if (!h || !h.el) return;
     var chip = h.el.querySelector('.jp-chord-note');
@@ -3740,7 +3750,7 @@
         _jpDestroySlot(curName);
         slot.innerHTML = '';
         var h = null;
-        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode }); } catch (e) { h = null; }
+        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode, layout: _jpLayout }); } catch (e) { h = null; }
         if (h) {
           _bindJpScoreExtras(h);
           _jpSlots[curName] = { handle: h, url: url };
@@ -3751,7 +3761,7 @@
       return null;
     }
     var h = null;
-    try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode }); } catch (e) { h = null; }
+    try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode, layout: _jpLayout }); } catch (e) { h = null; }
     if (!h) return null;
     _bindJpScoreExtras(h);
     _jpSlots[name] = { handle: h, url: url };
@@ -3826,7 +3836,6 @@
       _jpSetTrackX(_jpBaseX(), false); // 旋转后瞬时归中（同一帧，无闪跳）
       navigateSong(delta); // 更新状态；_centerCarousel 见 _jpCommitting 直接跳过
       _jpSyncReadingAids(_jpSlotEl('center'));
-      _jpFlashTitle();
       _jpCommitting = false;
       _scheduleJpPrefetch();
     }, 260); // 与 PDF _settleShift 一致：240ms 过渡 + 20ms 余量
@@ -3965,8 +3974,6 @@
     _revealApp(); // 简谱首帧就绪即揭掉启动经文闪屏（不等 5s 兜底）
     _scheduleJpPrefetch(); // 预热当前/相邻曲，下一首切换无需等加载
     _jpSyncReadingAids(_jpSlotEl('center'));
-    if (entering) _jpMarkFlashKey(); // 首次进入不闪歌名条；进入后再切歌才浮出
-    else _jpFlashTitle();
     if (entering) {
       requestAnimationFrame(function () {
         requestAnimationFrame(function () { wrap.classList.remove('sg-jp-hidden'); });

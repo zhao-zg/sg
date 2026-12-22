@@ -11,6 +11,8 @@
      opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
      opts.chordMode 和弦档位：'full'（默认，原谱）| 'easy'（简化三和弦）|
                     'capo'（自动转 C/G 好按指法 + 变调夹提示）| 'off'（隐藏和弦）
+     opts.layout 谱行排列：'original'（默认，原谱整行：一个系统一行，超宽时整行等比缩小）|
+                 'wrap'（自动折行：按小节折行、全曲恒定字号）
     数据契约（见 tools/pack-jianpu.py）：
      meta{key,mode,time,timeInferred,title,ref}
      systems[]{verse,repeatOf,openEnd,notes,bars,syls,slurs,marks,chords}
@@ -18,8 +20,10 @@
        bars[]{at,t:bar|end|rstart|rend}   at = 该索引音符之后画线（0 = 行首线）
        syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]（白版）
        marks[]{g,i}（蓝版三连音 g='three'，i = 三连音中间音符索引；其余结构残迹不渲染）
-   渲染策略：按识别排版直出——一个系统（识别出的一行）渲染为一行 .jp-line，不再自行
-   重排分行；openEnd 连段仍组成同段落（跨行弧线/三连音覆盖层用段内 SVG，按 offsetLeft/Top 计算几何）。
+   渲染策略：按识别排版直出——一个系统（识别出的一行）渲染为一行 .jp-line；
+   layout='original'（默认）保持原谱整行、不折行，放不下时收紧间距并整行等比缩小字号；
+   layout='wrap' 时由 flex-wrap 按 .jp-m 小节折行、字号恒定。
+   openEnd 连段仍组成同段落（跨行弧线/三连音覆盖层用段内 SVG，按 offsetLeft/Top 计算几何）。
    ============================================================ */
 (function () {
   'use strict';
@@ -551,6 +555,40 @@
     return { x: x, y: y };
   }
 
+  /** 向上找最近的 .jp-line 谱行容器（延音弧按视觉行拆分时定位行范围） */
+  function closestJpLine(node) {
+    var cur = node;
+    while (cur) {
+      if (cur.className && (' ' + cur.className + ' ').indexOf(' jp-line ') >= 0) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  /** 音符所在视觉行的实际边界（相对 para.el 的 left/right）。
+   *  flex-wrap 折行后，同一 .jp-line 可能占多行；按直接子项（.jp-m/.jp-bar）的 offsetTop 分组，
+   *  取同一行子项的最小左缘与最大右缘——跨行延音弧的前半段收在第一个音符所在行的行末，
+   *  后半段从第二个音符所在行的行首起，而不是一律画到段落容器右缘/左缘（未占满行时会偏）。 */
+  function rowBoundsOf(noteDig, paraEl) {
+    var lineEl = closestJpLine(noteDig);
+    if (!lineEl) return null;
+    var direct = noteDig;
+    while (direct && direct.parentNode !== lineEl) direct = direct.parentNode;
+    if (!direct) return null;
+    var top = direct.offsetTop;
+    var left = Infinity, right = -Infinity;
+    var kids = lineEl.children;
+    for (var i = 0; i < kids.length; i++) {
+      var c = kids[i];
+      if (Math.abs(c.offsetTop - top) > 2) continue;
+      var p = posRel(c, paraEl);
+      if (p.x < left) left = p.x;
+      if (p.x + c.offsetWidth > right) right = p.x + c.offsetWidth;
+    }
+    if (left === Infinity) return null;
+    return { left: left, right: right };
+  }
+
   function drawOverlay(para) {
     var svg = para.svg;
     if (!svg || !para.overlays.length) return;
@@ -590,11 +628,15 @@
           addArc('M' + ax + ',' + yA + ' Q' + (ax + bx) / 2 + ',' +
             (Math.max(aBot, bBot) + 0.62 * em) + ' ' + bx + ',' + yB);
         } else if (Math.abs(bTop - aTop) > 0.55 * em) {
-          // 跨行连音线（flex 换行）：按乐谱记法拆两段——前半段到行末 + 后半段从行首起，
-          // 避免一条弧斜跨两行文字
+          // 跨行连音线（flex 换行）：按乐谱记法拆两段——前半段到 A 所在视觉行的行末，
+          // 后半段从 B 所在视觉行的行首起，避免一条弧斜跨两行文字；
+          // 行末/行首取该视觉行实际子项的左右边界（折行未占满整行 / 段落带左侧标签槽时不再偏）
           var yA2 = aTop - 0.24 * em, yB2 = bTop - 0.24 * em;
-          var xr = (para.el.clientWidth || w) - 0.2 * em;
-          var xl = 0.2 * em;
+          var ba = rowBoundsOf(A.dig, para.el), bb = rowBoundsOf(B.dig, para.el);
+          var xr = (ba ? ba.right : (para.el.clientWidth || w)) - 0.12 * em;
+          if (xr < ax + 0.25 * em) xr = ax + 0.25 * em; // 弧线不允许往回画
+          var xl = (bb ? bb.left : 0) + 0.2 * em;
+          if (xl > bx - 0.25 * em) xl = Math.max(0, bx - 0.25 * em);
           addArc('M' + ax + ',' + yA2 + ' Q' + (ax + xr) / 2 + ',' + (yA2 - 0.5 * em) +
             ' ' + xr + ',' + yA2);
           addArc('M' + xl + ',' + yB2 + ' Q' + (xl + bx) / 2 + ',' + (yB2 - 0.5 * em) +
@@ -635,7 +677,9 @@
     var ed = pickEdition(data, opts.edition || 'blue');
     if (!ed) return null;
 
-    var root = el('div', 'jp-score');
+    var layout = opts.layout === 'wrap' ? 'wrap' : 'original';
+    var rootBaseClass = 'jp-score ' + (layout === 'original' ? 'jp-layout-original' : 'jp-layout-wrap');
+    var root = el('div', rootBaseClass);
 
     var chordMode = (opts.chordMode && CHORD_MODES[opts.chordMode]) ? opts.chordMode : 'full';
 
@@ -898,10 +942,43 @@
       return rows;
     }
 
-    /** 谱行布局：小节级折行 + 全曲恒定字号（不再逐行写 font-size）。
-     *  1) 批量复位上一轮的 --jp-k 与横滑标记；
-     *  2) 单个小节宽于行宽的行 → 标 .jp-line-scroll 横向可滑（绝不为塞进一行而压字）；
-     *  3) 寡行兜底：折行后末行只剩 1 小节时，按 .66 → .6 → .56 收紧该行 --jp-k 尝试收回一行。
+    /** 原谱整行排列：一个系统固定一行（不折行），超宽时先收紧 --jp-k，
+     *  再整行等比缩小字号（--jp-fs 写到 .jp-line 上，子元素 em 随之缩放）。 */
+    function fitOriginal(lines) {
+      // 1) 批量读宽度，筛出超宽行
+      var over = [];
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i], lw = ln.clientWidth;
+        if (lw && ln.scrollWidth > lw + 0.5) over.push({ line: ln, w: lw });
+      }
+      if (!over.length) return false;
+      // 2) 先收紧行内间距（只写）
+      for (var a = 0; a < over.length; a++) over[a].line.style.setProperty('--jp-k', '0.66');
+      // 3) 收紧后仍超宽的行计算目标字号（批量读 → 批量写）
+      var baseFs = parseFloat(win.getComputedStyle(root).fontSize) || 18;
+      var need = [];
+      for (var b = 0; b < over.length; b++) {
+        var o = over[b], cw = o.line.scrollWidth;
+        if (cw > o.w + 0.5) need.push({ line: o.line, w: o.w, fs: baseFs * (o.w / cw) });
+      }
+      for (var w1 = 0; w1 < need.length; w1++) need[w1].line.style.setProperty('--jp-fs', need[w1].fs + 'px');
+      // 4) 最多校验 2 轮（同样先读完再统一写）
+      for (var pass = 0; pass < 2 && need.length; pass++) {
+        var next = [];
+        for (var r = 0; r < need.length; r++) {
+          var n = need[r], cw2 = n.line.scrollWidth;
+          if (cw2 > n.w + 0.5) { n.fs = n.fs * (n.w / cw2); next.push(n); }
+        }
+        if (!next.length) break;
+        for (var w2 = 0; w2 < next.length; w2++) next[w2].line.style.setProperty('--jp-fs', next[w2].fs + 'px');
+        need = next;
+      }
+      return true;
+    }
+
+    /** 谱行布局：按 layout 分派到「原谱整行（整行缩放）」或「自动折行 + 恒定字号」。
+     *  wrap 模式：1) 复位 --jp-k / 横滑标记；2) 单个小节超宽 → .jp-line-scroll 横滑；
+     *  3) 寡行兜底：折行后末行只剩 1 小节时按 .66 → .6 → .56 收紧 --jp-k 尝试收回一行。
      *  返回是否改动了布局（调用方据此重画延音弧/三连音覆盖层）。 */
     function fitAll(force) {
       var w0 = root.clientWidth;
@@ -918,9 +995,11 @@
       for (var r = 0; r < lines.length; r++) {
         var ln = lines[r];
         if (ln.style.getPropertyValue('--jp-k')) ln.style.removeProperty('--jp-k');
+        if (ln.style.getPropertyValue('--jp-fs')) ln.style.removeProperty('--jp-fs');
         if (ln.style.fontSize) ln.style.fontSize = '';
         ln.classList.remove('jp-line-scroll');
       }
+      if (layout === 'original') return fitOriginal(lines);
       var changed = false;
       // 2) 单个小节超宽 → 该行横向可滑
       for (var a = 0; a < lines.length; a++) {
@@ -977,7 +1056,7 @@
       if (avail <= 0) return;
       var contentH = root.offsetHeight - curPadTop - basePadBottom;
       var fits = contentH > 0 && (contentH + basePadTop + basePadBottom <= avail + 1);
-      var wantClass = fits ? 'jp-score jp-page-center' : 'jp-score';
+      var wantClass = fits ? rootBaseClass + ' jp-page-center' : rootBaseClass;
       if (root.className !== wantClass) root.className = wantClass;
       var wantTop = fits ? Math.round((avail - contentH) / 2) : basePadTop;
       if (wantTop < basePadTop) wantTop = basePadTop;

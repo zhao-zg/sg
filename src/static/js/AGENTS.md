@@ -42,7 +42,7 @@ All frontend logic. Pure vanilla JS, IIFE pattern, no bundler, no framework. Pri
 | `window.CXSpeech` | `speech.js` | TTS engine (NativeTTS / Web Speech) |
 | `window.CXDevConsole` | `dev-console.js` | Dev log panel |
 | `window.CXResourcePack` | `resource-pack.js` | Thin wrapper → `SongResources.showDialog()` |
-| `window.CXJianpu` | `jianpu-renderer.js` | 简谱渲染：`render(container, data, opts) → {el, refresh, destroy}`，`opts.chordMode` = `full`（默认原谱）\| `easy`（简化三和弦）\| `capo`（简单指法：自动转 C/G 调指法 + 变调夹提示）\| `off`（隐藏）；`hasEdition(data)`、`hasChords(data)`、`transformChord(raw, mode, ctx)`、`buildCapoCtx(data, meta)`（纯函数，单测 `tests/jianpu-chords.test.js`）。数据源 `src/static/jianpu/{letter}/{stem}.json` + `index.json`（{all} 可用性，随 App 打包；song-app.js 内 `_renderJianpuView` 渲染，简谱视图无蓝/白切换；和弦偏好 localStorage `sg_chord_mode`，入口：页头和弦档位胶囊 → 「简谱显示」面板（`_openJianpuSettingsSheet`）与「更多」面板；同面板可切谱面字号 `sg_jp_font_size` 16/18/20px 与行距 `sg_jp_density` comfort/compact；简版纸面 `--jp-sheet`，另有进度轨/回顶/切歌歌名条/加载骨架） |
+| `window.CXJianpu` | `jianpu-renderer.js` | 简谱渲染：`render(container, data, opts) → {el, refresh, destroy}`，`opts.chordMode` = `full`（默认原谱）\| `easy`（简化三和弦）\| `capo`（简单指法：自动转 C/G 调指法 + 变调夹提示）\| `off`（隐藏）；`hasEdition(data)`、`hasChords(data)`、`transformChord(raw, mode, ctx)`、`buildCapoCtx(data, meta)`（纯函数，单测 `tests/jianpu-chords.test.js`）。数据源 `src/static/jianpu/{letter}/{stem}.json` + `index.json`（{all} 可用性，随 App 打包；song-app.js 内 `_renderJianpuView` 渲染，简谱视图无蓝/白切换；和弦偏好 localStorage `sg_chord_mode`，入口：页头和弦档位胶囊 → 「简谱显示」面板（`_openJianpuSettingsSheet`）与「更多」面板；同面板可切谱面字号 `sg_jp_font_size` 16/18/20px 与行距 `sg_jp_density` comfort/compact；简版纸面 `--jp-sheet`，另有进度轨/回顶/加载骨架） |
 
 ## DIALOG PATTERN — ALWAYS USE openDialog FIRST
 
