@@ -103,7 +103,7 @@ async function openCatAndSong(page, catName, pathSuffix) {
     assert('切到生成：.jp-ch 来自生成和弦（含 Bb7）', textGen.includes('Bb7'), 'sample=' + textGen.slice(0, 14).join(','));
     const scrollAfter = await slot.evaluate((el) => el.scrollTop);
     record('切换保留滚动位置', { ok: Math.abs(scrollAfter - scrollBefore) <= 120, msg: `before=${scrollBefore} after=${scrollAfter}` });
-    await page.screenshot({ path: path.join(__dirname, 'ui_gen_314.png') });
+    await page.screenshot({ path: path.join(__dirname, '..', '.temp', 'ui_gen_314.png') });
     // 切回自动 → 原谱
     await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="auto"]').click();
     await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="print"]', { timeout: 5000 });
@@ -156,7 +156,7 @@ async function openCatAndSong(page, catName, pathSuffix) {
     await page.waitForTimeout(300);
     await page.locator('#sgJpSetClose').click();
     await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(__dirname, 'ui_gen_biye001.png') });
+    await page.screenshot({ path: path.join(__dirname, '..', '.temp', 'ui_gen_biye001.png') });
 
     // ── 4. xuanji/12_05 可疑原谱 → 自动生成保底 + 可看原谱 ──
     await openCatAndSong(page, '唱诗人选辑', '/12_05.pdf');
@@ -221,7 +221,7 @@ async function openCatAndSong(page, catName, pathSuffix) {
     if (fails.length) { console.log(JSON.stringify(fails, null, 1)); process.exitCode = 1; }
   } catch (e) {
     console.error('ABORTED:', e && e.stack || e);
-    try { await page.screenshot({ path: path.join(__dirname, 'ui_fail.png') }); console.error('screenshot .temp/ui_fail.png'); } catch (_) {}
+    try { await page.screenshot({ path: path.join(__dirname, '..', '.temp', 'ui_fail.png') }); console.error('screenshot .temp/ui_fail.png'); } catch (_) {}
     console.error('pageErrors:', pageErrors.slice(0, 5));
     console.error('consoleErrors:', consoleErrors.slice(0, 8));
     console.error('badResp:', badResp.slice(0, 8));
