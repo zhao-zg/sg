@@ -1,0 +1,5266 @@
+{
+ "pdf": "resource\\white\\xinshi\\新詩_新歌_2022.pdf",
+ "pdf_md5": "02855406caf3dafa75e84f896641a829",
+ "pages": 783,
+ "divider_pages": [
+  6,
+  132,
+  307,
+  482
+ ],
+ "generated": "2026-12-21 21:32:00",
+ "items": {
+  "q/-10": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "-10",
+   "title": "感谢有你同行",
+   "srcPage": 599,
+   "section": "其他",
+   "tocNo": "221",
+   "how": "toc",
+   "editions": [
+    600,
+    601,
+    599
+   ],
+   "status": "ok",
+   "notes": 96,
+   "chords": 34,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 96,
+    "chords": 34
+   },
+   "splitPdf": "resource/white/xs_split/q/-10.pdf",
+   "splitMd5": "9f7fe94cfccadc3a004911fdd917c1db"
+  },
+  "q/-6": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "-6",
+   "title": "回归主自己",
+   "srcPage": 84,
+   "section": "红本",
+   "tocNo": "049",
+   "how": "toc",
+   "editions": [
+    84
+   ],
+   "status": "ok",
+   "notes": 69,
+   "chords": 18,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 69,
+    "chords": 18
+   },
+   "splitPdf": "resource/white/xs_split/q/-6.pdf",
+   "splitMd5": "cb957460f5e519e12429834b3477a1ff"
+  },
+  "q/001": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "001",
+   "title": "神就是爱",
+   "srcPage": 100,
+   "section": "红本",
+   "tocNo": "059",
+   "how": "toc",
+   "editions": [
+    100,
+    101
+   ],
+   "status": "ok",
+   "notes": 139,
+   "chords": 39,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.971
+   },
+   "splitPdf": "resource/white/xs_split/q/001.pdf",
+   "splitMd5": "1f14eab0b3a75d5e8dbb0029fe10752d"
+  },
+  "q/003": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "003",
+   "title": "遇见你们",
+   "srcPage": 470,
+   "section": "新歌颂咏",
+   "tocNo": "120",
+   "how": "toc",
+   "editions": [
+    470
+   ],
+   "status": "ok",
+   "notes": 150,
+   "chords": 33,
+   "editionKey": "B",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "B",
+   "targetKey": "C",
+   "transpose": 1,
+   "transposedChords": 33,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.973
+   },
+   "splitPdf": "resource/white/xs_split/q/003.pdf",
+   "splitMd5": "e98193fc5496d15474994b5913b94392"
+  },
+  "q/004": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "004",
+   "title": "陪我生活",
+   "srcPage": 381,
+   "section": "新歌颂咏",
+   "tocNo": "051",
+   "how": "toc",
+   "editions": [
+    381
+   ],
+   "status": "ok",
+   "notes": 56,
+   "chords": 17,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/004.pdf",
+   "splitMd5": "ac6d4a627eeb0689e31d75acf8845199"
+  },
+  "q/005": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "005",
+   "title": "第一声呼求",
+   "srcPage": 375,
+   "section": "新歌颂咏",
+   "tocNo": "045",
+   "how": "toc",
+   "editions": [
+    375
+   ],
+   "status": "ok",
+   "notes": 85,
+   "chords": 22,
+   "editionKey": null,
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": null,
+   "targetKey": "bB",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.894,
+    "no": 0.882,
+    "nou": 0.859
+   },
+   "splitPdf": "resource/white/xs_split/q/005.pdf",
+   "splitMd5": "e0d5eb2a42f8817a58e76c5f6a5cab4e"
+  },
+  "q/006": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "006",
+   "title": "我们同来在一起",
+   "srcPage": 458,
+   "section": "新歌颂咏",
+   "tocNo": "110",
+   "how": "toc",
+   "editions": [
+    458
+   ],
+   "status": "ok",
+   "notes": 103,
+   "chords": 26,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/006.pdf",
+   "splitMd5": "3e4d11fbdee417231b503230bfe23644"
+  },
+  "q/007": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "007",
+   "title": "我们是一家人",
+   "srcPage": 342,
+   "section": "新歌颂咏",
+   "tocNo": "022",
+   "how": "toc",
+   "editions": [
+    76,
+    342
+   ],
+   "status": "ok",
+   "notes": 128,
+   "chords": 18,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.977,
+    "no": 0.977,
+    "nou": 0.977
+   },
+   "splitPdf": "resource/white/xs_split/q/007.pdf",
+   "splitMd5": "3228926cef5613e49c48d4ebfdc8fa91"
+  },
+  "q/010": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "010",
+   "title": "信的故事",
+   "srcPage": 384,
+   "section": "新歌颂咏",
+   "tocNo": "054",
+   "how": "toc",
+   "editions": [
+    384,
+    385
+   ],
+   "status": "ok",
+   "notes": 81,
+   "chords": 18,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "E",
+   "transpose": 2,
+   "transposedChords": 18,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/010.pdf",
+   "splitMd5": "ef59a5c63b68144e137f1dea2651ed4c"
+  },
+  "q/011": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "011",
+   "title": "只要借着信",
+   "srcPage": 409,
+   "section": "新歌颂咏",
+   "tocNo": "072",
+   "how": "toc",
+   "editions": [
+    409
+   ],
+   "status": "ok",
+   "notes": 67,
+   "chords": 24,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/011.pdf",
+   "splitMd5": "9e20aae8bb7a979ff24fbfce78b2d9f6"
+  },
+  "q/012": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "012",
+   "title": "大好信息",
+   "srcPage": 369,
+   "section": "新歌颂咏",
+   "tocNo": "040",
+   "how": "toc",
+   "editions": [
+    369
+   ],
+   "status": "ok",
+   "notes": 67,
+   "chords": 14,
+   "editionKey": "A",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "A",
+   "transpose": 2,
+   "transposedChords": 14,
+   "match": {
+    "n": 0.985,
+    "no": 0.97,
+    "nou": 0.97
+   },
+   "splitPdf": "resource/white/xs_split/q/012.pdf",
+   "splitMd5": "7c621138ca6c92cb6e0bcf0c6209bfbb"
+  },
+  "q/013": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "013",
+   "title": "爱使我们相聚一起",
+   "srcPage": 336,
+   "section": "新歌颂咏",
+   "tocNo": "018",
+   "how": "toc",
+   "editions": [
+    336
+   ],
+   "status": "ok",
+   "notes": 110,
+   "chords": 34,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "C",
+   "transpose": 5,
+   "transposedChords": 34,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/013.pdf",
+   "splitMd5": "42e5718936c39a324e7204fca6ca904b"
+  },
+  "q/015": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "015",
+   "title": "活神的家",
+   "srcPage": 468,
+   "section": "新歌颂咏",
+   "tocNo": "118",
+   "how": "toc",
+   "editions": [
+    468
+   ],
+   "status": "ok",
+   "notes": 56,
+   "chords": 16,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.964,
+    "no": 0.964,
+    "nou": 0.964
+   },
+   "splitPdf": "resource/white/xs_split/q/015.pdf",
+   "splitMd5": "bfb3d4c8855b608040195b801f729321"
+  },
+  "q/021": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "021",
+   "title": "箭之歌",
+   "srcPage": 474,
+   "section": "新歌颂咏",
+   "tocNo": "124",
+   "how": "toc",
+   "editions": [
+    474
+   ],
+   "status": "ok",
+   "notes": 91,
+   "chords": 21,
+   "editionKey": "A",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "A",
+   "transpose": 2,
+   "transposedChords": 21,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/021.pdf",
+   "splitMd5": "d281de0c928497170ada2bf2c468499c"
+  },
+  "q/025": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "025",
+   "title": "生命树",
+   "srcPage": 425,
+   "section": "新歌颂咏",
+   "tocNo": "083",
+   "how": "toc",
+   "editions": [
+    425
+   ],
+   "status": "ok",
+   "notes": 73,
+   "chords": 30,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/025.pdf",
+   "splitMd5": "51cffe03c6c55fdd92b595cf7be2f218"
+  },
+  "q/027": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "027",
+   "title": "爱弟兄",
+   "srcPage": 471,
+   "section": "新歌颂咏",
+   "tocNo": "121",
+   "how": "toc",
+   "editions": [
+    471
+   ],
+   "status": "ok",
+   "notes": 141,
+   "chords": 59,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/027.pdf",
+   "splitMd5": "293624f8d560aea969b61cdeb0abeaac"
+  },
+  "q/028": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "028",
+   "title": "神永远的计划",
+   "srcPage": 462,
+   "section": "新歌颂咏",
+   "tocNo": "114",
+   "how": "toc",
+   "editions": [
+    462
+   ],
+   "status": "ok",
+   "notes": 85,
+   "chords": 31,
+   "editionKey": "A",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "A",
+   "transpose": 2,
+   "transposedChords": 31,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/028.pdf",
+   "splitMd5": "a3aba2e8b0f5d493d8fbbaa015a042b0"
+  },
+  "q/030": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "030",
+   "title": "国度的基因",
+   "srcPage": 461,
+   "section": "新歌颂咏",
+   "tocNo": "113",
+   "how": "toc",
+   "editions": [
+    461
+   ],
+   "status": "ok",
+   "notes": 73,
+   "chords": 17,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/030.pdf",
+   "splitMd5": "5aea764bf351b87e562cab18250365c5"
+  },
+  "q/031": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "031",
+   "title": "欢迎你",
+   "srcPage": 7,
+   "section": "红本",
+   "tocNo": "001",
+   "how": "toc",
+   "editions": [
+    7,
+    8,
+    243
+   ],
+   "status": "ok",
+   "notes": 112,
+   "chords": 29,
+   "editionKey": "E",
+   "capo": true,
+   "shapeKey": "C",
+   "chordKey": "C",
+   "targetKey": "bE",
+   "transpose": 3,
+   "transposedChords": 29,
+   "match": {
+    "n": 0.991,
+    "no": 0.982,
+    "nou": 0.982
+   },
+   "splitPdf": "resource/white/xs_split/q/031.pdf",
+   "splitMd5": "9204730cfdf6971a81e8b9c0b63b6d82"
+  },
+  "q/032": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "032",
+   "title": "在你爱中",
+   "srcPage": 689,
+   "section": "其他",
+   "tocNo": "287",
+   "how": "toc",
+   "editions": [
+    689,
+    690
+   ],
+   "status": "ok",
+   "notes": 99,
+   "chords": 32,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.99
+   },
+   "splitPdf": "resource/white/xs_split/q/032.pdf",
+   "splitMd5": "caae78a5bdaf5967095c4484a1de5cf2"
+  },
+  "q/034": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "034",
+   "title": "神的国显在人间",
+   "srcPage": 459,
+   "section": "新歌颂咏",
+   "tocNo": "111",
+   "how": "toc",
+   "editions": [
+    459
+   ],
+   "status": "ok",
+   "notes": 66,
+   "chords": 31,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.955,
+    "nou": 0.939
+   },
+   "splitPdf": "resource/white/xs_split/q/034.pdf",
+   "splitMd5": "35c69d63575d211493c57d78c67e0c7a"
+  },
+  "q/035": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "035",
+   "title": "真神是我耶稣",
+   "srcPage": 199,
+   "section": "蓝本",
+   "tocNo": "036",
+   "how": "toc",
+   "editions": [
+    199
+   ],
+   "status": "ok",
+   "notes": 94,
+   "chords": 23,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.979
+   },
+   "splitPdf": "resource/white/xs_split/q/035.pdf",
+   "splitMd5": "99b89f86904edd19d725de4e54f7f712"
+  },
+  "q/036": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "036",
+   "title": "一个爱的名字",
+   "srcPage": 571,
+   "section": "其他",
+   "tocNo": "202",
+   "how": "toc",
+   "editions": [
+    571,
+    572
+   ],
+   "status": "ok",
+   "notes": 107,
+   "chords": 29,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "A",
+   "chordKey": "A",
+   "targetKey": "bE",
+   "transpose": 6,
+   "transposedChords": 29,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/036.pdf",
+   "splitMd5": "c7a4154e8224eebb98810436e71d390b"
+  },
+  "q/037": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "037",
+   "title": "单纯的信托",
+   "srcPage": 49,
+   "section": "红本",
+   "tocNo": "025",
+   "how": "toc",
+   "editions": [
+    49,
+    50
+   ],
+   "status": "ok",
+   "notes": 48,
+   "chords": 17,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/037.pdf",
+   "splitMd5": "26e5613c35a31d200316d62dd3cc7787"
+  },
+  "q/038": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "038",
+   "title": "朋友们让我们一同来",
+   "srcPage": 292,
+   "section": "蓝本",
+   "tocNo": "087",
+   "how": "toc",
+   "editions": [
+    292
+   ],
+   "status": "ok",
+   "notes": 61,
+   "chords": 13,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/038.pdf",
+   "splitMd5": "efd6ec0d791b4a32cd34bdfe74504aa3"
+  },
+  "q/039": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "039",
+   "title": "芦苇之歌",
+   "srcPage": 291,
+   "section": "蓝本",
+   "tocNo": "086",
+   "how": "toc",
+   "editions": [
+    291
+   ],
+   "status": "ok",
+   "notes": 148,
+   "chords": 39,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.993,
+    "no": 0.986,
+    "nou": 0.973
+   },
+   "splitPdf": "resource/white/xs_split/q/039.pdf",
+   "splitMd5": "4b9f43cb6b3987723b52d5db6ac8cea6"
+  },
+  "q/040": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "040",
+   "title": "不能震动的国",
+   "srcPage": 407,
+   "section": "新歌颂咏",
+   "tocNo": "070",
+   "how": "toc",
+   "editions": [
+    407
+   ],
+   "status": "ok",
+   "notes": 100,
+   "chords": 45,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": "D",
+   "transpose": 5,
+   "transposedChords": 45,
+   "match": {
+    "n": 0.98,
+    "no": 0.97,
+    "nou": 0.97
+   },
+   "splitPdf": "resource/white/xs_split/q/040.pdf",
+   "splitMd5": "7e71dc199d299f204bd4af20268eeebd"
+  },
+  "q/041": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "041",
+   "title": "我深知你是我惟一所爱",
+   "srcPage": 97,
+   "section": "红本",
+   "tocNo": "057",
+   "how": "toc",
+   "editions": [
+    97,
+    98
+   ],
+   "status": "ok",
+   "notes": 146,
+   "chords": 42,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/041.pdf",
+   "splitMd5": "315126c1309bc2619ff0eaf83a019957"
+  },
+  "q/042": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "042",
+   "title": "属天的家乡",
+   "srcPage": 34,
+   "section": "红本",
+   "tocNo": "016",
+   "how": "toc",
+   "editions": [
+    34
+   ],
+   "status": "ok",
+   "notes": 118,
+   "chords": 30,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/042.pdf",
+   "splitMd5": "4391ec79771af671a7a2ad78ff874fde"
+  },
+  "q/046": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "046",
+   "title": "新耶路撒冷--永远的伯特利",
+   "srcPage": 62,
+   "section": "红本",
+   "tocNo": "035",
+   "how": "toc",
+   "editions": [
+    62,
+    63
+   ],
+   "status": "ok",
+   "notes": 118,
+   "chords": 35,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/046.pdf",
+   "splitMd5": "a5143848b0f9a3db1222562e7d818854"
+  },
+  "q/047": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "047",
+   "title": "活在真理世界",
+   "srcPage": 472,
+   "section": "新歌颂咏",
+   "tocNo": "122",
+   "how": "toc",
+   "editions": [
+    472
+   ],
+   "status": "ok",
+   "notes": 123,
+   "chords": 34,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 34,
+   "match": {
+    "n": 1.0,
+    "no": 0.992,
+    "nou": 0.992
+   },
+   "splitPdf": "resource/white/xs_split/q/047.pdf",
+   "splitMd5": "34b62f5f017fb1dabce74488611972c0"
+  },
+  "q/048": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "048",
+   "title": "祂是耶稣",
+   "srcPage": 408,
+   "section": "新歌颂咏",
+   "tocNo": "071",
+   "how": "toc",
+   "editions": [
+    408
+   ],
+   "status": "ok",
+   "notes": 142,
+   "chords": 36,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/048.pdf",
+   "splitMd5": "300ca7b68be02c267e5e4ea0383fb530"
+  },
+  "q/049": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "049",
+   "title": "祂来过",
+   "srcPage": 12,
+   "section": "红本",
+   "tocNo": "003",
+   "how": "toc",
+   "editions": [
+    12,
+    13
+   ],
+   "status": "ok",
+   "notes": 89,
+   "chords": 22,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.989,
+    "nou": 0.989
+   },
+   "splitPdf": "resource/white/xs_split/q/049.pdf",
+   "splitMd5": "bdc70de576fd6c51302ddc3a3b0a1496"
+  },
+  "q/052": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "052",
+   "title": "清晨的日光",
+   "srcPage": 370,
+   "section": "新歌颂咏",
+   "tocNo": "041",
+   "how": "toc",
+   "editions": [
+    370,
+    371
+   ],
+   "status": "ok",
+   "notes": 104,
+   "chords": 23,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "G",
+   "transpose": 2,
+   "transposedChords": 23,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/052.pdf",
+   "splitMd5": "2f9b45f73d6657db111dd0dcba7ca108"
+  },
+  "q/054": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "054",
+   "title": "为着主的再来-奉献的祷告",
+   "srcPage": 569,
+   "section": "其他",
+   "tocNo": "201",
+   "how": "toc",
+   "editions": [
+    569,
+    570
+   ],
+   "status": "ok",
+   "notes": 71,
+   "chords": 26,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/054.pdf",
+   "splitMd5": "262de98c736433deca0d65de8aaaf406"
+  },
+  "q/055": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "055",
+   "title": "呼求耶稣必得救",
+   "srcPage": 403,
+   "section": "新歌颂咏",
+   "tocNo": "067",
+   "how": "toc",
+   "editions": [
+    403,
+    404
+   ],
+   "status": "ok",
+   "notes": 100,
+   "chords": 25,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/055.pdf",
+   "splitMd5": "9ea4f36cc39f97a764b054cdafa294e9"
+  },
+  "q/058": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "058",
+   "title": "我追求生命",
+   "srcPage": 373,
+   "section": "新歌颂咏",
+   "tocNo": "043",
+   "how": "toc",
+   "editions": [
+    373
+   ],
+   "status": "ok",
+   "notes": 92,
+   "chords": 31,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 31,
+   "match": {
+    "n": 0.989,
+    "no": 0.87,
+    "nou": 0.87
+   },
+   "splitPdf": "resource/white/xs_split/q/058.pdf",
+   "splitMd5": "340e8e1af079fb441f504c787f78954c"
+  },
+  "q/059": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "059",
+   "title": "主到我这里来",
+   "srcPage": 416,
+   "section": "新歌颂咏",
+   "tocNo": "077",
+   "how": "toc",
+   "editions": [
+    416,
+    417
+   ],
+   "status": "ok",
+   "notes": 98,
+   "chords": 24,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "bE",
+   "transpose": -2,
+   "transposedChords": 24,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/059.pdf",
+   "splitMd5": "ea31e547a4f32ea12ff8ee0dbecfd6da"
+  },
+  "q/061": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "061",
+   "title": "我们到神家里来",
+   "srcPage": 341,
+   "section": "新歌颂咏",
+   "tocNo": "021",
+   "how": "toc",
+   "editions": [
+    341
+   ],
+   "status": "ok",
+   "notes": 91,
+   "chords": 24,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/061.pdf",
+   "splitMd5": "02ed7b98355532e7f52a4aac13e04ab1"
+  },
+  "q/062": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "062",
+   "title": "这是我",
+   "srcPage": 396,
+   "section": "新歌颂咏",
+   "tocNo": "061",
+   "how": "toc",
+   "editions": [
+    396
+   ],
+   "status": "ok",
+   "notes": 100,
+   "chords": 27,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.98,
+    "nou": 0.98
+   },
+   "splitPdf": "resource/white/xs_split/q/062.pdf",
+   "splitMd5": "55fd3b430a22904ceb84b5cc6aa644e0"
+  },
+  "q/063": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "063",
+   "title": "相调再相调",
+   "srcPage": 9,
+   "section": "红本",
+   "tocNo": "002",
+   "how": "toc",
+   "editions": [
+    9,
+    10,
+    11
+   ],
+   "status": "ok",
+   "notes": 97,
+   "chords": 39,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "C",
+   "transpose": 5,
+   "transposedChords": 39,
+   "match": {
+    "n": 1.0,
+    "no": 0.99,
+    "nou": 0.99
+   },
+   "splitPdf": "resource/white/xs_split/q/063.pdf",
+   "splitMd5": "58b6df4e36e12b203cf5e357e4208515"
+  },
+  "q/068": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "068",
+   "title": "涌流之三一神的目的地",
+   "srcPage": 73,
+   "section": "红本",
+   "tocNo": "041",
+   "how": "toc",
+   "editions": [
+    73
+   ],
+   "status": "ok",
+   "notes": 123,
+   "chords": 33,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "F",
+   "transpose": -2,
+   "transposedChords": 33,
+   "match": {
+    "n": 1.0,
+    "no": 0.992,
+    "nou": 0.992
+   },
+   "splitPdf": "resource/white/xs_split/q/068.pdf",
+   "splitMd5": "48474a7037b81a0533d5728e78b9360b"
+  },
+  "q/071": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "071",
+   "title": "主阿我肯",
+   "srcPage": 45,
+   "section": "红本",
+   "tocNo": "023",
+   "how": "toc",
+   "editions": [
+    45,
+    46
+   ],
+   "status": "ok",
+   "notes": 127,
+   "chords": 32,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.992,
+    "no": 0.992,
+    "nou": 0.953
+   },
+   "splitPdf": "resource/white/xs_split/q/071.pdf",
+   "splitMd5": "89b964297b5b94062dbc04ded2d674d3"
+  },
+  "q/072": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "072",
+   "title": "一件美事",
+   "srcPage": 32,
+   "section": "红本",
+   "tocNo": "015",
+   "how": "toc",
+   "editions": [
+    32,
+    33
+   ],
+   "status": "ok",
+   "notes": 108,
+   "chords": 37,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.963
+   },
+   "splitPdf": "resource/white/xs_split/q/072.pdf",
+   "splitMd5": "b020d46f3f79881ecfc9fc80d5cd2873"
+  },
+  "q/076": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "076",
+   "title": "是耶稣",
+   "srcPage": 397,
+   "section": "新歌颂咏",
+   "tocNo": "062",
+   "how": "toc",
+   "editions": [
+    397
+   ],
+   "status": "ok",
+   "notes": 120,
+   "chords": 32,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/076.pdf",
+   "splitMd5": "351e0fa668bf783ebea6d3ab66536b10"
+  },
+  "q/077": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "077",
+   "title": "永远的锡安山",
+   "srcPage": 68,
+   "section": "红本",
+   "tocNo": "038",
+   "how": "toc",
+   "editions": [
+    68,
+    69
+   ],
+   "status": "ok",
+   "notes": 95,
+   "chords": 20,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/077.pdf",
+   "splitMd5": "99f79baf4ea9fb154f1172ba7e49969c"
+  },
+  "q/085": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "085",
+   "title": "欢乐赞美主",
+   "srcPage": 575,
+   "section": "其他",
+   "tocNo": "204",
+   "how": "toc",
+   "editions": [
+    575
+   ],
+   "status": "ok",
+   "notes": 98,
+   "chords": 34,
+   "editionKey": "B",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "B",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.98
+   },
+   "splitPdf": "resource/white/xs_split/q/085.pdf",
+   "splitMd5": "bad8aff843e17182b06ccfac1450b28f"
+  },
+  "q/088": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "088",
+   "title": "繁茂复活的春天",
+   "srcPage": 14,
+   "section": "红本",
+   "tocNo": "004",
+   "how": "toc",
+   "editions": [
+    14,
+    15
+   ],
+   "status": "ok",
+   "notes": 135,
+   "chords": 30,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.985,
+    "no": 0.985,
+    "nou": 0.956
+   },
+   "splitPdf": "resource/white/xs_split/q/088.pdf",
+   "splitMd5": "8c732ebd255413d8e7613f7efef0de2f"
+  },
+  "q/091": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "091",
+   "title": "神今日的行动",
+   "srcPage": 80,
+   "section": "红本",
+   "tocNo": "046",
+   "how": "toc",
+   "editions": [
+    80
+   ],
+   "status": "ok",
+   "notes": 223,
+   "chords": 64,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.996,
+    "no": 0.996,
+    "nou": 0.996
+   },
+   "splitPdf": "resource/white/xs_split/q/091.pdf",
+   "splitMd5": "776fe6ecede6a69203d60087432c3526"
+  },
+  "q/092": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "092",
+   "title": "圣灵的水流",
+   "srcPage": 74,
+   "section": "红本",
+   "tocNo": "042",
+   "how": "toc",
+   "editions": [
+    74,
+    75,
+    361
+   ],
+   "status": "ok",
+   "notes": 147,
+   "chords": 29,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/092.pdf",
+   "splitMd5": "9ef4e864791a36fe100543389a790a47"
+  },
+  "q/095": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "095",
+   "title": "在召会生活里",
+   "srcPage": 114,
+   "section": "红本",
+   "tocNo": "068",
+   "how": "toc",
+   "editions": [
+    114,
+    115
+   ],
+   "status": "ok",
+   "notes": 129,
+   "chords": 38,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/095.pdf",
+   "splitMd5": "1c713f5640c927831cb7fd54fb38bfee"
+  },
+  "q/096": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "096",
+   "title": "主，你爱我何等深广",
+   "srcPage": 94,
+   "section": "红本",
+   "tocNo": "055",
+   "how": "toc",
+   "editions": [
+    94,
+    95
+   ],
+   "status": "ok",
+   "notes": 189,
+   "chords": 50,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "D",
+   "transpose": -3,
+   "transposedChords": 50,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/096.pdf",
+   "splitMd5": "5c5dae1e73d878bb3f8791f6ce5f2184"
+  },
+  "q/097": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "097",
+   "title": "新耶路撒冷-伊甸园的应验",
+   "srcPage": 58,
+   "section": "红本",
+   "tocNo": "031",
+   "how": "toc",
+   "editions": [
+    58
+   ],
+   "status": "ok",
+   "notes": 76,
+   "chords": 26,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.987
+   },
+   "splitPdf": "resource/white/xs_split/q/097.pdf",
+   "splitMd5": "59b63d79f23f6a91ffccd4b12161caa7"
+  },
+  "q/103": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "103",
+   "title": "发光如星",
+   "srcPage": 686,
+   "section": "其他",
+   "tocNo": "285",
+   "how": "toc",
+   "editions": [
+    686
+   ],
+   "status": "ok",
+   "notes": 91,
+   "chords": 23,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/103.pdf",
+   "splitMd5": "6361571dea3dcebe8364251b88bae50f"
+  },
+  "q/109": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "109",
+   "title": "如今主你就是那灵",
+   "srcPage": 445,
+   "section": "新歌颂咏",
+   "tocNo": "099",
+   "how": "toc",
+   "editions": [
+    445
+   ],
+   "status": "ok",
+   "notes": 105,
+   "chords": 20,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/109.pdf",
+   "splitMd5": "8ad28b199b9fdf3cd80ad583913f155d"
+  },
+  "q/111": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "111",
+   "title": "与主相见在清晨",
+   "srcPage": 310,
+   "section": "新歌颂咏",
+   "tocNo": "002",
+   "how": "toc",
+   "editions": [
+    310,
+    311
+   ],
+   "status": "ok",
+   "notes": 66,
+   "chords": 16,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/111.pdf",
+   "splitMd5": "733216c5feb4efe080740b4a86fb35bb"
+  },
+  "q/115": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "115",
+   "title": "锡安大道",
+   "srcPage": 646,
+   "section": "其他",
+   "tocNo": "255",
+   "how": "toc",
+   "editions": [
+    646,
+    647
+   ],
+   "status": "ok",
+   "notes": 118,
+   "chords": 38,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/115.pdf",
+   "splitMd5": "1e51f19decd5b45055a15cc01b82acd8"
+  },
+  "q/118": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "118",
+   "title": "主，我爱你逐日益深挚",
+   "srcPage": 90,
+   "section": "红本",
+   "tocNo": "053",
+   "how": "toc",
+   "editions": [
+    90,
+    91,
+    92
+   ],
+   "status": "ok",
+   "notes": 115,
+   "chords": 32,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "C",
+   "transpose": -5,
+   "transposedChords": 32,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/118.pdf",
+   "splitMd5": "452001b6932c6cece4bf4128de9ae058"
+  },
+  "q/120": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "120",
+   "title": "新耶路撒冷—三一的构成",
+   "srcPage": 70,
+   "section": "红本",
+   "tocNo": "039",
+   "how": "toc",
+   "editions": [
+    70,
+    71
+   ],
+   "status": "ok",
+   "notes": 136,
+   "chords": 32,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/120.pdf",
+   "splitMd5": "2760f1f1a66df8692bfbc6893f0a3711"
+  },
+  "q/122": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "122",
+   "title": "陈列你的死",
+   "srcPage": 465,
+   "section": "新歌颂咏",
+   "tocNo": "116",
+   "how": "toc",
+   "editions": [
+    465
+   ],
+   "status": "ok",
+   "notes": 89,
+   "chords": 33,
+   "editionKey": "C",
+   "capo": true,
+   "shapeKey": "A",
+   "chordKey": "A",
+   "targetKey": "C",
+   "transpose": 3,
+   "transposedChords": 33,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/122.pdf",
+   "splitMd5": "a19627887160bea1c4dd8bdaa6ce8a47"
+  },
+  "q/123": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "123",
+   "title": "让我伫立你背后",
+   "srcPage": 96,
+   "section": "红本",
+   "tocNo": "056",
+   "how": "toc",
+   "editions": [
+    96
+   ],
+   "status": "ok",
+   "notes": 91,
+   "chords": 25,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/123.pdf",
+   "splitMd5": "be0fa0e31b5423a821763b84e997030b"
+  },
+  "q/124": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "124",
+   "title": "佳偶的歌",
+   "srcPage": 102,
+   "section": "红本",
+   "tocNo": "060",
+   "how": "toc",
+   "editions": [
+    102
+   ],
+   "status": "ok",
+   "notes": 82,
+   "chords": 23,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.963
+   },
+   "splitPdf": "resource/white/xs_split/q/124.pdf",
+   "splitMd5": "820b6603f59913e133d6dad139effb75"
+  },
+  "q/125": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "125",
+   "title": "新耶路撒冷-终极完成的书拉密女",
+   "srcPage": 60,
+   "section": "红本",
+   "tocNo": "033",
+   "how": "toc",
+   "editions": [
+    60
+   ],
+   "status": "ok",
+   "notes": 127,
+   "chords": 43,
+   "editionKey": "E",
+   "capo": true,
+   "shapeKey": "C",
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.992,
+    "no": 0.984,
+    "nou": 0.984
+   },
+   "splitPdf": "resource/white/xs_split/q/125.pdf",
+   "splitMd5": "c92df66a0e4ea2dec1fbcc0880d43331"
+  },
+  "q/135": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "135",
+   "title": "复刻爱情",
+   "srcPage": 586,
+   "section": "其他",
+   "tocNo": "212",
+   "how": "toc",
+   "editions": [
+    586,
+    587
+   ],
+   "status": "ok",
+   "notes": 148,
+   "chords": 45,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.993,
+    "nou": 0.993
+   },
+   "splitPdf": "resource/white/xs_split/q/135.pdf",
+   "splitMd5": "df273e42deaec67f235fea3bd2fceddd"
+  },
+  "q/138": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "138",
+   "title": "永远的福乐",
+   "srcPage": 684,
+   "section": "其他",
+   "tocNo": "283",
+   "how": "toc",
+   "editions": [
+    684
+   ],
+   "status": "ok",
+   "notes": 189,
+   "chords": 49,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/138.pdf",
+   "splitMd5": "46e85a9c86e366a4013737e614fed867"
+  },
+  "q/141": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "141",
+   "title": "沉浸你爱里",
+   "srcPage": 744,
+   "section": "其他",
+   "tocNo": "318",
+   "how": "toc",
+   "editions": [
+    744
+   ],
+   "status": "ok",
+   "notes": 87,
+   "chords": 20,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/141.pdf",
+   "splitMd5": "35d46cecde9ebf2be9e2da50ef5f069c"
+  },
+  "q/143": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "143",
+   "title": "神心渴望",
+   "srcPage": 604,
+   "section": "其他",
+   "tocNo": "224",
+   "how": "toc",
+   "editions": [
+    604
+   ],
+   "status": "ok",
+   "notes": 145,
+   "chords": 52,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.993,
+    "nou": 0.986
+   },
+   "splitPdf": "resource/white/xs_split/q/143.pdf",
+   "splitMd5": "d0e4bc64a158ac45cd43ece0144b1e50"
+  },
+  "q/144": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "144",
+   "title": "欢迎你来到这美地",
+   "srcPage": 243,
+   "section": "蓝本",
+   "tocNo": "060",
+   "how": "toc",
+   "editions": [
+    243
+   ],
+   "status": "ok",
+   "notes": 101,
+   "chords": 28,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/144.pdf",
+   "splitMd5": "70f3c69e42063418041dec5ec1212a43"
+  },
+  "q/146": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "146",
+   "title": "美丽的制作",
+   "srcPage": 434,
+   "section": "新歌颂咏",
+   "tocNo": "091",
+   "how": "toc",
+   "editions": [
+    434
+   ],
+   "status": "ok",
+   "notes": 93,
+   "chords": 28,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 28,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/146.pdf",
+   "splitMd5": "e08326c34bef6dca57883687d610dae4"
+  },
+  "q/151": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "151",
+   "title": "善美的事",
+   "srcPage": 680,
+   "section": "其他",
+   "tocNo": "281",
+   "how": "toc",
+   "editions": [
+    680,
+    681
+   ],
+   "status": "ok",
+   "notes": 83,
+   "chords": 20,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/151.pdf",
+   "splitMd5": "d7b21b0d49122f74ec2eece5c544d8ab"
+  },
+  "q/151-2": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "151-2",
+   "title": "善美的事",
+   "srcPage": 680,
+   "section": "其他",
+   "tocNo": "281",
+   "how": "toc",
+   "editions": [
+    680,
+    681
+   ],
+   "status": "ok",
+   "notes": 83,
+   "chords": 20,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 83,
+    "chords": 20
+   },
+   "splitPdf": "resource/white/xs_split/q/151-2.pdf",
+   "splitMd5": "9b2788035e248a6efd60d582eb431b27"
+  },
+  "q/152": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "152",
+   "title": "爱的祝福",
+   "srcPage": 679,
+   "section": "其他",
+   "tocNo": "280",
+   "how": "toc",
+   "editions": [
+    679
+   ],
+   "status": "ok",
+   "notes": 157,
+   "chords": 50,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/152.pdf",
+   "splitMd5": "827e49c743d8755dd5340e9bca828e3a"
+  },
+  "q/153": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "153",
+   "title": "又是全新的一天",
+   "srcPage": 682,
+   "section": "其他",
+   "tocNo": "282",
+   "how": "toc",
+   "editions": [
+    682,
+    683
+   ],
+   "status": "ok",
+   "notes": 174,
+   "chords": 24,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/153.pdf",
+   "splitMd5": "d467108fde0a99ad9a0440af9a66c0a3"
+  },
+  "q/161": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "161",
+   "title": "新耶路撒冷-基督身体建造的终极完成",
+   "srcPage": 66,
+   "section": "红本",
+   "tocNo": "037",
+   "how": "toc",
+   "editions": [
+    66,
+    67
+   ],
+   "status": "ok",
+   "notes": 137,
+   "chords": 44,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/161.pdf",
+   "splitMd5": "d0cc7129808a2d4f39f1d47d053953a1"
+  },
+  "q/162": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "162",
+   "title": "担负终极责任迎接主回来",
+   "srcPage": 490,
+   "section": "其他",
+   "tocNo": "",
+   "how": "unnumbered_fallback",
+   "editions": [
+    490
+   ],
+   "status": "ok",
+   "notes": 103,
+   "chords": 34,
+   "editionKey": null,
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": null,
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/162.pdf",
+   "splitMd5": "cadd1b16989a62550117b9be196aa59f"
+  },
+  "q/163": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "163",
+   "title": "新耶路撒冷—神恩典的展示",
+   "srcPage": 61,
+   "section": "红本",
+   "tocNo": "034",
+   "how": "toc",
+   "editions": [
+    61
+   ],
+   "status": "ok",
+   "notes": 100,
+   "chords": 32,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/163.pdf",
+   "splitMd5": "8f1326c8357e847cbb61ef0115acf2c4"
+  },
+  "q/164": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "164",
+   "title": "甲主作伙行",
+   "srcPage": 93,
+   "section": "红本",
+   "tocNo": "054",
+   "how": "toc",
+   "editions": [
+    93
+   ],
+   "status": "ok",
+   "notes": 121,
+   "chords": 29,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 29,
+   "match": {
+    "n": 0.967,
+    "no": 0.967,
+    "nou": 0.942
+   },
+   "splitPdf": "resource/white/xs_split/q/164.pdf",
+   "splitMd5": "c5a697b3e6793720c160f00999a1274c"
+  },
+  "q/169": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "169",
+   "title": "圣灵的水流",
+   "srcPage": 361,
+   "section": "新歌颂咏",
+   "tocNo": "034",
+   "how": "toc",
+   "editions": [
+    74,
+    75,
+    361
+   ],
+   "status": "ok",
+   "notes": 146,
+   "chords": 34,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.993,
+    "nou": 0.986
+   },
+   "splitPdf": "resource/white/xs_split/q/169.pdf",
+   "splitMd5": "c230a5498718b807f9c7e67586cc69e6"
+  },
+  "q/175": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "175",
+   "title": "爱中牧养",
+   "srcPage": 82,
+   "section": "红本",
+   "tocNo": "048",
+   "how": "toc",
+   "editions": [
+    82,
+    83
+   ],
+   "status": "ok",
+   "notes": 67,
+   "chords": 20,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/175.pdf",
+   "splitMd5": "9dfcabd1740d4c952de36c5e0ae729e4"
+  },
+  "q/176": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "176",
+   "title": "回归主自己",
+   "srcPage": 84,
+   "section": "红本",
+   "tocNo": "049",
+   "how": "toc",
+   "editions": [
+    84
+   ],
+   "status": "ok",
+   "notes": 69,
+   "chords": 18,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.928
+   },
+   "splitPdf": "resource/white/xs_split/q/176.pdf",
+   "splitMd5": "5231e48ddf406abcb7049958d0ff9315"
+  },
+  "q/180": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "180",
+   "title": "活力少年，荣耀未来",
+   "srcPage": 595,
+   "section": "其他",
+   "tocNo": "217",
+   "how": "toc",
+   "editions": [
+    595
+   ],
+   "status": "ok",
+   "notes": 146,
+   "chords": 52,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.993,
+    "nou": 0.993
+   },
+   "splitPdf": "resource/white/xs_split/q/180.pdf",
+   "splitMd5": "0bbf609762e3b079e803023c9cd8912a"
+  },
+  "q/181": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "181",
+   "title": "转向祂的眷顾",
+   "srcPage": 161,
+   "section": "蓝本",
+   "tocNo": "016",
+   "how": "toc",
+   "editions": [
+    161,
+    162
+   ],
+   "status": "ok",
+   "notes": 136,
+   "chords": 43,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.985
+   },
+   "splitPdf": "resource/white/xs_split/q/181.pdf",
+   "splitMd5": "cc02e5f72c45ea12aa8b111f42315aa6"
+  },
+  "q/183": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "183",
+   "title": "新耶路撒冷-神新造的终极完成",
+   "srcPage": 59,
+   "section": "红本",
+   "tocNo": "032",
+   "how": "toc",
+   "editions": [
+    59
+   ],
+   "status": "ok",
+   "notes": 69,
+   "chords": 24,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.986
+   },
+   "splitPdf": "resource/white/xs_split/q/183.pdf",
+   "splitMd5": "133aaedace5f8b221f6d53393838a46c"
+  },
+  "q/185": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "185",
+   "title": "新耶路撒冷-神的荣耀",
+   "srcPage": 72,
+   "section": "红本",
+   "tocNo": "040",
+   "how": "toc",
+   "editions": [
+    72
+   ],
+   "status": "ok",
+   "notes": 59,
+   "chords": 27,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/185.pdf",
+   "splitMd5": "0e5d85df459e0b236b5ef1f811d93084"
+  },
+  "q/186": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "186",
+   "title": "新耶路撒冷-团体的神人",
+   "srcPage": 56,
+   "section": "红本",
+   "tocNo": "030",
+   "how": "toc",
+   "editions": [
+    56,
+    57
+   ],
+   "status": "ok",
+   "notes": 71,
+   "chords": 28,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/186.pdf",
+   "splitMd5": "341ca1895e4ae81ee6237dcd4eb0650a"
+  },
+  "q/187": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "187",
+   "title": "事奉伯特利的神",
+   "srcPage": 120,
+   "section": "红本",
+   "tocNo": "072",
+   "how": "toc",
+   "editions": [
+    120,
+    121
+   ],
+   "status": "ok",
+   "notes": 166,
+   "chords": 44,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": "D",
+   "transpose": 5,
+   "transposedChords": 44,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/187.pdf",
+   "splitMd5": "719d0a1567ce25ebb9fd21731991ec27"
+  },
+  "q/196": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "196",
+   "title": "马利亚将爱倾倒",
+   "srcPage": 748,
+   "section": "其他",
+   "tocNo": "320",
+   "how": "toc",
+   "editions": [
+    748
+   ],
+   "status": "ok",
+   "notes": 97,
+   "chords": 35,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/196.pdf",
+   "splitMd5": "d7785808bc47267da8794d2fb65566e3"
+  },
+  "q/199": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "199",
+   "title": "你爱不会错",
+   "srcPage": 636,
+   "section": "其他",
+   "tocNo": "247",
+   "how": "toc",
+   "editions": [
+    636
+   ],
+   "status": "ok",
+   "notes": 169,
+   "chords": 53,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.994,
+    "nou": 0.982
+   },
+   "splitPdf": "resource/white/xs_split/q/199.pdf",
+   "splitMd5": "c8fc6a558384c640cb689d2669798b5a"
+  },
+  "q/200": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "200",
+   "title": "过河的人",
+   "srcPage": 596,
+   "section": "其他",
+   "tocNo": "218",
+   "how": "toc",
+   "editions": [
+    596
+   ],
+   "status": "ok",
+   "notes": 122,
+   "chords": 31,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.951,
+    "nou": 0.943
+   },
+   "splitPdf": "resource/white/xs_split/q/200.pdf",
+   "splitMd5": "4125184439bb7b5031056383a7cb6784"
+  },
+  "q/206": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "206",
+   "title": "感谢—有你同行",
+   "srcPage": 599,
+   "section": "其他",
+   "tocNo": "221",
+   "how": "toc",
+   "editions": [
+    600,
+    601,
+    599
+   ],
+   "status": "ok",
+   "notes": 96,
+   "chords": 34,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/206.pdf",
+   "splitMd5": "ff84eeb4e4b54d147228f02526107fd3"
+  },
+  "q/218": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "218",
+   "title": "瓦器里有宝贝",
+   "srcPage": 754,
+   "section": "其他",
+   "tocNo": "323",
+   "how": "toc",
+   "editions": [
+    754
+   ],
+   "status": "ok",
+   "notes": 113,
+   "chords": 39,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/218.pdf",
+   "splitMd5": "6f15f6b286fac286e3f26f8f51e2b71a"
+  },
+  "q/225": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "225",
+   "title": "新路之声",
+   "srcPage": 30,
+   "section": "红本",
+   "tocNo": "013",
+   "how": "toc",
+   "editions": [
+    30
+   ],
+   "status": "ok",
+   "notes": 88,
+   "chords": 25,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 25,
+   "match": {
+    "n": 0.977,
+    "no": 0.977,
+    "nou": 0.977
+   },
+   "splitPdf": "resource/white/xs_split/q/225.pdf",
+   "splitMd5": "9713306588f06a1dc2c1176a89bb7e70"
+  },
+  "q/227": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "227",
+   "title": "我们一起走过",
+   "srcPage": 254,
+   "section": "蓝本",
+   "tocNo": "066",
+   "how": "toc",
+   "editions": [
+    254,
+    255
+   ],
+   "status": "ok",
+   "notes": 158,
+   "chords": 38,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.994
+   },
+   "splitPdf": "resource/white/xs_split/q/227.pdf",
+   "splitMd5": "6bc3f77ca1ebda3d6363303f58d45139"
+  },
+  "q/232": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "232",
+   "title": "一日，当你",
+   "srcPage": 607,
+   "section": "其他",
+   "tocNo": "226",
+   "how": "toc",
+   "editions": [
+    607
+   ],
+   "status": "ok",
+   "notes": 141,
+   "chords": 64,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.993
+   },
+   "splitPdf": "resource/white/xs_split/q/232.pdf",
+   "splitMd5": "50a544057e6293ccfe460f37da7c18d4"
+  },
+  "q/236": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "236",
+   "title": "恩爱不渝",
+   "srcPage": 133,
+   "section": "蓝本",
+   "tocNo": "001",
+   "how": "toc",
+   "editions": [
+    133,
+    134,
+    135
+   ],
+   "status": "ok",
+   "notes": 78,
+   "chords": 23,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/236.pdf",
+   "splitMd5": "f1522a7b861f1fcb12c4293d425027fa"
+  },
+  "q/239": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "239",
+   "title": "我往那里去躲避你的灵",
+   "srcPage": 599,
+   "section": "其他",
+   "tocNo": "221",
+   "how": "toc",
+   "editions": [
+    599
+   ],
+   "status": "ok",
+   "notes": 96,
+   "chords": 34,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "B",
+   "transpose": -1,
+   "transposedChords": 34,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/239.pdf",
+   "splitMd5": "613b69a46e893622f7df318647a02ac0"
+  },
+  "q/240": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "240",
+   "title": "来看今日的伊甸",
+   "srcPage": 213,
+   "section": "蓝本",
+   "tocNo": "044",
+   "how": "toc",
+   "editions": [
+    213,
+    214
+   ],
+   "status": "ok",
+   "notes": 112,
+   "chords": 42,
+   "editionKey": "B",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "B",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.991
+   },
+   "splitPdf": "resource/white/xs_split/q/240.pdf",
+   "splitMd5": "c6d1a1bc0ae48a351abe77c480e70ce0"
+  },
+  "q/243": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "243",
+   "title": "这是一件美事",
+   "srcPage": 304,
+   "section": "蓝本",
+   "tocNo": "094",
+   "how": "toc",
+   "editions": [
+    304,
+    305,
+    306
+   ],
+   "status": "ok",
+   "notes": 182,
+   "chords": 70,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "F",
+   "transpose": 1,
+   "transposedChords": 70,
+   "match": {
+    "n": 0.901,
+    "no": 0.901,
+    "nou": 0.89
+   },
+   "splitPdf": "resource/white/xs_split/q/243.pdf",
+   "splitMd5": "463809fd084b2f838e487fd03ee7dc0b"
+  },
+  "q/244": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "244",
+   "title": "这里是活神的家",
+   "srcPage": 597,
+   "section": "其他",
+   "tocNo": "219",
+   "how": "toc",
+   "editions": [
+    597
+   ],
+   "status": "ok",
+   "notes": 126,
+   "chords": 33,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/244.pdf",
+   "splitMd5": "8a2fcf606a25e81192fe3f398466fb73"
+  },
+  "q/253": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "253",
+   "title": "17冬季标语诗歌",
+   "srcPage": 503,
+   "section": "其他",
+   "tocNo": "",
+   "how": "unnumbered_fallback",
+   "editions": [
+    503
+   ],
+   "status": "ok",
+   "notes": 246,
+   "chords": 55,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/253.pdf",
+   "splitMd5": "790229451e73de26f71b1d04f873a9c8"
+  },
+  "q/254": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "254",
+   "title": "18年新春华语特会标语诗歌",
+   "srcPage": 504,
+   "section": "其他",
+   "tocNo": "",
+   "how": "unnumbered_fallback",
+   "editions": [
+    504
+   ],
+   "status": "ok",
+   "notes": 196,
+   "chords": 60,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/254.pdf",
+   "splitMd5": "5ead2da5ffe2a19c74c6872d8d453dbd"
+  },
+  "q/257": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "257",
+   "title": "18夏季标语诗歌",
+   "srcPage": 505,
+   "section": "其他",
+   "tocNo": "",
+   "how": "unnumbered_fallback",
+   "editions": [
+    505
+   ],
+   "status": "ok",
+   "notes": 277,
+   "chords": 81,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "splitPdf": "resource/white/xs_split/q/257.pdf",
+   "splitMd5": "d78223b0da57bfdc09c9a1086e52ab49"
+  },
+  "q/263": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "263",
+   "title": "选择作得胜者",
+   "srcPage": 699,
+   "section": "其他",
+   "tocNo": "302",
+   "how": "toc",
+   "editions": [
+    699,
+    700
+   ],
+   "status": "ok",
+   "notes": 126,
+   "chords": 26,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.0,
+    "no": 0.0,
+    "nou": 0.0
+   },
+   "splitPdf": "resource/white/xs_split/q/263.pdf",
+   "splitMd5": "939e6a5779b0daf050d8b570d8cb593d"
+  },
+  "c/001": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "001",
+   "title": "奉献-成为耶稣的见证",
+   "srcPage": 106,
+   "section": "红本",
+   "tocNo": "063",
+   "how": "toc",
+   "editions": [
+    106
+   ],
+   "status": "ok",
+   "notes": 106,
+   "chords": 38,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": "A",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.972,
+    "nou": 0.972
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 106,
+    "chords": 38
+   },
+   "splitPdf": "resource/white/xs_split/c/001.pdf",
+   "splitMd5": "2fb1b6349b4a738af8271d2fadb2b35d"
+  },
+  "c/006": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "006",
+   "title": "神就是爱",
+   "srcPage": 100,
+   "section": "红本",
+   "tocNo": "059",
+   "how": "toc",
+   "editions": [
+    100,
+    101
+   ],
+   "status": "ok",
+   "notes": 139,
+   "chords": 39,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 139,
+    "chords": 39
+   },
+   "splitPdf": "resource/white/xs_split/c/006.pdf",
+   "splitMd5": "c413223bef167d1b05232907613a4ebf"
+  },
+  "c/011": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "011",
+   "title": "信你爱你望你",
+   "srcPage": 119,
+   "section": "红本",
+   "tocNo": "071",
+   "how": "toc",
+   "editions": [
+    119
+   ],
+   "status": "ok",
+   "notes": 96,
+   "chords": 29,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 96,
+    "chords": 29
+   },
+   "splitPdf": "resource/white/xs_split/c/011.pdf",
+   "splitMd5": "9ea373937b4e9c91f186d6552f46d350"
+  },
+  "c/012": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "012",
+   "title": "主，我爱你逐日益深挚",
+   "srcPage": 90,
+   "section": "红本",
+   "tocNo": "053",
+   "how": "toc",
+   "editions": [
+    90,
+    91,
+    92
+   ],
+   "status": "ok",
+   "notes": 115,
+   "chords": 32,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 115,
+    "chords": 32
+   },
+   "splitPdf": "resource/white/xs_split/c/012.pdf",
+   "splitMd5": "389e61438ce101f299700f37c924a59a"
+  },
+  "c/015": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "015",
+   "title": "我有爱我有路",
+   "srcPage": 54,
+   "section": "红本",
+   "tocNo": "028",
+   "how": "toc",
+   "editions": [
+    54
+   ],
+   "status": "ok",
+   "notes": 101,
+   "chords": 27,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 27,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 101,
+    "chords": 27
+   },
+   "splitPdf": "resource/white/xs_split/c/015.pdf",
+   "splitMd5": "0bacf6e30d40660059f8e2ff146def2f"
+  },
+  "c/017": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "017",
+   "title": "主，我心愿更贞洁",
+   "srcPage": 105,
+   "section": "红本",
+   "tocNo": "062",
+   "how": "toc",
+   "editions": [
+    105
+   ],
+   "status": "ok",
+   "notes": 85,
+   "chords": 31,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.976
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 85,
+    "chords": 31
+   },
+   "splitPdf": "resource/white/xs_split/c/017.pdf",
+   "splitMd5": "0b006b8902c1986b19c644db9b061bb6"
+  },
+  "c/018": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "018",
+   "title": "我深知你是我惟一所爱",
+   "srcPage": 97,
+   "section": "红本",
+   "tocNo": "057",
+   "how": "toc",
+   "editions": [
+    97,
+    98
+   ],
+   "status": "ok",
+   "notes": 146,
+   "chords": 42,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 146,
+    "chords": 42
+   },
+   "splitPdf": "resource/white/xs_split/c/018.pdf",
+   "splitMd5": "fb9450acfb65cf21dddc961603f8bb05"
+  },
+  "c/019": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "019",
+   "title": "全心爱你",
+   "srcPage": 35,
+   "section": "红本",
+   "tocNo": "017",
+   "how": "toc",
+   "editions": [
+    35,
+    36
+   ],
+   "status": "ok",
+   "notes": 75,
+   "chords": 19,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 75,
+    "chords": 19
+   },
+   "splitPdf": "resource/white/xs_split/c/019.pdf",
+   "splitMd5": "2c643e10f5ddb3d5bf0fa79bf5a8b3e2"
+  },
+  "c/020": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "020",
+   "title": "佳偶的歌",
+   "srcPage": 102,
+   "section": "红本",
+   "tocNo": "060",
+   "how": "toc",
+   "editions": [
+    102
+   ],
+   "status": "ok",
+   "notes": 82,
+   "chords": 23,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.976
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 82,
+    "chords": 23
+   },
+   "splitPdf": "resource/white/xs_split/c/020.pdf",
+   "splitMd5": "e7348fd7a9a85b44ce143b43951d6ad4"
+  },
+  "c/021": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "021",
+   "title": "一个爱的名字",
+   "srcPage": 571,
+   "section": "其他",
+   "tocNo": "202",
+   "how": "toc",
+   "editions": [
+    571,
+    572
+   ],
+   "status": "ok",
+   "notes": 107,
+   "chords": 29,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "A",
+   "chordKey": "A",
+   "targetKey": "bE",
+   "transpose": 6,
+   "transposedChords": 29,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 107,
+    "chords": 29
+   },
+   "splitPdf": "resource/white/xs_split/c/021.pdf",
+   "splitMd5": "2a72c733393ce395c3314daf089cf5a2"
+  },
+  "c/022": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "022",
+   "title": "回归主自己",
+   "srcPage": 84,
+   "section": "红本",
+   "tocNo": "049",
+   "how": "toc",
+   "editions": [
+    84
+   ],
+   "status": "ok",
+   "notes": 69,
+   "chords": 18,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.928
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 69,
+    "chords": 18
+   },
+   "splitPdf": "resource/white/xs_split/c/022.pdf",
+   "splitMd5": "7ba28d6461c455b4219f5e059bde228f"
+  },
+  "c/024": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "024",
+   "title": "我们常聚首",
+   "srcPage": 112,
+   "section": "红本",
+   "tocNo": "066",
+   "how": "toc",
+   "editions": [
+    112
+   ],
+   "status": "ok",
+   "notes": 147,
+   "chords": 28,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 147,
+    "chords": 28
+   },
+   "splitPdf": "resource/white/xs_split/c/024.pdf",
+   "splitMd5": "736c2ea8f47033c51e26f92ee6138247"
+  },
+  "c/025": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "025",
+   "title": "在召会生活里",
+   "srcPage": 114,
+   "section": "红本",
+   "tocNo": "068",
+   "how": "toc",
+   "editions": [
+    114,
+    115
+   ],
+   "status": "ok",
+   "notes": 129,
+   "chords": 38,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 129,
+    "chords": 38
+   },
+   "splitPdf": "resource/white/xs_split/c/025.pdf",
+   "splitMd5": "790f28715eb77c61cf21ffc4c9c95b18"
+  },
+  "c/026": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "026",
+   "title": "以神我救主为乐",
+   "srcPage": 39,
+   "section": "红本",
+   "tocNo": "019",
+   "how": "toc",
+   "editions": [
+    39,
+    40
+   ],
+   "status": "ok",
+   "notes": 75,
+   "chords": 19,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.987,
+    "no": 0.987,
+    "nou": 0.987
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 75,
+    "chords": 19
+   },
+   "splitPdf": "resource/white/xs_split/c/026.pdf",
+   "splitMd5": "8ee6afa33d3c350bfdac68ef23feb1b6"
+  },
+  "c/027": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "027",
+   "title": "我们成为一家人",
+   "srcPage": 17,
+   "section": "红本",
+   "tocNo": "006",
+   "how": "toc",
+   "editions": [
+    17,
+    18,
+    673,
+    674
+   ],
+   "status": "ok",
+   "notes": 95,
+   "chords": 32,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "D",
+   "transpose": -3,
+   "transposedChords": 32,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 95,
+    "chords": 32
+   },
+   "splitPdf": "resource/white/xs_split/c/027.pdf",
+   "splitMd5": "d85c180bde4183be96367b5866b87b1f"
+  },
+  "c/028": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "028",
+   "title": "同活在主身体中",
+   "srcPage": 52,
+   "section": "红本",
+   "tocNo": "027",
+   "how": "toc",
+   "editions": [
+    52,
+    53
+   ],
+   "status": "ok",
+   "notes": 121,
+   "chords": 33,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.967,
+    "no": 0.967,
+    "nou": 0.967
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 121,
+    "chords": 33
+   },
+   "splitPdf": "resource/white/xs_split/c/028.pdf",
+   "splitMd5": "a4bd23417cd808bc6efc9cd1b8d59a5f"
+  },
+  "c/032": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "032",
+   "title": "我们又来在一起",
+   "srcPage": 113,
+   "section": "红本",
+   "tocNo": "067",
+   "how": "toc",
+   "editions": [
+    113
+   ],
+   "status": "ok",
+   "notes": 107,
+   "chords": 27,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 27,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 107,
+    "chords": 27
+   },
+   "splitPdf": "resource/white/xs_split/c/032.pdf",
+   "splitMd5": "d1a95880e9f8c634bbb77f8697813efc"
+  },
+  "c/033": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "033",
+   "title": "我们是一家人",
+   "srcPage": 76,
+   "section": "红本",
+   "tocNo": "043",
+   "how": "toc",
+   "editions": [
+    76,
+    342
+   ],
+   "status": "ok",
+   "notes": 148,
+   "chords": 32,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 148,
+    "chords": 32
+   },
+   "splitPdf": "resource/white/xs_split/c/033.pdf",
+   "splitMd5": "41646100fe3520d3e684739b95d7c23b"
+  },
+  "c/034": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "034",
+   "title": "属天的家乡",
+   "srcPage": 34,
+   "section": "红本",
+   "tocNo": "016",
+   "how": "toc",
+   "editions": [
+    34
+   ],
+   "status": "ok",
+   "notes": 118,
+   "chords": 30,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 118,
+    "chords": 30
+   },
+   "splitPdf": "resource/white/xs_split/c/034.pdf",
+   "splitMd5": "c048d82941e36ce42a03d38363bb70bc"
+  },
+  "c/035": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "035",
+   "title": "主你爱我何等深广",
+   "srcPage": 94,
+   "section": "红本",
+   "tocNo": "055",
+   "how": "toc",
+   "editions": [
+    94,
+    95
+   ],
+   "status": "ok",
+   "notes": 189,
+   "chords": 50,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "D",
+   "transpose": -3,
+   "transposedChords": 50,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 189,
+    "chords": 50
+   },
+   "splitPdf": "resource/white/xs_split/c/035.pdf",
+   "splitMd5": "ae58cc03bacd41a64a81226ff5ab2c8b"
+  },
+  "c/036": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "036",
+   "title": "欢乐赞美主",
+   "srcPage": 575,
+   "section": "其他",
+   "tocNo": "204",
+   "how": "toc",
+   "editions": [
+    575
+   ],
+   "status": "ok",
+   "notes": 98,
+   "chords": 34,
+   "editionKey": "B",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "B",
+   "targetKey": "B",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 98,
+    "chords": 34
+   },
+   "splitPdf": "resource/white/xs_split/c/036.pdf",
+   "splitMd5": "c916263b08b6aee8f770da4ad75b9c08"
+  },
+  "c/037": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "037",
+   "title": "家引晨光来",
+   "srcPage": 118,
+   "section": "红本",
+   "tocNo": "070",
+   "how": "toc",
+   "editions": [
+    19,
+    118
+   ],
+   "status": "ok",
+   "notes": 137,
+   "chords": 35,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 137,
+    "chords": 35
+   },
+   "splitPdf": "resource/white/xs_split/c/037.pdf",
+   "splitMd5": "79d8187878c9ecb58b88070342837ff4"
+  },
+  "c/044": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "044",
+   "title": "真神是我耶稣",
+   "srcPage": 199,
+   "section": "蓝本",
+   "tocNo": "036",
+   "how": "toc",
+   "editions": [
+    199
+   ],
+   "status": "ok",
+   "notes": 94,
+   "chords": 23,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "bB",
+   "transpose": -2,
+   "transposedChords": 23,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 94,
+    "chords": 23
+   },
+   "splitPdf": "resource/white/xs_split/c/044.pdf",
+   "splitMd5": "6ed5e1ba63857622ef19023e151685f6"
+  },
+  "c/054": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "054",
+   "title": "我找到喜乐",
+   "srcPage": 44,
+   "section": "红本",
+   "tocNo": "022",
+   "how": "toc",
+   "editions": [
+    44
+   ],
+   "status": "ok",
+   "notes": 99,
+   "chords": 14,
+   "editionKey": "E",
+   "capo": true,
+   "shapeKey": "C",
+   "chordKey": "C",
+   "targetKey": "bE",
+   "transpose": 3,
+   "transposedChords": 14,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.99
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 99,
+    "chords": 14
+   },
+   "splitPdf": "resource/white/xs_split/c/054.pdf",
+   "splitMd5": "71d260f0324f8fa4a49c87aa003bfd7c"
+  },
+  "c/055": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "055",
+   "title": "我耳你应当听",
+   "srcPage": 42,
+   "section": "红本",
+   "tocNo": "021",
+   "how": "toc",
+   "editions": [
+    42,
+    43
+   ],
+   "status": "ok",
+   "notes": 83,
+   "chords": 32,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "G",
+   "transpose": 5,
+   "transposedChords": 32,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 83,
+    "chords": 32
+   },
+   "splitPdf": "resource/white/xs_split/c/055.pdf",
+   "splitMd5": "691a2c803aa89bd0cf28ae9ec48feac0"
+  },
+  "c/057": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "057",
+   "title": "去！使万民作主的门徒",
+   "srcPage": 81,
+   "section": "红本",
+   "tocNo": "047",
+   "how": "toc",
+   "editions": [
+    81
+   ],
+   "status": "ok",
+   "notes": 109,
+   "chords": 27,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "bE",
+   "transpose": -1,
+   "transposedChords": 27,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.963
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 109,
+    "chords": 27
+   },
+   "splitPdf": "resource/white/xs_split/c/057.pdf",
+   "splitMd5": "8e197296919f5111d222b5725ac59486"
+  },
+  "c/058": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "058",
+   "title": "何不就相信",
+   "srcPage": 37,
+   "section": "红本",
+   "tocNo": "018",
+   "how": "toc",
+   "editions": [
+    37,
+    38
+   ],
+   "status": "ok",
+   "notes": 124,
+   "chords": 37,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 124,
+    "chords": 37
+   },
+   "splitPdf": "resource/white/xs_split/c/058.pdf",
+   "splitMd5": "038ebc24b24536f48251789a5dffa16e"
+  },
+  "c/059": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "059",
+   "title": "喜乐的河",
+   "srcPage": 77,
+   "section": "红本",
+   "tocNo": "044",
+   "how": "toc",
+   "editions": [
+    77
+   ],
+   "status": "ok",
+   "notes": 76,
+   "chords": 25,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": "A",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 76,
+    "chords": 25
+   },
+   "splitPdf": "resource/white/xs_split/c/059.pdf",
+   "splitMd5": "a3c4d607b1e7dcd250572e3406e07068"
+  },
+  "c/063": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "063",
+   "title": "主保守我心",
+   "srcPage": 103,
+   "section": "红本",
+   "tocNo": "061",
+   "how": "toc",
+   "editions": [
+    103,
+    104
+   ],
+   "status": "ok",
+   "notes": 98,
+   "chords": 34,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 98,
+    "chords": 34
+   },
+   "splitPdf": "resource/white/xs_split/c/063.pdf",
+   "splitMd5": "e15fc2a692562ad65067456cc8e1982f"
+  },
+  "c/066": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "066",
+   "title": "让我与你同行",
+   "srcPage": 41,
+   "section": "红本",
+   "tocNo": "020",
+   "how": "toc",
+   "editions": [
+    41,
+    290
+   ],
+   "status": "ok",
+   "notes": 120,
+   "chords": 31,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.992
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 120,
+    "chords": 31
+   },
+   "splitPdf": "resource/white/xs_split/c/066.pdf",
+   "splitMd5": "3ac87bdf1f4d547df93bd3a7d129072c"
+  },
+  "c/081": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "081",
+   "title": "一件美事",
+   "srcPage": 32,
+   "section": "红本",
+   "tocNo": "015",
+   "how": "toc",
+   "editions": [
+    32,
+    33
+   ],
+   "status": "ok",
+   "notes": 108,
+   "chords": 37,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.963
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 108,
+    "chords": 37
+   },
+   "splitPdf": "resource/white/xs_split/c/081.pdf",
+   "splitMd5": "7e892ddb1e5555624e7baaff9969b9a2"
+  },
+  "c/085": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "085",
+   "title": "主你旨意我愿凭",
+   "srcPage": 88,
+   "section": "红本",
+   "tocNo": "052",
+   "how": "toc",
+   "editions": [
+    88,
+    89
+   ],
+   "status": "ok",
+   "notes": 60,
+   "chords": 16,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "E",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 60,
+    "chords": 16
+   },
+   "splitPdf": "resource/white/xs_split/c/085.pdf",
+   "splitMd5": "01016b98d05911aa3a7296fdcfa1b65a"
+  },
+  "c/087": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "087",
+   "title": "甲主作伙行",
+   "srcPage": 93,
+   "section": "红本",
+   "tocNo": "054",
+   "how": "toc",
+   "editions": [
+    93
+   ],
+   "status": "ok",
+   "notes": 121,
+   "chords": 29,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 29,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.992
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 121,
+    "chords": 29
+   },
+   "splitPdf": "resource/white/xs_split/c/087.pdf",
+   "splitMd5": "cd76303b73b0840f1b0a3267996b6de5"
+  },
+  "c/089": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "089",
+   "title": "让我伫立你背后",
+   "srcPage": 96,
+   "section": "红本",
+   "tocNo": "056",
+   "how": "toc",
+   "editions": [
+    96
+   ],
+   "status": "ok",
+   "notes": 91,
+   "chords": 25,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 91,
+    "chords": 25
+   },
+   "splitPdf": "resource/white/xs_split/c/089.pdf",
+   "splitMd5": "10c4f2417282b4f678ff32b7238e8833"
+  },
+  "c/090": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "090",
+   "title": "随主前行",
+   "srcPage": 85,
+   "section": "红本",
+   "tocNo": "050",
+   "how": "toc",
+   "editions": [
+    85,
+    86
+   ],
+   "status": "ok",
+   "notes": 65,
+   "chords": 27,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "F",
+   "transpose": 3,
+   "transposedChords": 27,
+   "match": {
+    "n": 0.985,
+    "no": 0.985,
+    "nou": 0.985
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 65,
+    "chords": 27
+   },
+   "splitPdf": "resource/white/xs_split/c/090.pdf",
+   "splitMd5": "79470256532d323238c5bebb722c932d"
+  },
+  "c/091": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "091",
+   "title": "圣灵的水流",
+   "srcPage": 74,
+   "section": "红本",
+   "tocNo": "042",
+   "how": "toc",
+   "editions": [
+    74,
+    75,
+    361
+   ],
+   "status": "ok",
+   "notes": 147,
+   "chords": 29,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.993,
+    "no": 0.993,
+    "nou": 0.993
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 147,
+    "chords": 29
+   },
+   "splitPdf": "resource/white/xs_split/c/091.pdf",
+   "splitMd5": "5fb0d99d2a9dcae08b2c08edf0191cae"
+  },
+  "c/092": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "092",
+   "title": "祂正需要你和我",
+   "srcPage": 122,
+   "section": "红本",
+   "tocNo": "073",
+   "how": "toc",
+   "editions": [
+    122,
+    123
+   ],
+   "status": "ok",
+   "notes": 167,
+   "chords": 37,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 167,
+    "chords": 37
+   },
+   "splitPdf": "resource/white/xs_split/c/092.pdf",
+   "splitMd5": "adc685571636c88b8c308c3a093fe80b"
+  },
+  "c/096": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "096",
+   "title": "我要让主活",
+   "srcPage": 99,
+   "section": "红本",
+   "tocNo": "058",
+   "how": "toc",
+   "editions": [
+    99
+   ],
+   "status": "ok",
+   "notes": 120,
+   "chords": 29,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 120,
+    "chords": 29
+   },
+   "splitPdf": "resource/white/xs_split/c/096.pdf",
+   "splitMd5": "774b190fdf6c6481666fad44c475d072"
+  },
+  "c/100": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "100",
+   "title": "事奉伯特利的神",
+   "srcPage": 120,
+   "section": "红本",
+   "tocNo": "072",
+   "how": "toc",
+   "editions": [
+    120,
+    121
+   ],
+   "status": "ok",
+   "notes": 166,
+   "chords": 44,
+   "editionKey": "A",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "A",
+   "targetKey": "D",
+   "transpose": 5,
+   "transposedChords": 44,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 166,
+    "chords": 44
+   },
+   "splitPdf": "resource/white/xs_split/c/100.pdf",
+   "splitMd5": "69eec6f63ea823c77d1c9a46998a7193"
+  },
+  "c/101": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "101",
+   "title": "神今日的行动",
+   "srcPage": 80,
+   "section": "红本",
+   "tocNo": "046",
+   "how": "toc",
+   "editions": [
+    80
+   ],
+   "status": "ok",
+   "notes": 223,
+   "chords": 64,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.996,
+    "no": 0.996,
+    "nou": 0.996
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 223,
+    "chords": 64
+   },
+   "splitPdf": "resource/white/xs_split/c/101.pdf",
+   "splitMd5": "a88617e689e02186827ba918e8288d56"
+  },
+  "c/113": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "113",
+   "title": "引我归爱",
+   "srcPage": 87,
+   "section": "红本",
+   "tocNo": "051",
+   "how": "toc",
+   "editions": [
+    87
+   ],
+   "status": "ok",
+   "notes": 43,
+   "chords": 11,
+   "editionKey": "E",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "E",
+   "targetKey": "bE",
+   "transpose": -1,
+   "transposedChords": 11,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 43,
+    "chords": 11
+   },
+   "splitPdf": "resource/white/xs_split/c/113.pdf",
+   "splitMd5": "a6cb2721acbf41fcba7d811656b07935"
+  },
+  "c/115": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "115",
+   "title": "前去结果子",
+   "srcPage": 47,
+   "section": "红本",
+   "tocNo": "024",
+   "how": "toc",
+   "editions": [
+    47,
+    48
+   ],
+   "status": "ok",
+   "notes": 70,
+   "chords": 22,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 70,
+    "chords": 22
+   },
+   "splitPdf": "resource/white/xs_split/c/115.pdf",
+   "splitMd5": "9e8e85ed9cc102c5c09a3768ea8351d8"
+  },
+  "c/116": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "116",
+   "title": "单纯的信托",
+   "srcPage": 49,
+   "section": "红本",
+   "tocNo": "025",
+   "how": "toc",
+   "editions": [
+    49,
+    50
+   ],
+   "status": "ok",
+   "notes": 48,
+   "chords": 17,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 48,
+    "chords": 17
+   },
+   "splitPdf": "resource/white/xs_split/c/116.pdf",
+   "splitMd5": "0e81e7a7a0516052cfef4f8503a3b29c"
+  },
+  "x/143": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "143",
+   "title": "欢迎你",
+   "srcPage": 7,
+   "section": "红本",
+   "tocNo": "001",
+   "how": "x_red_map",
+   "editions": [
+    7,
+    8
+   ],
+   "status": "ok",
+   "notes": 112,
+   "chords": 29,
+   "editionKey": "E",
+   "capo": true,
+   "shapeKey": "C",
+   "chordKey": "C",
+   "targetKey": "bE",
+   "transpose": 3,
+   "transposedChords": 29,
+   "match": {
+    "n": 1.0,
+    "no": 0.982,
+    "nou": 0.982
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 112,
+    "chords": 29
+   },
+   "splitPdf": "resource/white/xs_split/x/143.pdf",
+   "splitMd5": "44ba24fc1e97b6dadb6d1ee531fa678e"
+  },
+  "x/144": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "144",
+   "title": "相调再相调",
+   "srcPage": 9,
+   "section": "红本",
+   "tocNo": "002",
+   "how": "x_red_map",
+   "editions": [
+    9,
+    10,
+    11
+   ],
+   "status": "ok",
+   "notes": 97,
+   "chords": 39,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 0.99,
+    "nou": 0.99
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 97,
+    "chords": 39
+   },
+   "splitPdf": "resource/white/xs_split/x/144.pdf",
+   "splitMd5": "1867a5074acba14674d8af5905374ecb"
+  },
+  "x/145": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "145",
+   "title": "祂来过",
+   "srcPage": 12,
+   "section": "红本",
+   "tocNo": "003",
+   "how": "x_red_map",
+   "editions": [
+    12,
+    13
+   ],
+   "status": "ok",
+   "notes": 89,
+   "chords": 22,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 89,
+    "chords": 22
+   },
+   "splitPdf": "resource/white/xs_split/x/145.pdf",
+   "splitMd5": "28d725a537e964f8529129ddc872eb52"
+  },
+  "x/146": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "146",
+   "title": "繁茂复活的春天",
+   "srcPage": 14,
+   "section": "红本",
+   "tocNo": "004",
+   "how": "x_red_map",
+   "editions": [
+    14,
+    15
+   ],
+   "status": "ok",
+   "notes": 135,
+   "chords": 30,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": null,
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.985,
+    "no": 0.985,
+    "nou": 0.963
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 135,
+    "chords": 30
+   },
+   "splitPdf": "resource/white/xs_split/x/146.pdf",
+   "splitMd5": "29e2cfa8d6035d79959081752b8db0dc"
+  },
+  "x/147": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "147",
+   "title": "珍赏",
+   "srcPage": 16,
+   "section": "红本",
+   "tocNo": "005",
+   "how": "x_red_map",
+   "editions": [
+    16
+   ],
+   "status": "ok",
+   "notes": 63,
+   "chords": 23,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 23,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 63,
+    "chords": 23
+   },
+   "splitPdf": "resource/white/xs_split/x/147.pdf",
+   "splitMd5": "0721dcf5cf95dbc4c9cf10b6795a6902"
+  },
+  "x/148": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "148",
+   "title": "我们成为一家人",
+   "srcPage": 17,
+   "section": "红本",
+   "tocNo": "006",
+   "how": "x_red_map",
+   "editions": [
+    17,
+    18
+   ],
+   "status": "ok",
+   "notes": 95,
+   "chords": 32,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "D",
+   "transpose": -3,
+   "transposedChords": 32,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.989
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 95,
+    "chords": 32
+   },
+   "splitPdf": "resource/white/xs_split/x/148.pdf",
+   "splitMd5": "9c56d0925c1df1b07dc557f24b3d41bd"
+  },
+  "x/149": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "149",
+   "title": "家引晨光来",
+   "srcPage": 19,
+   "section": "红本",
+   "tocNo": "007",
+   "how": "x_red_map",
+   "editions": [
+    19
+   ],
+   "status": "ok",
+   "notes": 69,
+   "chords": 27,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 69,
+    "chords": 27
+   },
+   "splitPdf": "resource/white/xs_split/x/149.pdf",
+   "splitMd5": "7168892914b7b5624f083b97175e211f"
+  },
+  "x/150": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "150",
+   "title": "踩下信心的脚步",
+   "srcPage": 20,
+   "section": "红本",
+   "tocNo": "008",
+   "how": "x_red_map",
+   "editions": [
+    20,
+    21,
+    22
+   ],
+   "status": "ok",
+   "notes": 117,
+   "chords": 34,
+   "editionKey": "G",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "G",
+   "targetKey": "G",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 0.991,
+    "no": 0.991,
+    "nou": 0.991
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 117,
+    "chords": 34
+   },
+   "splitPdf": "resource/white/xs_split/x/150.pdf",
+   "splitMd5": "5207aba365b0ef817d17b3ff039c4325"
+  },
+  "x/151": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "151",
+   "title": "主的灵冲破一切限制",
+   "srcPage": 23,
+   "section": "红本",
+   "tocNo": "009",
+   "how": "x_red_map",
+   "editions": [
+    23,
+    24
+   ],
+   "status": "ok",
+   "notes": 125,
+   "chords": 33,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.992
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 125,
+    "chords": 33
+   },
+   "splitPdf": "resource/white/xs_split/x/151.pdf",
+   "splitMd5": "0cbc525dc6f8e3b68ad414280e8fd3b3"
+  },
+  "x/152": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "152",
+   "title": "乘上圣灵的浪潮",
+   "srcPage": 25,
+   "section": "红本",
+   "tocNo": "010",
+   "how": "x_red_map",
+   "editions": [
+    25,
+    26
+   ],
+   "status": "ok",
+   "notes": 128,
+   "chords": 42,
+   "editionKey": "F",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "F",
+   "targetKey": "F",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 128,
+    "chords": 42
+   },
+   "splitPdf": "resource/white/xs_split/x/152.pdf",
+   "splitMd5": "d7257de8be2fa8a27dc2330a8ef7b3b2"
+  },
+  "x/153": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "153",
+   "title": "抓住圣灵的同在",
+   "srcPage": 27,
+   "section": "红本",
+   "tocNo": "011",
+   "how": "x_red_map",
+   "editions": [
+    27
+   ],
+   "status": "ok",
+   "notes": 118,
+   "chords": 37,
+   "editionKey": "C",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "C",
+   "targetKey": "C",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 118,
+    "chords": 37
+   },
+   "splitPdf": "resource/white/xs_split/x/153.pdf",
+   "splitMd5": "f677e8968d0437ad4310fccbde780d17"
+  },
+  "x/154": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "154",
+   "title": "投进圣灵水流",
+   "srcPage": 28,
+   "section": "红本",
+   "tocNo": "012",
+   "how": "x_red_map",
+   "editions": [
+    28,
+    29
+   ],
+   "status": "ok",
+   "notes": 88,
+   "chords": 28,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 1.0
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 88,
+    "chords": 28
+   },
+   "splitPdf": "resource/white/xs_split/x/154.pdf",
+   "splitMd5": "a221e5e68e2875f826c634759ed8ff75"
+  },
+  "x/155": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "155",
+   "title": "新路之声",
+   "srcPage": 30,
+   "section": "红本",
+   "tocNo": "013",
+   "how": "x_red_map",
+   "editions": [
+    30
+   ],
+   "status": "ok",
+   "notes": 88,
+   "chords": 25,
+   "editionKey": "B",
+   "capo": true,
+   "shapeKey": "G",
+   "chordKey": "G",
+   "targetKey": "bB",
+   "transpose": 3,
+   "transposedChords": 25,
+   "match": {
+    "n": 0.977,
+    "no": 0.977,
+    "nou": 0.977
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 88,
+    "chords": 25
+   },
+   "splitPdf": "resource/white/xs_split/x/155.pdf",
+   "splitMd5": "340796ed163d4a99d55dd968f6c0d5d7"
+  },
+  "x/156": {
+   "letter": "x",
+   "book": "新歌颂咏",
+   "stem": "156",
+   "title": "一件美事",
+   "srcPage": 32,
+   "section": "红本",
+   "tocNo": "015",
+   "how": "x_red_map",
+   "editions": [
+    32,
+    33
+   ],
+   "status": "ok",
+   "notes": 108,
+   "chords": 37,
+   "editionKey": "D",
+   "capo": false,
+   "shapeKey": null,
+   "chordKey": "D",
+   "targetKey": "D",
+   "transpose": 0,
+   "transposedChords": 0,
+   "match": {
+    "n": 1.0,
+    "no": 1.0,
+    "nou": 0.963
+   },
+   "prev": {
+    "source": "text-jianpu",
+    "status": "ok",
+    "notes": 108,
+    "chords": 37
+   },
+   "splitPdf": "resource/white/xs_split/x/156.pdf",
+   "splitMd5": "f5a14bab061a6974d98fd2615006365d"
+  }
+ }
+}

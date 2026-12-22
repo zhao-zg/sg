@@ -1,0 +1,65 @@
+{
+ "holdout": [
+  "d",
+  "b"
+ ],
+ "model": {
+  "states_major": 27,
+  "states_minor": 21,
+  "train_songs": 1247
+ },
+ "result": {
+  "train_songs": 1247,
+  "test_songs": 829,
+  "bars": 39914,
+  "root_acc": 0.484,
+  "exact_acc": 0.417,
+  "any_in_bar_acc": 0.535,
+  "by_letter": {
+   "biye": {
+    "bars": 1027,
+    "root": 0.353,
+    "exact": 0.255,
+    "any": 0.306
+   },
+   "c": {
+    "bars": 2695,
+    "root": 0.44,
+    "exact": 0.4,
+    "any": 0.565
+   },
+   "e": {
+    "bars": 5330,
+    "root": 0.618,
+    "exact": 0.569,
+    "any": 0.719
+   },
+   "q": {
+    "bars": 17077,
+    "root": 0.466,
+    "exact": 0.396,
+    "any": 0.498
+   },
+   "tehui": {
+    "bars": 915,
+    "root": 0.505,
+    "exact": 0.423,
+    "any": 0.479
+   },
+   "x": {
+    "bars": 9586,
+    "root": 0.487,
+    "exact": 0.418,
+    "any": 0.553
+   },
+   "xuanji": {
+    "bars": 3284,
+    "root": 0.421,
+    "exact": 0.342,
+    "any": 0.439
+   }
+  },
+  "repeat_baseline_tonic": 0.394,
+  "notes": "根音命中=预测根音与印刷和弦同（相对各自书写调）；精确=根音+性质；小节内任一=该小节印刷的任一和弦与预测完全一致。"
+ }
+}

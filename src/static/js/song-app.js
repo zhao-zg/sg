@@ -72,6 +72,27 @@
     var _savedChordMode = localStorage.getItem(_CHORD_MODE_KEY);
     if (_savedChordMode === 'full' || _savedChordMode === 'easy' || _savedChordMode === 'capo' || _savedChordMode === 'off') _chordMode = _savedChordMode;
   } catch (e) {}
+  // 简谱阅读偏好（全局）：谱面基准字号 16/18/20px（不影响正文），行距 comfort/compact
+  var _JP_FONT_KEY = 'sg_jp_font_size';
+  var _JP_DENSITY_KEY = 'sg_jp_density';
+  var _jpFontSize = 18;
+  var _jpDensity = 'comfort';
+  try {
+    var _savedJpFont = parseInt(localStorage.getItem(_JP_FONT_KEY), 10);
+    if (_savedJpFont === 16 || _savedJpFont === 18 || _savedJpFont === 20) _jpFontSize = _savedJpFont;
+    var _savedJpDensity = localStorage.getItem(_JP_DENSITY_KEY);
+    if (_savedJpDensity === 'comfort' || _savedJpDensity === 'compact') _jpDensity = _savedJpDensity;
+  } catch (e) {}
+  /** 把阅读偏好写到根元素：--jp-base-fs 控制 .jp-score 基准字号；data-jp-density 切紧凑行距 */
+  function _applyJpReadingPrefs() {
+    try {
+      var de = document.documentElement;
+      de.style.setProperty('--jp-base-fs', _jpFontSize + 'px');
+      if (_jpDensity === 'compact') de.setAttribute('data-jp-density', 'compact');
+      else de.removeAttribute('data-jp-density');
+    } catch (e) {}
+  }
+  _applyJpReadingPrefs();
   var _activeMainLoadingTask = null;   // 主渲染当前飞行中的 PDFDocumentLoadingTask（新渲染开始时 destroy 旧的）
   var _pendingDestroyDocs = []; // 待销毁文档队列（evict 时入队，renderPdf 开头 flush，确保 Worker 先处理 Terminate 再处理新文档）
   // 拖拽兜底预取与相邻歌预加载共用一个在飞去重表（path → loadingTask），
@@ -938,13 +959,7 @@
           '<div class="sg-pdf-inner" data-slot="center">' + _SKEL_HTML + '</div>' +
           '<div class="sg-pdf-inner" data-slot="right">' + _SKEL_HTML + '</div>' +
         '</div>' +
-        '<div class="sg-jianpu-wrap" id="sgJianpuWrap">' +
-          '<div class="jp-track" id="sgJpTrack">' +
-            '<div class="jp-slot" data-slot="left"></div>' +
-            '<div class="jp-slot" data-slot="center"></div>' +
-            '<div class="jp-slot" data-slot="right"></div>' +
-          '</div>' +
-        '</div>' +
+        '<div class="sg-jianpu-wrap" id="sgJianpuWrap">' + _jpWrapInnerHtml() + '</div>' +
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
         '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
@@ -985,6 +1000,19 @@
     _trackEl = document.getElementById('sgCarouselTrack');
     setupSwipe(document.getElementById('sgCanvasWrap'));
     setupJpSwipe(document.getElementById('sgJianpuWrap')); // 简版视图横向滑动切歌
+    // 简版阅读辅助：回顶按钮（事件委托在常驻容器上，槽位重建/轮换都不丢）
+    var _jpWrapEl = document.getElementById('sgJianpuWrap');
+    if (_jpWrapEl) {
+      _jpWrapEl.addEventListener('click', function (e) {
+        var t = e.target;
+        if (t && t.closest && t.closest('#sgJpTopBtn')) {
+          var c = _jpSlotEl('center');
+          if (!c) return;
+          e.stopPropagation();
+          try { c.scrollTo({ top: 0, behavior: 'smooth' }); } catch (err) { c.scrollTop = 0; }
+        }
+      });
+    }
     _loadJpIndex(); // 简谱数据可用性索引（jianpu/index.json）
     // 注入随机导航回调
     if (window.SongPlayer) {
@@ -1457,13 +1485,132 @@
     if (m !== 'full' && m !== 'easy' && m !== 'capo' && m !== 'off') return false;
     if (m === _chordMode) return true;
     _saveChordMode(m);
-    var wrap = document.getElementById('sgJianpuWrap');
-    if (wrap && isJianpuMode) {
-      _jpPendingScroll = wrap.scrollTop;
-      _renderJianpuView();
+    if (isJianpuMode) {
+      _rerenderJianpuKeepScroll();
       _showFpToast('和弦：' + _chordModeLabel(m));
     }
     return true;
+  }
+
+  /** 记住当前曲谱的滚动位置后重渲染简谱视图（换和弦档位 / 字号 / 行距时保持阅读位置） */
+  function _rerenderJianpuKeepScroll() {
+    if (!isJianpuMode || !currentSong) return;
+    var slot = _jpSlotEl('center');
+    if (slot) {
+      var url = _jpUrlOf(currentSong);
+      if (url) _jpScrollTop[url] = slot.scrollTop;
+    }
+    _jpPendingScroll = null;
+    _renderJianpuView();
+  }
+
+  // ── 简谱阅读偏好（字号三档 / 行距两档）───────────────────────────────────
+  var _JP_FONT_ITEMS = [[16, '小'], [18, '标准'], [20, '大']];
+  var _JP_DENSITY_ITEMS = [['comfort', '舒适'], ['compact', '紧凑']];
+  var _CHORD_MODE_ITEMS = [
+    { m: 'full', label: '原谱和弦' },
+    { m: 'easy', label: '简化和弦' },
+    { m: 'capo', label: '简单指法' },
+    { m: 'off', label: '隐藏和弦' }
+  ];
+
+  /** 和弦档位分段控件（简谱显示面板 / 更多面板共用）；disabled 时整组置灰 */
+  function _jpChordSegHtml(disabled) {
+    return _CHORD_MODE_ITEMS.map(function (it) {
+      var on = _chordMode === it.m;
+      return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-chord-mode="' + it.m + '"' +
+        (disabled ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' + it.label + '</button>';
+    }).join('');
+  }
+
+  /** 设置阅读偏好：写 localStorage → 落根元素 CSS → 重渲染简谱（保留滚动）→ 轻提示 */
+  function _setJpReadingPref(kind, val) {
+    if (kind === 'font') {
+      val = parseInt(val, 10);
+      if (val !== 16 && val !== 18 && val !== 20) return false;
+      if (val === _jpFontSize) return true;
+      _jpFontSize = val;
+      try { localStorage.setItem(_JP_FONT_KEY, String(val)); } catch (e) {}
+      _applyJpReadingPrefs();
+      _rerenderJianpuKeepScroll();
+      _showFpToast('谱面字号：' + val + 'px');
+      return true;
+    }
+    if (kind === 'density') {
+      if (val !== 'comfort' && val !== 'compact') return false;
+      if (val === _jpDensity) return true;
+      _jpDensity = val;
+      try { localStorage.setItem(_JP_DENSITY_KEY, val); } catch (e) {}
+      _applyJpReadingPrefs();
+      _rerenderJianpuKeepScroll();
+      _showFpToast('行距：' + (val === 'compact' ? '紧凑' : '舒适'));
+      return true;
+    }
+    return false;
+  }
+
+  function _syncSegOn(rootEl, sel) {
+    var box = rootEl && rootEl.querySelector(sel);
+    if (!box) return;
+    Array.prototype.forEach.call(box.children, function (b) {
+      var on;
+      if (sel === '#sgJpFontSeg') on = parseInt(b.getAttribute('data-jp-font'), 10) === _jpFontSize;
+      else if (sel === '#sgJpDensitySeg') on = b.getAttribute('data-jp-density') === _jpDensity;
+      else on = b.getAttribute('data-chord-mode') === _chordMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  /** 「简谱显示」面板：和弦档位（分段控件）+ 谱面字号三档 + 行距（舒适 / 紧凑）。
+   *  入口：页头和弦档位胶囊 / 「更多」面板的和弦分区。 */
+  function _openJianpuSettingsSheet() {
+    var chordOk = _jpHasChordsNow();
+    var fontHtml = _JP_FONT_ITEMS.map(function (it) {
+      var on = _jpFontSize === it[0];
+      return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-jp-font="' + it[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + it[1] + '</button>';
+    }).join('');
+    var densityHtml = _JP_DENSITY_ITEMS.map(function (it) {
+      var on = _jpDensity === it[0];
+      return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-jp-density="' + it[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + it[1] + '</button>';
+    }).join('');
+    var html = '<div class="sg-more-sheet jp-settings-sheet">' +
+      '<div class="sg-more-header">' +
+        '<span class="sg-more-header-title">简谱显示</span>' +
+        '<button class="sg-more-close" id="sgJpSetClose" aria-label="关闭">×</button>' +
+      '</div>' +
+      '<div class="sg-more-section">' +
+        '<div class="sg-more-section-title">和弦</div>' +
+        '<div class="jp-seg" id="sgJpChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>' +
+        '<div class="jp-set-note">' + (chordOk ? '简单指法：自动转成 C/G 调好按的指法，并提示变调夹品数' : '当前曲目没有和弦标注') + '</div>' +
+      '</div>' +
+      '<div class="sg-more-section">' +
+        '<div class="sg-more-section-title">谱面字号</div>' +
+        '<div class="jp-seg" id="sgJpFontSeg">' + fontHtml + '</div>' +
+        '<div class="jp-set-note">只调简谱谱面的基准字号（16 / 18 / 20px），不影响正文与列表</div>' +
+      '</div>' +
+      '<div class="sg-more-section">' +
+        '<div class="sg-more-section-title">行距</div>' +
+        '<div class="jp-seg" id="sgJpDensitySeg">' + densityHtml + '</div>' +
+        '<div class="jp-set-note">紧凑：折行行距与段距收紧约 15–20%，一屏看到更多谱</div>' +
+      '</div>' +
+    '</div>';
+    var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
+      id: 'sgJpSettingsMask',
+      className: 'cx-dialog-mask sg-fp-bottom-mask',
+      html: html
+    });
+    if (!dlg) return;
+    dlg.mask.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.closest('#sgJpSetClose')) { dlg.close(); return; }
+      var cm = t.closest('[data-chord-mode]');
+      if (cm && !cm.disabled) { dlg.close(); _chooseChordMode(cm.getAttribute('data-chord-mode')); return; }
+      var fb = t.closest('[data-jp-font]');
+      if (fb) { _setJpReadingPref('font', fb.getAttribute('data-jp-font')); _syncSegOn(dlg.mask, '#sgJpFontSeg'); return; }
+      var db = t.closest('[data-jp-density]');
+      if (db) { _setJpReadingPref('density', db.getAttribute('data-jp-density')); _syncSegOn(dlg.mask, '#sgJpDensitySeg'); return; }
+    });
   }
 
   /** 打开左上角版本切换面板（蓝版 / 白版 / 简版；本曲无内容的版本置灰） */
@@ -1840,28 +1987,18 @@
           '</div>',
           (isJianpuMode ? (function () {
             var chordOk = _jpHasChordsNow();
-            var chordModes = [
-              { m: 'full', label: '原谱和弦' },
-              { m: 'easy', label: '简化和弦' },
-              { m: 'capo', label: '简单指法' },
-              { m: 'off',  label: '隐藏和弦' }
-            ];
-            var itemsHtml = '';
-            for (var ci = 0; ci < chordModes.length; ci++) {
-              var cm = chordModes[ci];
-              var isCur = _chordMode === cm.m;
-              itemsHtml += '<button class="sg-more-item" data-chord-mode="' + cm.m + '"' + (chordOk ? '' : ' disabled') + '>' +
-                '<span class="sg-more-item-label"' + (isCur ? ' style="color:var(--brand);font-weight:700"' : '') + '>' +
-                  cm.label + (isCur ? ' ✓' : '') +
-                '</span>' +
-                '</button>';
-            }
             return [
               '<div class="sg-more-section">',
                 '<div class="sg-more-section-title">和弦</div>',
-                '<div class="sg-more-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' + itemsHtml + '</div>',
-                '<div style="margin-top:8px;font-size:11px;color:var(--text-muted);line-height:1.5">' +
+                '<div class="jp-seg" id="sgMoreChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>',
+                '<div class="jp-set-note">' +
                   (chordOk ? '简单指法：自动转成 C/G 调好按的指法，并提示变调夹品数' : '当前曲目没有和弦标注') +
+                '</div>',
+                '<div class="sg-more-grid" style="grid-template-columns:1fr;margin-top:10px">',
+                  '<button class="sg-more-item" id="sgMoreJpDisplay">',
+                    '<span class="sg-more-item-icon">Aa</span>',
+                    '<span class="sg-more-item-label">谱面字号 / 行距…</span>',
+                  '</button>',
                 '</div>',
               '</div>'
             ].join('');
@@ -1890,6 +2027,13 @@
         var m = this.getAttribute('data-chord-mode');
         dlg.close();
         if (m) _chooseChordMode(m);
+      });
+    }
+    var _jpDisplayBtn = document.getElementById('sgMoreJpDisplay');
+    if (_jpDisplayBtn) {
+      _jpDisplayBtn.addEventListener('click', function() {
+        dlg.close();
+        setTimeout(_openJianpuSettingsSheet, 60); // 等「更多」面板关闭动画/返回栈收尾后再开新面板
       });
     }
     document.getElementById('sgMoreFpAdd').addEventListener('click', function() {
@@ -3472,16 +3616,94 @@
     return document.querySelector('#sgJianpuWrap .jp-slot[data-slot="' + name + '"]');
   }
   function _jpTrackEl() { return document.getElementById('sgJpTrack'); }
-  /** 确保三槽轨道 DOM 存在（离开简版时 innerHTML 被清空，重入需重建） */
-  function _ensureJpTrack() {
-    var wrap = document.getElementById('sgJianpuWrap'); if (!wrap) return;
-    if (document.getElementById('sgJpTrack')) return;
-    wrap.innerHTML =
+  /** 简版容器内部结构：进度轨 + 切歌歌名条 + 三槽轨道 + 回顶按钮（离开简版时被清空，重入需重建） */
+  function _jpWrapInnerHtml() {
+    return '<div class="jp-progress" id="sgJpProgress" aria-hidden="true"><i id="sgJpProgressBar"></i></div>' +
+      '<div class="jp-song-flash" id="sgJpFlash" aria-live="polite"></div>' +
       '<div class="jp-track" id="sgJpTrack">' +
         '<div class="jp-slot" data-slot="left"></div>' +
         '<div class="jp-slot" data-slot="center"></div>' +
         '<div class="jp-slot" data-slot="right"></div>' +
+      '</div>' +
+      '<button type="button" class="jp-top-btn" id="sgJpTopBtn" aria-label="回到顶部">↑</button>';
+  }
+  function _ensureJpTrack() {
+    var wrap = document.getElementById('sgJianpuWrap'); if (!wrap) return;
+    if (document.getElementById('sgJpTrack')) return;
+    wrap.innerHTML = _jpWrapInnerHtml();
+  }
+
+  /** 简版加载骨架：3 行谱面占位（标题条 + 数字条 + 歌词条），避免白屏 */
+  function _jpSkeletonHtml() {
+    function sys(w1, w2, wl) {
+      return '<div class="jp-skel-sys">' +
+        '<div class="jp-skel-line" style="width:' + w1 + '%"></div>' +
+        '<div class="jp-skel-line" style="width:' + w2 + '%"></div>' +
+        '<div class="jp-skel-lyric" style="width:' + wl + '%"></div>' +
       '</div>';
+    }
+    return '<div class="jp-skel" aria-hidden="true">' +
+      '<div class="jp-skel-title"></div><div class="jp-skel-meta"></div>' +
+      sys(94, 98, 62) + sys(96, 92, 54) + sys(90, 95, 68) +
+    '</div>';
+  }
+
+  // ── 简版阅读辅助：进度轨 / 回顶 / 切歌歌名条 ─────────────────────────────
+  var _jpFlashTimer = null;
+  var _jpFlashKey = '';
+  function _jpFlashKeyNow() {
+    return currentSong ? ((currentSong.path || '') + '|' + (currentSong.label || currentSong.title || '')) : '';
+  }
+  function _jpMarkFlashKey() { _jpFlashKey = _jpFlashKeyNow(); }
+  /** 按 center 槽滚动位置更新右侧进度轨与回顶按钮 */
+  function _jpSyncReadingAids(slot) {
+    if (!slot) return;
+    var max = slot.scrollHeight - slot.clientHeight;
+    var bar = document.getElementById('sgJpProgressBar');
+    if (bar) {
+      var pct = max > 0 ? (slot.scrollTop / max) * 100 : 0;
+      bar.style.height = Math.min(100, Math.max(0, pct)) + '%';
+    }
+    var prog = document.getElementById('sgJpProgress');
+    if (prog) prog.style.display = max > 0 ? '' : 'none'; // 一屏以内的短曲不显示进度轨
+    var topBtn = document.getElementById('sgJpTopBtn');
+    if (topBtn) topBtn.classList.toggle('show', slot.scrollTop > 420);
+  }
+  /** 切歌后顶部短暂浮出歌名条（1.6s 自动消失；同一曲的档位/字号重渲染不重复闪） */
+  function _jpFlashTitle() {
+    var el = document.getElementById('sgJpFlash');
+    if (!el || !currentSong) return;
+    var key = _jpFlashKeyNow();
+    if (!key || key === _jpFlashKey) return;
+    _jpFlashKey = key;
+    var txt = currentSong.label || currentSong.title || '';
+    if (!txt) return;
+    el.textContent = txt;
+    el.classList.add('show');
+    if (_jpFlashTimer) clearTimeout(_jpFlashTimer);
+    _jpFlashTimer = setTimeout(function () {
+      el.classList.remove('show');
+      _jpFlashTimer = null;
+    }, 1600);
+  }
+  /** 每个槽首次渲染前绑定滚动监听（槽元素轮换不换元素，监听不丢）；槽→中心时再刷新阅读辅助 */
+  function _jpBindSlotScroll(slot) {
+    if (!slot || slot._jpScrollBound) return;
+    slot._jpScrollBound = true;
+    slot.addEventListener('scroll', function () {
+      if (slot.getAttribute('data-slot') === 'center') _jpSyncReadingAids(slot);
+    }, { passive: true });
+  }
+  /** 渲染后绑定页头「和弦档位胶囊」→ 打开「简谱显示」面板（和弦 / 字号 / 行距） */
+  function _bindJpScoreExtras(h) {
+    if (!h || !h.el) return;
+    var chip = h.el.querySelector('.jp-chord-note');
+    if (chip) {
+      chip.addEventListener('click', function (e) {
+        e.stopPropagation();
+        _openJianpuSettingsSheet();
+      });
+    }
   }
   function _jpBaseX() { var w = document.getElementById('sgJianpuWrap'); return -(w ? w.clientWidth : 1); }
   function _jpDestroySlot(name) {
@@ -3499,6 +3721,7 @@
   /** 渲染单个简谱槽位（数据未就绪时先占位加载，异步补齐；槽位轮换后按元素当前身份落位） */
   function _jpRenderSlot(name, song) {
     var slot = _jpSlotEl(name); if (!slot || !song) return null;
+    _jpBindSlotScroll(slot);
     _jpDestroySlot(name);
     slot.innerHTML = '';
     if (!(window.CXJianpu && _jpAvailable(song))) return null;
@@ -3506,7 +3729,7 @@
     var data = _jpDataCache[url];
     if (!data) {
       if (Object.prototype.hasOwnProperty.call(_jpDataCache, url)) return null; // 缓存为 null（404 缺失）
-      slot.innerHTML = '<div class="sg-loading">简版加载中…</div>';
+      slot.innerHTML = _jpSkeletonHtml();
       _jpSlots[name] = { handle: null, url: url, loading: true };
       _fetchJpData(url).then(function (d) {
         if (!d || !isJianpuMode) return;
@@ -3518,15 +3741,22 @@
         slot.innerHTML = '';
         var h = null;
         try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode }); } catch (e) { h = null; }
-        if (h) _jpSlots[curName] = { handle: h, url: url };
+        if (h) {
+          _bindJpScoreExtras(h);
+          _jpSlots[curName] = { handle: h, url: url };
+          slot.scrollTop = _jpScrollTop[url] || 0;
+          if (slot.getAttribute('data-slot') === 'center') _jpSyncReadingAids(slot);
+        }
       }).catch(function () {});
       return null;
     }
     var h = null;
     try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode }); } catch (e) { h = null; }
     if (!h) return null;
+    _bindJpScoreExtras(h);
     _jpSlots[name] = { handle: h, url: url };
     slot.scrollTop = _jpScrollTop[url] || 0; // 恢复该曲上次阅读位置
+    if (slot.getAttribute('data-slot') === 'center') _jpSyncReadingAids(slot);
     return h;
   }
 
@@ -3595,6 +3825,8 @@
       _jpRotateSlots(delta, idx);
       _jpSetTrackX(_jpBaseX(), false); // 旋转后瞬时归中（同一帧，无闪跳）
       navigateSong(delta); // 更新状态；_centerCarousel 见 _jpCommitting 直接跳过
+      _jpSyncReadingAids(_jpSlotEl('center'));
+      _jpFlashTitle();
       _jpCommitting = false;
       _scheduleJpPrefetch();
     }, 260); // 与 PDF _settleShift 一致：240ms 过渡 + 20ms 余量
@@ -3732,6 +3964,9 @@
     _syncJpSlots();
     _revealApp(); // 简谱首帧就绪即揭掉启动经文闪屏（不等 5s 兜底）
     _scheduleJpPrefetch(); // 预热当前/相邻曲，下一首切换无需等加载
+    _jpSyncReadingAids(_jpSlotEl('center'));
+    if (entering) _jpMarkFlashKey(); // 首次进入不闪歌名条；进入后再切歌才浮出
+    else _jpFlashTitle();
     if (entering) {
       requestAnimationFrame(function () {
         requestAnimationFrame(function () { wrap.classList.remove('sg-jp-hidden'); });

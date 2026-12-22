@@ -1,0 +1,171 @@
+'use strict';
+/* 简谱视图改版回归（谱纸·校样）：页头结构 / 和弦档位胶囊 / 段落标记 / 歌词卡 / 折行布局
+ * 运行：node --test tests/jianpu-redesign.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..');
+const RENDERER = path.join(ROOT, 'src', 'static', 'js', 'jianpu-renderer.js');
+const APP_SRC = path.join(ROOT, 'src', 'static', 'js', 'song-app.js');
+const CSS_SRC = path.join(ROOT, 'src', 'static', 'css', 'style.css');
+const HTML_SRC = path.join(ROOT, 'src', 'static', 'index.html');
+const DATA_DIR = path.join(ROOT, 'src', 'static', 'jianpu');
+
+function renderSong(data, opts) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="host" style="width:420px"></div></body></html>',
+    { runScripts: 'outside-only', pretendToBeVisual: true });
+  const win = dom.window;
+  win.eval(fs.readFileSync(RENDERER, 'utf8'));
+  const handle = win.CXJianpu.render(win.document.getElementById('host'), data, Object.assign({ chordMode: 'full' }, opts || {}));
+  return { doc: win.document, handle };
+}
+
+function loadSong(id) {
+  return JSON.parse(fs.readFileSync(path.join(DATA_DIR, id + '.json'), 'utf8'));
+}
+
+test('页头：调名/拍号拆成独立分段 + 圆点分隔；和弦档位胶囊始终显示且为按钮', () => {
+  const data = loadSong('q/040');
+  const { doc } = renderSong(data);
+  const parts = Array.from(doc.querySelectorAll('.jp-head .jp-head-part')).map((e) => e.textContent);
+  assert.deepEqual(parts, ['D大调', '2/4']);
+  assert.equal(doc.querySelectorAll('.jp-head .jp-head-sep').length, 1);
+  const chip = doc.querySelector('.jp-chord-note');
+  assert.ok(chip, '有和弦的曲目应始终显示和弦档位胶囊');
+  assert.equal(chip.tagName, 'BUTTON');
+  assert.equal(chip.textContent, '原谱和弦');
+  assert.equal(chip.getAttribute('data-jp-chord-chip'), '1');
+});
+
+test('和弦档位胶囊文案随档位变化；无和弦曲目不出胶囊', () => {
+  const data = loadSong('q/040');
+  assert.equal(renderSong(data, { chordMode: 'easy' }).doc.querySelector('.jp-chord-note').textContent, '简化和弦');
+  assert.equal(renderSong(data, { chordMode: 'off' }).doc.querySelector('.jp-chord-note').textContent, '已隐藏和弦');
+  const capo = renderSong(data, { chordMode: 'capo' }).doc.querySelector('.jp-chord-note');
+  assert.match(capo.textContent, /^变调夹\d+品 · [CG]调指法$/);
+  // b/928 无和弦标注 → 不显示胶囊
+  const noChord = renderSong(loadSong('b/928'));
+  assert.equal(noChord.doc.querySelector('.jp-chord-note'), null);
+  assert.ok(noChord.doc.querySelectorAll('.jp-head-part').length >= 1);
+});
+
+test('段落：联/副起首段落标 jp-stanza；含和弦段落标 jp-has-chord 并留和弦带', () => {
+  const { doc } = renderSong(loadSong('d/024'));
+  const stanzas = Array.from(doc.querySelectorAll('.jp-sys.jp-stanza'));
+  assert.ok(stanzas.length >= 3, '多联曲应有多个段落首行');
+  for (const st of stanzas) {
+    const lab = st.querySelector('.jp-line-label');
+    assert.ok(lab && lab.textContent.trim().length > 0, 'jp-stanza 必须对应带可见标签的段落首行');
+  }
+  for (const sys of doc.querySelectorAll('.jp-sys')) {
+    const hasChordEl = !!sys.querySelector('.jp-ch');
+    const hasCls = sys.classList.contains('jp-has-chord');
+    assert.equal(hasCls, hasChordEl, 'jp-has-chord 应与实际渲染的和弦一致');
+  }
+  // 副字标签独立成药丸 span（文本仍是「副」）
+  const fu = doc.querySelector('.jp-line-label .jp-label-fu');
+  assert.ok(fu);
+  assert.equal(fu.textContent, '副');
+});
+
+test('多节歌词卡：折叠头 + 正文；内嵌歌词默认折叠，可点击展开；无内嵌歌词默认展开', () => {
+  const b018 = renderSong(loadSong('b/018')).doc;
+  const vts = b018.querySelector('.jp-vts');
+  assert.ok(vts);
+  assert.equal(vts.classList.contains('open'), false, '有内嵌歌词的曲目默认折叠');
+  assert.ok(b018.querySelector('.jp-vts-hd'));
+  assert.ok(b018.querySelector('.jp-vts-body .jp-vt'));
+  const hd = b018.querySelector('.jp-vts-hd');
+  assert.equal(hd.getAttribute('aria-expanded'), 'false');
+  hd.click();
+  assert.equal(vts.classList.contains('open'), true);
+  assert.equal(hd.getAttribute('aria-expanded'), 'true');
+  hd.click();
+  assert.equal(vts.classList.contains('open'), false);
+
+  // 选辑 7_06：无内嵌歌词（syls 为空）→ 默认展开，节数文案正确
+  const x706 = renderSong(loadSong('xuanji/7_06')).doc;
+  const vts2 = x706.querySelector('.jp-vts');
+  assert.ok(vts2 && vts2.classList.contains('open'));
+  assert.equal(vts2.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'true');
+  assert.equal(vts2.querySelector('.jp-vts-cnt').textContent, '7 节');
+});
+
+test('歌词清洗：c/017 合并为 5 节，无调号/括号噪声，副歌只展示一次', () => {
+  const { doc } = renderSong(loadSong('c/017'));
+  const texts = Array.from(doc.querySelectorAll('.jp-vts .jp-vt-text')).map((e) => e.textContent.trim());
+  assert.ok(texts.length >= 5);
+  for (const t of texts) {
+    assert.notEqual(t, '大调');
+    assert.ok(!/^[（(）)]+$/.test(t), '括号噪声不应渲染: ' + t);
+  }
+  const stanzas = doc.querySelectorAll('.jp-vts .jp-vt:not(.jp-vt-fu-label):not(.jp-vt-fu-text)');
+  assert.equal(stanzas.length, 5);
+  assert.equal(doc.querySelectorAll('.jp-vt-fu-label').length, 1, '同一段副歌只展示一次');
+  assert.ok(doc.querySelector('.jp-vt-fu-text'));
+});
+
+test('歌词噪声防御：渲染器跳过旧数据里的调号/括号/空行条目', () => {
+  const data = loadSong('b/018');
+  data.verseTexts = [
+    { verse: 1, text: '大调' },
+    { verse: 1, text: '（' },
+    { verse: 1, text: '' },
+    { verse: 1, text: '第一行歌词' },
+    { verse: 1, text: '）' }
+  ];
+  data.choruses = [];
+  const { doc } = renderSong(data);
+  const texts = Array.from(doc.querySelectorAll('.jp-vts .jp-vt-text')).map((e) => e.textContent.trim());
+  assert.deepEqual(texts, ['第一行歌词']);
+});
+
+test('折行布局契约：渲染器不再写行内 font-size，支持横滑行与寡行兜底', () => {
+  const src = fs.readFileSync(RENDERER, 'utf8');
+  assert.doesNotMatch(src, /\.style\.fontSize\s*=\s*[0-9a-zA-Z_]+/, '不得再逐行写 font-size 数值');
+  assert.match(src, /function lineRowsInfo\(/);
+  assert.match(src, /jp-line-scroll/);
+  assert.match(src, /寡行兜底/);
+  const css = fs.readFileSync(CSS_SRC, 'utf8');
+  assert.match(css, /--jp-chord:#4a55bb/);
+  assert.match(css, /--jp-chord:#8a5a1f/);
+  assert.match(css, /--jp-chord:#e2b46f/);
+  assert.match(css, /--jp-lyric:#4b5563/);
+  assert.match(css, /--jp-lyric:#62574d/);
+  assert.match(css, /--jp-lyric:#b8bfcc/);
+  assert.match(css, /\[data-jp-density="compact"\] \.jp-line/);
+  assert.match(css, /\.jp-ch\{font-size:\.72em;font-weight:650;color:var\(--jp-chord\)/);
+  assert.match(css, /\.jp-syl\{font-size:\.94em;[^}]*margin-top:\.4em/);
+  assert.match(css, /\.jp-vts\.open \.jp-vts-body\{display:block\}/);
+});
+
+test('简谱页面交互：页头胶囊打开显示面板（和弦/字号/行距）、纸面、进度轨、回顶、歌名条、骨架', () => {
+  const app = fs.readFileSync(APP_SRC, 'utf8');
+  const html = fs.readFileSync(HTML_SRC, 'utf8');
+  for (const fn of ['_openJianpuSettingsSheet', '_setJpReadingPref', '_applyJpReadingPrefs',
+    '_jpChordSegHtml', '_jpSyncReadingAids', '_jpFlashTitle', '_bindJpScoreExtras',
+    '_jpWrapInnerHtml', '_jpSkeletonHtml', '_rerenderJianpuKeepScroll']) {
+    assert.match(app, new RegExp('function ' + fn + '\\('), 'song-app 应包含 ' + fn);
+  }
+  assert.match(app, /chip\.addEventListener\('click'/);
+  assert.match(app, /data-jp-font/);
+  assert.match(app, /data-jp-density/);
+  assert.match(app, /sg_jp_font_size/);
+  assert.match(app, /sg_jp_density/);
+  assert.match(app, /id="sgJpProgressBar"/);
+  assert.match(app, /id="sgJpTopBtn"/);
+  assert.match(app, /id="sgJpFlash"/);
+  assert.match(app, /sgMoreJpDisplay/);
+  assert.match(app, /_jpFlashTitle\(\);/);
+  assert.match(html, /\.sg-jianpu-wrap\{[^}]*background:var\(--jp-sheet/);
+  assert.match(html, /\.jp-progress\{/);
+  assert.match(html, /\.jp-top-btn\{/);
+  assert.match(html, /\.jp-song-flash\{/);
+  assert.match(html, /\.jp-skel\{/);
+  assert.match(app, /_jpSkeletonHtml\(\)/);
+  assert.match(app, /_jpBindSlotScroll\(slot\)/);
+});

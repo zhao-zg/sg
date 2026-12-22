@@ -65,9 +65,12 @@ test('短曲（内容不足一屏）：整页垂直居中 + 谱面行水平居�
   handle.destroy();
 });
 
-test('居中排版样式：仅 .jp-page-center 状态下谱面行水平居中', () => {
+test('居中排版样式：页面可垂直居中，但谱面行始终左对齐（小节折行参差）', () => {
   const css = fs.readFileSync(CSS_SRC, 'utf8');
-  assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:center\}/);
+  assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:flex-start\}/);
+  // 谱行按小节折行 + 恒定字号（不再逐行写 font-size）；单小节超宽行横向可滑
+  assert.match(css, /\.jp-line\{[^}]*flex-wrap:wrap/);
+  assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*overflow-x:auto/);
 });
 
 test('简版切换有淡入淡出动画，简谱视图三槽轮播支持横向滑动', () => {

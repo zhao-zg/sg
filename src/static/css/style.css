@@ -53,6 +53,12 @@
     --viewer-control-bg-active:rgba(0,0,0,.65);
     --viewer-control-text:#fff;
     --viewer-hint:rgba(255,255,255,.5);
+    /* 简谱视图语义 token（三主题在各自块内覆盖；默认取冷色） */
+    --jp-chord:#4a55bb;
+    --jp-rule:#dfe3ee;
+    --jp-sheet:#fafbff;
+    --jp-label:#6b7280;
+    --jp-lyric:#4b5563;
 }
 /* 冷色模式（默认） */
 :root,
@@ -97,6 +103,12 @@
     --toc-title-color:#2d3748;
     --sponsor-wx-bg:rgba(7,193,96,.08);
     --sponsor-zfb-bg:rgba(22,119,255,.08);
+    /* 简谱视图（冷色）：和弦独立靛蓝（对纸面 6.1:1），旁注/歌词退灰 */
+    --jp-chord:#4a55bb;
+    --jp-rule:#dfe3ee;
+    --jp-sheet:#fafbff;
+    --jp-label:#6b7280;
+    --jp-lyric:#4b5563;
 }
 /* 暖色模式 */
 [data-theme="warm"]{
@@ -161,6 +173,12 @@
     --sponsor-zfb-bg:rgba(22,119,255,.09);
     --footnote-ref:#b06b18;
     --footnote-ref-hover:#cf7d10;
+    /* 简谱视图（暖色）：和弦棕（5.7:1）；旁注加深到 5.5:1（原 #87786a 仅 4.1:1） */
+    --jp-chord:#8a5a1f;
+    --jp-rule:#e5d8c6;
+    --jp-sheet:#fffaf4;
+    --jp-label:#756453;
+    --jp-lyric:#62574d;
 }
 
 /* 夜间模式 */
@@ -229,6 +247,12 @@
     --sponsor-zfb-bg:rgba(22,119,255,.16);
     --footnote-ref:#e0b85c;
     --footnote-ref-hover:#f0ca7d;
+    /* 简谱视图（夜间）：和弦暖金（9.2:1），纸面比页面底亮一档 */
+    --jp-chord:#e2b46f;
+    --jp-rule:#2e3644;
+    --jp-sheet:#151920;
+    --jp-label:#99a3b5;
+    --jp-lyric:#b8bfcc;
 }
 
 /* ── 二、主题切换按钮 & 设置面板 ────────────────────────────── */
@@ -763,59 +787,81 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .toc-item::after{content:'›';color:var(--text-muted);font-size:1.15em;font-weight:400;flex-shrink:0;margin-left:auto;padding-left:8px;line-height:1;align-self:center}
 
 /* ── 二十八、简谱视图（CXJianpu，jp-*）──────────────────────
-   全部取色走主题 tokens（--text/--text-soft/--brand），三主题自动适配；
-   尺寸一律 em：随正文 18px 与系统字号缩放。
-   结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
-.jp-score{--jp-dot:.18em;--jp-gutter:1.2em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
-.jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
-/* 和弦档位提示行（非原谱档显示：简化和弦 / 变调夹N品·C调指法 / 已隐藏和弦） */
-.jp-head .jp-chord-note{display:block;margin-top:.55em;font-size:.82em;letter-spacing:.04em;color:var(--text-soft);font-weight:500}
-.jp-head .jp-chord-note.jp-capo{color:var(--brand);font-weight:600}
-.jp-title{font-size:1.05em;font-weight:600;color:var(--heading);margin:0 0 .35em;line-height:1.35;letter-spacing:.01em;text-align:center}
-/* 白版歌名保留加粗/不加粗分段（如「颂赞三一神」加粗、副题常规） */
+   设计语言「谱纸 · 校样」：谱面是正文，歌词是注解，和弦是批注，旁注退到页边。
+   取色全部走主题 tokens（--text / --text-soft / --jp-*），三主题自动适配；
+   尺寸一律 em：随 .jp-score 基准字号（--jp-base-fs，默认 18px，设置里 16/18/20）。
+   排版策略：全曲恒定字号；一行装不下时以小节（.jp-m）为单位折行（flex-wrap），
+   只在单个小节超宽时横向可滑（.jp-line-scroll）；绝不为塞进一行而压小字号。
+   结构：.jp-score > .jp-title + .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-row > .jp-line > .jp-m(小节) > .jp-n(音符格) */
+.jp-score{--jp-dot:.18em;--jp-gutter:1.95em;max-width:42em;margin:0 auto;padding:.9em .9em 1.5em;font-size:var(--jp-base-fs,18px);color:var(--text);-webkit-user-select:text;user-select:text}
+@media(min-width:900px){.jp-score{max-width:52em}}
+/* 标题块：编号药丸 + 1.28em 歌名（白版标题保留加粗/不加粗分段） */
+.jp-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5em;font-size:1.28em;font-weight:700;letter-spacing:.015em;margin:0 0 .5em;line-height:1.3;color:var(--heading);text-align:center}
+.jp-title-text{min-width:0}
 .jp-title-seg{font-weight:400}
 .jp-title-seg.jp-title-strong{font-weight:800}
-.jp-no{display:inline-block;margin-right:.45em;color:var(--brand);font-weight:700;letter-spacing:.02em}
-/* 分联序号 / 副字：每行左侧固定标签槽（.jp-row），含标签的段落统一预留缩进，标签垂直对齐；
-   联号仅纯数字（不带点），与副歌起头「副」同列同款 */
-.jp-sys{position:relative;display:block;margin:0 0 1.45em}
-.jp-row{display:flex;align-items:flex-end}
-.jp-row + .jp-row{margin-top:2.05em}
-/* 三连音 + 上方标注（和弦/停留号/房子号）同时存在：括线与「3」贴近音符上方，
-   上方标注整体抬升并额外留出段首/行间空间，避免「3」与和弦重叠 */
-.jp-sys.jp-has-trip-abv{padding-top:1.2em}
-.jp-sys.jp-has-trip-abv .jp-abv{top:-2.7em}
-.jp-sys.jp-has-trip-abv .jp-row + .jp-row{margin-top:3.25em}
-.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;font-size:1em;letter-spacing:.02em;line-height:1.15;text-align:center;white-space:nowrap}
+.jp-no{display:inline-flex;align-items:center;flex:0 0 auto;height:1.6em;padding:0 .62em;margin:0;border-radius:999px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text-muted);font-size:.58em;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;line-height:1;vertical-align:middle}
+/* 页头：调名 · 拍号（圆点分隔） + 和弦档位胶囊（可点，app 绑定打开「简谱显示」面板） */
+.jp-head{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.45em .65em;font-size:.8em;color:var(--text-muted);letter-spacing:.07em;font-weight:500;margin:0 0 1.85em;line-height:1.5;text-align:center}
+.jp-head-sep{display:inline-block;width:.24em;height:.24em;border-radius:50%;background:var(--jp-rule);flex:0 0 auto}
+.jp-head .jp-chord-note{display:inline-flex;align-items:center;margin:0;padding:.42em .95em;border-radius:999px;font:inherit;font-size:.98em;font-weight:600;letter-spacing:.04em;line-height:1.2;background:var(--interactive-soft-bg);color:var(--brand);border:1px solid var(--interactive-soft-border);cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
+.jp-head .jp-chord-note:active{opacity:.75}
+.jp-head .jp-chord-note.jp-capo{color:var(--brand)}
+/* 段落节奏：联 / 副起首段落加发丝线与上留白；有和弦的段落留出“批注带” */
+.jp-sys{position:relative;display:block;margin:0 0 2.1em}
+.jp-sys.jp-stanza{padding-top:1.45em;margin-top:.15em}
+.jp-sys.jp-stanza::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--jp-rule)}
+.jp-head + .jp-sys.jp-stanza{padding-top:0;margin-top:0}
+.jp-head + .jp-sys.jp-stanza::before{display:none}
+.jp-head + .jp-sys.jp-has-chord{padding-top:1.3em;margin-top:0}
+.jp-sys.jp-has-chord{margin-bottom:2.35em}
+.jp-sys.jp-has-trip-abv{padding-top:1.9em}
+.jp-row{display:flex;align-items:flex-start}
+.jp-row + .jp-row{margin-top:2.5em}
+.jp-sys.jp-has-trip-abv .jp-row + .jp-row{margin-top:3.3em}
+/* 行标签（联号 / 副）→ 药丸旁注，退到旁注色；含标签的段落统一预留缩进槽 */
+.jp-sys.jp-has-gutter{--jp-gutter:1.95em}
+.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;display:flex;justify-content:center;align-items:flex-start;padding-top:.22em;color:var(--text-muted);font-weight:600;font-size:.9em;letter-spacing:.02em;line-height:1.15;text-align:center;white-space:nowrap}
 .jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
-.jp-line-label-num{font-size:1.15em;line-height:1}
-/* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
-.jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.32em * var(--jp-k,1))}
+.jp-line-label-num{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);font-size:.72em;font-weight:600;letter-spacing:0;line-height:1;font-variant-numeric:tabular-nums}
+.jp-label-fu{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--interactive-soft-bg);border:1px solid var(--interactive-soft-border);color:var(--brand);font-size:.72em;font-weight:700;letter-spacing:0;line-height:1}
+/* 谱行：小节级折行、字号恒定；--jp-k 为音符格/间距收紧缩放系数（默认 .8，寡行兜底时渲染器可降到 .56） */
+.jp-line{--jp-k:.8;flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.34em * var(--jp-k,1));row-gap:2.05em}
 .jp-line > *{flex-shrink:0}
-/* 行内小节线水平间距交给 column-gap，避免自带左右 margin 叠加导致宽度预测偏差 */
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
-/* 内容不足一屏时整页居中（渲染器判定后给 .jp-score 加 jp-page-center）：谱面行在可用宽内水平居中 */
-.jp-score.jp-page-center .jp-line{justify-content:center}
+/* 谱面行始终左对齐（折行时居中会参差）；仅内容不足一屏时整页垂直居中（jp-page-center） */
+.jp-score.jp-page-center .jp-line{justify-content:flex-start}
+/* 单个小节宽于行宽：该行横向可滑（两侧渐隐提示），绝不压字 */
+.jp-line.jp-line-scroll{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;padding:0 10px .4em;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 10px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 10px),transparent 100%)}
+.jp-line.jp-line-scroll::-webkit-scrollbar{display:none;height:0}
+/* 紧凑行距（设置里可切：html[data-jp-density="compact"]） */
+[data-jp-density="compact"] .jp-line{--jp-k:.72;row-gap:1.7em}
+[data-jp-density="compact"] .jp-sys{margin-bottom:1.8em}
+[data-jp-density="compact"] .jp-sys.jp-has-chord{margin-bottom:2em}
+[data-jp-density="compact"] .jp-row + .jp-row{margin-top:2em}
+[data-jp-density="compact"] .jp-sys.jp-stanza{padding-top:1.2em}
+/* 覆盖层（延音弧 / 三连音） */
 .jp-ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
 .jp-m{display:inline-flex;align-items:flex-start;flex-wrap:nowrap}
 .jp-n{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:calc(1.45em * var(--jp-k,1));flex:0 0 auto}
 /* 谱面主体固定高度：以「有低音点+减时线」为标准预留，保证下方歌词全部水平对齐 */
 .jp-body{display:flex;flex-direction:column;align-items:center;align-self:stretch;min-height:1.85em}
-/* 上方标注（和弦/停留号/房子号）——绝对定位，底部锚定在数字上方（避开高音点），不参与行高 */
-.jp-abv{position:absolute;top:-1.5em;height:1.12em;left:calc(.725em * var(--jp-k,1));transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.05em;white-space:nowrap;z-index:1;line-height:1.2}
-.jp-ch{font-size:.7em;font-weight:600;color:var(--brand);letter-spacing:.02em}
+/* 上方批注带（和弦/停留号/房子号）——绝对定位，底部锚定在数字上方（避开高音点），不参与行高 */
+.jp-abv{position:absolute;top:-1.6em;height:1.2em;left:calc(.725em * var(--jp-k,1));transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.04em;white-space:nowrap;z-index:1;line-height:1.2}
+/* 和弦：三主题唯一彩墨（--jp-chord），无衬线 650 字重 */
+.jp-ch{font-size:.72em;font-weight:650;color:var(--jp-chord);letter-spacing:.035em}
 /* 自由延长记号（「小眼睛」：上弧 + 下方圆点；圆点尺寸统一走 --jp-dot） */
 .jp-ferm{position:relative;display:block;width:.78em;height:.5em;flex:0 0 auto}
 .jp-ferm::before{content:'';position:absolute;left:0;right:0;top:0;height:.26em;border-top:.09em solid var(--text);border-radius:50% 50% 0 0/100% 100% 0 0}
 .jp-ferm::after{content:'';position:absolute;left:50%;bottom:.02em;width:var(--jp-dot);height:var(--jp-dot);transform:translateX(-50%);border-radius:50%;background:var(--text)}
-.jp-endl{font-size:.48em;font-weight:600;border-top:.055em solid var(--text);padding:.05em .3em 0;line-height:1.3}
+.jp-endl{font-size:.48em;font-weight:600;border-top:.055em solid var(--text-soft);color:var(--text-soft);padding:.05em .3em 0;line-height:1.3}
 /* 八度点：高音点在数字上方（绝对定位，数字行顶对齐不参与行高），低音点在减时线下方；
    圆点由 CSS 绘制（比原字体字形更清晰可辨） */
-.jp-oct-hi{position:absolute;left:calc(.725em * var(--jp-k,1));bottom:calc(100% + .05em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
+.jp-oct-hi{position:absolute;left:calc(.725em * var(--jp-k,1));bottom:calc(100% + .04em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
 .jp-oct-lo{display:flex;flex-direction:column-reverse;align-items:center;gap:.05em;margin-top:.06em}
 .jp-oct-hi i,.jp-oct-lo i{display:block;width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text);font-style:normal}
-/* 数字行：临时记号 + 数字 + 附点 + 增时线 */
-.jp-dig{display:inline-flex;align-items:baseline;font-weight:500;line-height:1.15;letter-spacing:.01em}
+/* 数字行：临时记号 + 数字 + 附点 + 增时线（600 字重 + 等宽数字：读谱先看到数字） */
+.jp-dig{display:inline-flex;align-items:baseline;font-weight:600;line-height:1.15;letter-spacing:.005em;font-variant-numeric:tabular-nums}
 /* 增时线音符：数字占一个整拍格，后续每个增时线也占一个拍格（与普通音符等宽），避免长音被挤窄 */
 .jp-dig.jp-has-hold .jp-num{display:inline-block;min-width:calc(1.45em * var(--jp-k,1));text-align:center}
 .jp-acc{font-size:.72em;margin-right:.04em;color:var(--text-soft)}
@@ -826,11 +872,12 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-hold{margin-left:0;white-space:nowrap}
 .jp-hold i{font-style:normal}
 .jp-hold-u{position:relative;display:inline-block;width:calc(1.45em * var(--jp-k,1));height:0;vertical-align:middle}
-.jp-hold-u::before{content:'';position:absolute;left:50%;margin-left:-.25em;top:0;width:.5em;height:0;border-top:.085em solid var(--text)}
+.jp-hold-u::before{content:'';position:absolute;left:50%;margin-left:-.25em;top:0;width:.5em;height:0;border-top:.078em solid var(--text)}
 .jp-hold-c{display:inline-block;letter-spacing:-.04em}
 /* 减时线（下划线）：占满音符格宽，相邻音符连线视觉上连通 */
-.jp-und{display:block;width:100%;height:0;border-top:.085em solid var(--text);margin-top:.085em}
-.jp-syl{font-size:1em;line-height:1.15;color:var(--text-soft);margin-top:.1em;align-self:flex-start;width:calc(1.45em * var(--jp-k,1));text-align:center;word-break:keep-all}
+.jp-und{display:block;width:100%;height:0;border-top:.078em solid var(--text);margin-top:.085em}
+/* 歌词：小一号、灰一级、松一点（.94em / 上距 .4em / 字距 .035em） */
+.jp-syl{font-size:.94em;font-weight:400;line-height:1.22;letter-spacing:.035em;color:var(--jp-lyric);margin-top:.4em;align-self:flex-start;width:calc(1.45em * var(--jp-k,1));text-align:center;word-break:keep-all}
 /* 小节线：bar=单线 end=双线（双线渲染为相邻两个 .jp-bar）rstart/rend=反复号；
    高度对齐歌谱主体（数字+减时线/低音点标准区），不延伸到下方歌词行 */
 .jp-bar{display:inline-block;width:.11em;height:1.85em;background:var(--text);margin:0 .13em 0;flex:0 0 auto}
@@ -838,12 +885,28 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-rd::before,.jp-rd::after{content:'';position:absolute;left:50%;transform:translateX(-50%);width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text)}
 .jp-rd::before{top:.3em}
 .jp-rd::after{bottom:.3em}
-/* 多节歌词文本（白版基底曲目的完整歌词，打包期已转简体）；联号与「副」标签同列垂直对齐，
-   歌词正文（含折行）统一缩进到标签右侧 */
-.jp-vts{margin:1.1em .3em 0;font-size:.82em;color:var(--text-soft);line-height:1.85}
-.jp-vt{display:flex;align-items:flex-start;margin:0 0 .5em}
-.jp-vt b{flex:0 0 auto;color:var(--brand);font-weight:700;margin-right:.05em;min-width:1em}
-.jp-vt-text{flex:1 1 auto;min-width:0}
-.jp-vt-no{display:inline-block}
-.jp-vt-fu-label{margin-top:.15em}
-.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.05em}
+/* 多节歌词卡：折叠头 + 正文；节号药丸 + 正文列；副歌左侧竖线与「副」药丸。
+   谱面已内嵌歌词时默认折叠（.open 展开）；无内嵌歌词（选辑等白版曲）默认加 .open */
+.jp-vts{margin:2em 0 0;padding:0;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt);overflow:hidden;font-size:.86em;line-height:1.9;color:var(--text-soft)}
+.jp-vts-hd{display:flex;align-items:center;gap:.5em;width:100%;padding:.85em 1.05em;background:none;border:0;font:inherit;font-size:.92em;font-weight:600;letter-spacing:.06em;color:var(--text-soft);cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+.jp-vts-hd:active{opacity:.75}
+.jp-vts-cnt{font-weight:500;font-size:.9em;color:var(--text-muted);letter-spacing:.02em}
+.jp-vts-chev{margin-left:auto;color:var(--text-muted);font-size:.85em;line-height:1;transition:transform .2s}
+.jp-vts.open .jp-vts-chev{transform:rotate(180deg)}
+.jp-vts-body{display:none;padding:.15em 1.05em .95em;border-top:1px solid var(--border)}
+.jp-vts.open .jp-vts-body{display:block}
+.jp-vt{display:flex;align-items:flex-start;gap:.55em;margin:0 0 .5em}
+.jp-vt b{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:1.75em;height:1.75em;padding:0 .3em;margin:.34em 0 0;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);font-size:.74em;font-weight:600;line-height:1;letter-spacing:0;box-sizing:border-box}
+.jp-vt-text{flex:1 1 auto;min-width:0;font-size:.95em;letter-spacing:.03em}
+.jp-vt-fu-label{margin:.25em 0 .1em}
+.jp-vt-fu-label b{background:var(--interactive-soft-bg);border-color:var(--interactive-soft-border);color:var(--brand);font-weight:700}
+.jp-vt-fu-text{margin:0 0 .85em;padding-left:.62em;border-left:2px solid var(--brand)}
+.jp-vt-fu-text .jp-vt-text{color:var(--text-soft)}
+
+/* ── 二十九、简谱显示设置面板（和弦档位 / 字号 / 行距 分段控件）────── */
+.jp-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--surface-alt);border:1px solid var(--border);border-radius:12px}
+.jp-seg-item{min-height:40px;padding:6px 4px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:12.5px;font-weight:500;color:var(--text-secondary);line-height:1.25;cursor:pointer;-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;text-align:center}
+.jp-seg-item.on{background:var(--surface);color:var(--brand);font-weight:700;box-shadow:var(--shadow-sm)}
+.jp-seg-item:disabled{opacity:.35;cursor:default}
+.jp-seg-item:active{opacity:.75}
+.jp-set-note{margin-top:9px;font-size:11.5px;color:var(--text-muted);line-height:1.6}

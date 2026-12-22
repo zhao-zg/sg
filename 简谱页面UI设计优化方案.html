@@ -1,0 +1,2091 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>简谱页面 · UI 设计优化方案</title>
+<style>
+/* ============================================================
+   简谱页面 · UI 设计优化方案（设计说明书样式）
+   - .d-* / .demo-* / .sec-* / .issue / .mod 等为文档自身
+   - 简谱基线样式来自 style.css §28（构建时注入）
+   - “优化态”覆盖样式在 v2.css（构建时注入）
+   ============================================================ */
+:root{
+  --d-paper:#f2f1ed;
+  --d-sheet:#fbfbf9;
+  --d-ink:#171a1f;
+  --d-ink-2:#4c535e;
+  --d-ink-3:#858b95;
+  --d-rule:#d8d4ca;
+  --d-rule-2:#e8e5de;
+  --d-indigo:#4350b3;
+  --d-indigo-soft:#edf0fa;
+  --d-clay:#b54a30;
+  --d-clay-soft:#fbeee9;
+  --d-ok:#2e7654;
+  --d-sans:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  --d-serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif;
+  --d-mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--d-paper);color:var(--d-ink);font-family:var(--d-sans);font-size:15.5px;line-height:1.75;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(67,80,179,.18)}
+button{font:inherit}
+:focus-visible{outline:2px solid var(--d-indigo);outline-offset:2px}
+
+/* ── 顶栏 ── */
+.topbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:16px;height:46px;padding:0 max(20px,calc((100vw - 1120px)/2));background:rgba(242,241,237,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--d-rule-2);font-size:12px}
+.topbar-brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.topbar-brand i{display:block;width:3px;height:15px;background:var(--d-clay);border-radius:1px}
+.topbar-meta{font-family:var(--d-mono);font-size:10.5px;letter-spacing:.06em;color:var(--d-ink-3);white-space:nowrap}
+
+/* ── 框架 ── */
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.hero{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:44px;align-items:start;padding:50px 0 54px}
+.eyebrow{font-family:var(--d-mono);font-size:11px;letter-spacing:.16em;color:var(--d-clay);display:flex;align-items:center;gap:10px;margin:0 0 18px;text-transform:uppercase}
+.eyebrow::before{content:"";width:22px;height:1px;background:var(--d-clay);flex:0 0 auto}
+.eyebrow span{font-family:var(--d-sans);letter-spacing:.04em;text-transform:none;font-size:11.5px}
+h1{font-family:var(--d-serif);font-weight:700;font-size:clamp(28px,3.9vw,47px);line-height:1.28;letter-spacing:-.015em;margin:0 0 22px;color:var(--d-ink);text-wrap:balance}
+h1 em{font-style:normal;color:var(--d-indigo);position:relative;z-index:0;white-space:nowrap}
+h1 em::after{content:"";position:absolute;left:-.04em;right:-.04em;bottom:.04em;height:.3em;background:var(--d-indigo-soft);z-index:-1}
+.lead{font-size:15.5px;line-height:1.88;color:var(--d-ink-2);margin:0 0 28px;max-width:36em}
+.lead b{color:var(--d-ink);font-weight:600}
+.facts{margin:0;border-top:1px solid var(--d-rule)}
+.facts div{display:grid;grid-template-columns:58px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--d-rule-2);align-items:baseline}
+.facts dt{font-family:var(--d-mono);font-size:10.5px;letter-spacing:.12em;color:var(--d-ink-3)}
+.facts dd{margin:0;font-size:13px;color:var(--d-ink-2);line-height:1.65}
+.facts dd span{color:var(--d-ink-3)}
+
+/* ── 演示卡 ── */
+.demo-card{background:var(--d-sheet);border:1px solid var(--d-rule);border-radius:18px;padding:14px 14px 12px;box-shadow:0 26px 60px -38px rgba(23,26,31,.4)}
+.demo-top{display:flex;flex-direction:column;gap:8px;padding:2px 2px 12px;border-bottom:1px solid var(--d-rule-2);margin-bottom:12px}
+.ctl{display:flex;align-items:center;gap:8px 14px;min-height:30px;flex-wrap:wrap}
+.ctl-grp{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.ctl-label{font-family:var(--d-sans);font-size:10.5px;letter-spacing:.06em;color:var(--d-ink-3);flex:0 0 auto;width:26px;line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{-webkit-appearance:none;appearance:none;border:1px solid var(--d-rule);background:transparent;color:var(--d-ink-2);font-size:12px;line-height:1;padding:7px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s;-webkit-tap-highlight-color:transparent}
+.chip:hover{border-color:#c3bfb4;color:var(--d-ink)}
+.chip[aria-pressed="true"]{background:var(--d-ink);border-color:var(--d-ink);color:#f6f5f1}
+.demo-body{display:flex;flex-direction:column;align-items:center;gap:10px}
+.phone{position:relative;width:392px;max-width:100%;padding:9px;border-radius:38px;background:#12151b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 30px 60px -36px rgba(0,0,0,.55)}
+.phone-screen{position:relative;border-radius:29px;overflow:hidden;height:600px;background:var(--page-bg);transition:background .25s}
+.phone.is-v2 .phone-screen{background:var(--jp-sheet)}
+.demo-scroll{height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:34px;font-family:var(--d-sans);font-size:18px;line-height:1.4;color:var(--text);scrollbar-width:none}
+.demo-scroll::-webkit-scrollbar{display:none;width:0;height:0}
+.demo-stats{width:392px;max-width:100%;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.stat{border:1px solid var(--d-rule-2);background:#fff;border-radius:10px;padding:7px 10px 8px;min-width:0}
+.stat .k{font-family:var(--d-mono);font-size:9px;letter-spacing:.1em;color:var(--d-ink-3);display:block;margin-bottom:2px}
+.stat .v{font-size:12.5px;color:var(--d-ink);font-weight:600;line-height:1.45}
+.stat .v small{display:block;font-weight:400;color:var(--d-ink-3);font-size:10.5px;line-height:1.45;margin-top:1px}
+.demo-note{font-size:11px;line-height:1.65;color:var(--d-ink-3);margin:2px 2px 0}
+
+/* 演示舞台：三主题 token（只作用于演示卡内部；来源于 style.css 同名 token） */
+.demo-card[data-theme="cool"]{--brand:#667eea;--brand-rgb:102,126,234;--page-bg:#f0f3f9;--surface:#fafbff;--surface-alt:#f3f6fc;--text:#1f2937;--text-soft:#4b5563;--text-muted:#6b7280;--heading:#111827;--border:#e6e8f0;--interactive-soft-bg:rgba(102,126,234,.08);--interactive-soft-border:rgba(102,126,234,.16);--jp-sheet:#fafbff;--jp-chord:#4a55bb;--jp-rule:#dfe3ee;--jp-lyric:#4b5563}
+.demo-card[data-theme="warm"]{--brand:#7D6030;--brand-rgb:125,96,48;--page-bg:#f4ede2;--surface:#fffaf4;--surface-alt:#f7efe5;--text:#292524;--text-soft:#62574d;--text-muted:#87786a;--heading:#1c1917;--border:#dfd3c4;--interactive-soft-bg:rgba(196,157,99,.12);--interactive-soft-border:rgba(179,141,92,.22);--jp-sheet:#fffaf4;--jp-chord:#8a5a1f;--jp-rule:#e5d8c6;--jp-lyric:#62574d}
+.demo-card[data-theme="dark"]{--brand:#7b93d4;--brand-rgb:123,147,212;--page-bg:#101319;--surface:#181b21;--surface-alt:#20252d;--text:#dde1ea;--text-soft:#b8bfcc;--text-muted:#99a3b5;--heading:#edf0f7;--border:#333b48;--interactive-soft-bg:rgba(145,163,255,.14);--interactive-soft-border:rgba(145,163,255,.26);--jp-sheet:#151920;--jp-chord:#e2b46f;--jp-rule:#2e3644;--jp-lyric:#b8bfcc}
+/* 演示中「现状」态的纸面与简谱槽一致，用 --page-bg；优化态用 --jp-sheet（见 .phone.is-v2 .phone-screen） */
+
+/* ── 章节 ── */
+.sec{padding:46px 0 4px;border-top:1px solid var(--d-rule);margin-top:38px}
+.sec-hd{display:flex;align-items:baseline;gap:14px;margin:0 0 8px;flex-wrap:wrap}
+.sec-no{font-family:var(--d-mono);font-size:12px;color:var(--d-clay);letter-spacing:.1em;font-weight:600}
+.sec-hd h2{font-family:var(--d-serif);font-size:30px;line-height:1.25;margin:0;letter-spacing:-.01em;font-weight:700}
+.sec-sub{font-size:13.5px;color:var(--d-ink-3);margin:0 0 24px;max-width:48em;line-height:1.75}
+.sec-sub b{color:var(--d-ink-2);font-weight:600}
+
+/* ── 诊断 ── */
+.issues{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.issue{background:var(--d-sheet);border:1px solid var(--d-rule-2);border-radius:14px;padding:15px 18px 14px;position:relative;min-width:0}
+.issue-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.sev{font-family:var(--d-mono);font-size:9.5px;font-weight:700;letter-spacing:.08em;padding:3px 6px;border-radius:4px;line-height:1;flex:0 0 auto}
+.sev-p0{color:#fff;background:var(--d-clay)}
+.sev-p1{color:var(--d-clay);background:var(--d-clay-soft);border:1px solid #f0d3c9}
+.sev-p2{color:var(--d-ink-3);background:#eeece6;border:1px solid var(--d-rule-2)}
+.issue-id{font-family:var(--d-mono);font-size:9.5px;color:var(--d-ink-3);letter-spacing:.06em}
+.issue h3{font-size:15.5px;font-weight:650;margin:0;line-height:1.45;letter-spacing:.005em}
+.issue p{margin:8px 0 0;font-size:12.5px;line-height:1.76;color:var(--d-ink-2)}
+.issue p b{color:var(--d-ink);font-weight:600}
+.issue p code{font-family:var(--d-mono);font-size:11px;color:#6a4d82;background:#f5f1f9;border-radius:4px;padding:1px 4px;overflow-wrap:anywhere}
+.issue .fix{margin-top:10px;padding-top:9px;border-top:1px dashed var(--d-rule-2);color:var(--d-ink)}
+.issue .fix::before{content:"改";font-family:var(--d-mono);font-size:9.5px;font-weight:700;color:#fff;background:var(--d-indigo);border-radius:3px;padding:2px 4px;margin-right:6px;line-height:1;display:inline-block;vertical-align:1px}
+
+.rows{margin-top:16px;border-top:1px solid var(--d-rule)}
+.row{display:grid;grid-template-columns:44px 196px 1fr;gap:14px;padding:11px 2px;border-bottom:1px solid var(--d-rule-2);align-items:baseline}
+.row .sev{justify-self:start;align-self:center}
+.row h4{font-size:13.5px;margin:0;font-weight:650;line-height:1.5}
+.row p{margin:0;font-size:12.5px;color:var(--d-ink-2);line-height:1.74}
+.row p code{font-family:var(--d-mono);font-size:10.5px;color:#6a4d82}
+
+/* 点图 */
+.plot-block{background:var(--d-sheet);border:1px solid var(--d-rule-2);border-radius:14px;padding:16px 20px 12px;margin-top:22px}
+.plot-hd{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+.plot-hd h3{margin:0;font-size:14px;font-weight:650}
+.plot-hd span{font-size:11px;color:var(--d-ink-3)}
+.plot{display:grid;grid-template-columns:128px 1fr 64px;gap:0 14px;align-items:center}
+.plot-label{font-size:11.5px;color:var(--d-ink-2);padding:0;line-height:1.35}
+.plot-label small{display:block;font-family:var(--d-mono);font-size:9.5px;color:var(--d-ink-3);letter-spacing:.03em}
+.plot-track{position:relative;height:44px;border-left:1px solid var(--d-rule);border-right:1px solid var(--d-rule);background-image:repeating-linear-gradient(90deg,transparent 0,transparent calc(100%/7 - 1px),var(--d-rule-2) calc(100%/7 - 1px),var(--d-rule-2) calc(100%/7))}
+.plot-range{position:absolute;top:50%;height:2px;border-radius:1px;background:rgba(67,80,179,.22);transform:translateY(-50%)}
+.plot-dot{position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:var(--d-indigo);transform:translate(-50%,-50%);box-shadow:0 0 0 1.5px var(--d-sheet)}
+.plot-dot.is-min{background:var(--d-clay)}
+.plot-count{font-family:var(--d-mono);font-size:11px;color:var(--d-ink-3);text-align:right;white-space:nowrap}
+.plot-count b{color:var(--d-clay);font-weight:600}
+.plot-axis{display:grid;grid-template-columns:128px 1fr 64px;gap:0 14px}
+.plot-ticks{position:relative;height:16px}
+.plot-ticks span{position:absolute;top:2px;font-family:var(--d-mono);font-size:9.5px;color:var(--d-ink-3);transform:translateX(-50%)}
+.plot-legend{display:flex;gap:16px;align-items:center;font-size:11px;color:var(--d-ink-3);margin-top:4px;flex-wrap:wrap}
+.plot-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:0}
+.plot-note{font-size:11px;color:var(--d-ink-3);line-height:1.65;margin:10px 0 0}
+
+.quote{margin:22px 0 0;padding:2px 0 2px 18px;border-left:2px solid var(--d-clay);font-family:var(--d-serif);font-size:19px;line-height:1.7;color:var(--d-ink);letter-spacing:.01em}
+.quote small{display:block;font-family:var(--d-sans);font-size:12px;color:var(--d-ink-3);margin-top:6px;letter-spacing:0}
+
+/* ── 方向 ── */
+.concept{display:flex;gap:20px;align-items:baseline;padding:2px 0 22px;flex-wrap:wrap}
+.concept .big{font-family:var(--d-serif);font-size:32px;font-weight:700;letter-spacing:.08em;color:var(--d-ink);white-space:nowrap;line-height:1.3}
+.concept p{margin:0;font-size:12.5px;color:var(--d-ink-3);line-height:1.8;max-width:34em}
+.dirs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.dir{background:var(--d-sheet);border:1px solid var(--d-rule-2);border-top:3px solid var(--d-indigo);border-radius:12px;padding:13px 15px 15px;min-width:0}
+.dir:nth-child(4){border-top-color:var(--d-rule)}
+.dir .idx{font-family:var(--d-mono);font-size:9.5px;color:var(--d-ink-3);letter-spacing:.1em}
+.dir h3{font-family:var(--d-serif);font-size:17.5px;margin:5px 0 6px;letter-spacing:.01em;line-height:1.4}
+.dir p{margin:0;font-size:12px;color:var(--d-ink-2);line-height:1.74}
+
+/* ── 规范 ── */
+.spec-h{display:flex;align-items:baseline;gap:10px;margin:26px 0 10px;flex-wrap:wrap}
+.spec-h h3{font-size:15px;margin:0;font-weight:650}
+.spec-h span{font-size:11.5px;color:var(--d-ink-3)}
+.table-wrap{overflow-x:auto;border:1px solid var(--d-rule-2);border-radius:12px;background:var(--d-sheet)}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.6;min-width:560px}
+.t th{text-align:left;font-weight:600;color:var(--d-ink-3);font-family:var(--d-mono);font-size:9.5px;letter-spacing:.09em;padding:9px 12px;border-bottom:1px solid var(--d-rule);background:#f6f5f1;white-space:nowrap;vertical-align:middle}
+.t td{padding:9px 12px;border-bottom:1px solid var(--d-rule-2);vertical-align:top;color:var(--d-ink-2)}
+.t tr:last-child td{border-bottom:none}
+.t td:first-child{color:var(--d-ink);font-weight:600;white-space:nowrap}
+.t code{font-family:var(--d-mono);font-size:10.5px;color:var(--d-ink-3)}
+.t .sm{font-family:var(--d-mono);font-size:10.5px;color:var(--d-ink-3)}
+.sw{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:var(--d-mono);font-size:10px;color:var(--d-ink-2)}
+.sw i{display:inline-block;width:13px;height:13px;border-radius:4px;border:1px solid rgba(0,0,0,.1);flex:0 0 auto}
+/* 排印样张 */
+.s-eyebrow{font-family:var(--d-mono);font-size:11px;font-weight:600;color:var(--d-ink-3);border:1px solid var(--d-rule);border-radius:999px;padding:2px 8px;background:#f3f2ee;letter-spacing:.04em}
+.s-title{font-family:var(--d-serif);font-size:20px;font-weight:700;letter-spacing:.01em;line-height:1.3;color:var(--d-ink)}
+.s-meta{font-size:11.5px;color:var(--d-ink-3);letter-spacing:.06em}
+.s-digit{font-size:17px;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:var(--d-ink)}
+.s-chord{font-size:13px;font-weight:650;color:#4a55bb;letter-spacing:.03em}
+.s-lyric{font-size:14px;color:var(--d-ink-2);letter-spacing:.05em}
+.s-label{display:inline-flex;width:21px;height:21px;align-items:center;justify-content:center;border-radius:999px;border:1px solid var(--d-rule);background:#f3f2ee;font-size:11px;color:var(--d-ink-2);font-weight:600;line-height:1}
+.s-chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--d-indigo-soft);border:1px solid #d4daf3;color:var(--d-indigo);font-size:11px;font-weight:600;letter-spacing:.03em}
+.s-verse{font-size:12.5px;line-height:1.9;color:var(--d-ink-2)}
+
+.code{background:#171a1f;color:#dfe3ec;border-radius:12px;padding:14px 16px 15px;font-family:var(--d-mono);font-size:11.5px;line-height:1.72;overflow-x:auto;margin:14px 0 0;white-space:pre;tab-size:2}
+.code .c{color:#8b94a8}
+.code .k{color:#aab8ff}
+.code .v{color:#f2c98a}
+.code-cap{font-size:11px;color:var(--d-ink-3);margin:6px 2px 0;line-height:1.6}
+
+/* ── 模块 ── */
+.mods{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mod{background:var(--d-sheet);border:1px solid var(--d-rule-2);border-radius:14px;padding:15px 18px 14px;min-width:0}
+.mod-hd{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.mod-no{font-family:var(--d-mono);font-size:9.5px;color:var(--d-clay);border:1px solid #ecd3c9;border-radius:4px;padding:2px 5px;line-height:1;flex:0 0 auto}
+.mod h3{font-size:14.5px;margin:0;font-weight:650;line-height:1.4}
+.mod-now,.mod-next{display:grid;grid-template-columns:34px 1fr;gap:8px;font-size:12.5px;line-height:1.74;margin:0 0 7px;color:var(--d-ink-2)}
+.mod-now b,.mod-next b{font-weight:600;font-size:9.5px;font-family:var(--d-mono);letter-spacing:.04em;padding-top:3.5px;line-height:1}
+.mod-now b{color:var(--d-ink-3)}
+.mod-next b{color:var(--d-clay)}
+.mod-now code,.mod-next code{font-family:var(--d-mono);font-size:10.5px;color:#6a4d82;overflow-wrap:anywhere}
+.mod-spec{font-family:var(--d-mono);font-size:10.5px;line-height:1.7;color:var(--d-ink-3);margin:10px 0 0;padding-top:9px;border-top:1px dashed var(--d-rule-2);overflow-wrap:anywhere}
+/* 静态示意：和弦档位分段控件 */
+.seg{display:inline-grid;grid-template-columns:repeat(4,auto);gap:3px;padding:3px;background:#ecebe6;border-radius:10px;margin:2px 0 0}
+.seg span{font-size:11.5px;padding:5px 9px;border-radius:7px;color:var(--d-ink-2);white-space:nowrap;line-height:1.3}
+.seg span.on{background:var(--d-sheet);color:var(--d-indigo);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg-note{font-size:11.5px;color:var(--d-ink-3);line-height:1.65;margin:7px 0 0}
+
+/* ── 路线 ── */
+.phase{display:grid;grid-template-columns:78px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--d-rule-2);align-items:start}
+.phase:first-of-type{border-top:1px solid var(--d-rule)}
+.phase-tag{font-family:var(--d-mono);font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--d-indigo);line-height:1.9}
+.phase-tag small{display:block;font-weight:500;font-size:9.5px;color:var(--d-ink-3);letter-spacing:.06em;margin-top:2px}
+.phase h4{margin:0 0 5px;font-size:14px;font-weight:650}
+.phase p{margin:0;font-size:12.5px;line-height:1.75;color:var(--d-ink-2)}
+.phase .files{font-family:var(--d-mono);font-size:10.5px;color:var(--d-ink-3);margin-top:5px;line-height:1.7;overflow-wrap:anywhere}
+.check{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
+.check li{position:relative;padding-left:23px;font-size:12.5px;line-height:1.72;color:var(--d-ink-2)}
+.check li::before{content:"";position:absolute;left:0;top:4px;width:12px;height:12px;border:1.5px solid var(--d-indigo);border-radius:3px}
+.check li b{color:var(--d-ink);font-weight:600}
+.note{border-left:2px solid var(--d-clay);background:#fbf1ec;padding:12px 16px;font-size:12.5px;line-height:1.78;color:#6c4336;border-radius:0 10px 10px 0;margin:18px 0 0}
+.note b{color:#5a3529}
+.note-indigo{border-left-color:var(--d-indigo);background:var(--d-indigo-soft);color:#3c4480}
+.note-indigo b{color:#2f376b}
+.note code{font-family:var(--d-mono);font-size:10.5px;background:rgba(255,255,255,.5);padding:1px 4px;border-radius:3px}
+
+/* ── 页脚 ── */
+.foot{margin-top:46px;padding:20px 0 42px;border-top:1px solid var(--d-rule);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--d-ink-3);font-family:var(--d-mono);letter-spacing:.04em;line-height:1.7}
+
+/* ── 响应式 ── */
+@media(max-width:980px){
+  .hero{grid-template-columns:1fr;gap:30px;padding:34px 0 38px}
+  .issues,.mods{grid-template-columns:1fr}
+  .dirs{grid-template-columns:1fr 1fr}
+  .row{grid-template-columns:44px 1fr;gap:4px 12px}
+  .row h4{grid-column:2}
+  .row p{grid-column:2}
+  .check{grid-template-columns:1fr}
+  .phone{width:100%}
+  .demo-stats{width:100%}
+  .plot{grid-template-columns:96px 1fr 50px;gap:0 10px}
+  .plot-axis{grid-template-columns:96px 1fr 50px;gap:0 10px}
+  .sec-hd h2{font-size:25px}
+  .concept .big{font-size:26px}
+  .quote{font-size:17px}
+}
+@media(max-width:560px){
+  .wrap{padding:0 16px}
+  .topbar{padding:0 16px}
+  .topbar-meta{display:none}
+  .dirs{grid-template-columns:1fr}
+  .demo-card{padding:12px 10px 10px;border-radius:14px}
+  .phone{padding:7px;border-radius:30px}
+  .phone-screen{border-radius:24px;height:540px}
+  .phase{grid-template-columns:64px 1fr;gap:10px}
+  .plot-label small{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}
+
+/* ===== style.css §28 原文（现状基线） ===== */
+/* ── 二十八、简谱视图（CXJianpu，jp-*）──────────────────────
+   全部取色走主题 tokens（--text/--text-soft/--brand），三主题自动适配；
+   尺寸一律 em：随正文 18px 与系统字号缩放。
+   结构：.jp-score > .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-m(小节) > .jp-n(音符格) */
+.jp-score{--jp-dot:.18em;--jp-gutter:1.2em;max-width:44em;margin:0 auto;padding:.6em .2em 1.4em;color:var(--text);-webkit-user-select:text;user-select:text}
+.jp-head{font-size:.85em;color:var(--text-soft);margin:0 0 2em;letter-spacing:.06em;font-weight:500;text-align:center}
+/* 和弦档位提示行（非原谱档显示：简化和弦 / 变调夹N品·C调指法 / 已隐藏和弦） */
+.jp-head .jp-chord-note{display:block;margin-top:.55em;font-size:.82em;letter-spacing:.04em;color:var(--text-soft);font-weight:500}
+.jp-head .jp-chord-note.jp-capo{color:var(--brand);font-weight:600}
+.jp-title{font-size:1.05em;font-weight:600;color:var(--heading);margin:0 0 .35em;line-height:1.35;letter-spacing:.01em;text-align:center}
+/* 白版歌名保留加粗/不加粗分段（如「颂赞三一神」加粗、副题常规） */
+.jp-title-seg{font-weight:400}
+.jp-title-seg.jp-title-strong{font-weight:800}
+.jp-no{display:inline-block;margin-right:.45em;color:var(--brand);font-weight:700;letter-spacing:.02em}
+/* 分联序号 / 副字：每行左侧固定标签槽（.jp-row），含标签的段落统一预留缩进，标签垂直对齐；
+   联号仅纯数字（不带点），与副歌起头「副」同列同款 */
+.jp-sys{position:relative;display:block;margin:0 0 1.45em}
+.jp-row{display:flex;align-items:flex-end}
+.jp-row + .jp-row{margin-top:2.05em}
+/* 三连音 + 上方标注（和弦/停留号/房子号）同时存在：括线与「3」贴近音符上方，
+   上方标注整体抬升并额外留出段首/行间空间，避免「3」与和弦重叠 */
+.jp-sys.jp-has-trip-abv{padding-top:1.2em}
+.jp-sys.jp-has-trip-abv .jp-abv{top:-2.7em}
+.jp-sys.jp-has-trip-abv .jp-row + .jp-row{margin-top:3.25em}
+.jp-line-label{flex:0 0 auto;width:0;overflow:hidden;color:var(--brand);font-weight:700;font-size:1em;letter-spacing:.02em;line-height:1.15;text-align:center;white-space:nowrap}
+.jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
+.jp-line-label-num{font-size:1.15em;line-height:1}
+/* 行容器：按识别排版直出（一个系统=一行），不放不下时渲染器调 --jp-k（间距系数）与字号适配 */
+.jp-line{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.32em * var(--jp-k,1))}
+.jp-line > *{flex-shrink:0}
+/* 行内小节线水平间距交给 column-gap，避免自带左右 margin 叠加导致宽度预测偏差 */
+.jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
+/* 内容不足一屏时整页居中（渲染器判定后给 .jp-score 加 jp-page-center）：谱面行在可用宽内水平居中 */
+.jp-score.jp-page-center .jp-line{justify-content:center}
+.jp-ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
+.jp-m{display:inline-flex;align-items:flex-start;flex-wrap:nowrap}
+.jp-n{position:relative;display:inline-flex;flex-direction:column;align-items:center;min-width:calc(1.45em * var(--jp-k,1));flex:0 0 auto}
+/* 谱面主体固定高度：以「有低音点+减时线」为标准预留，保证下方歌词全部水平对齐 */
+.jp-body{display:flex;flex-direction:column;align-items:center;align-self:stretch;min-height:1.85em}
+/* 上方标注（和弦/停留号/房子号）——绝对定位，底部锚定在数字上方（避开高音点），不参与行高 */
+.jp-abv{position:absolute;top:-1.5em;height:1.12em;left:calc(.725em * var(--jp-k,1));transform:translateX(-50%);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:.05em;white-space:nowrap;z-index:1;line-height:1.2}
+.jp-ch{font-size:.7em;font-weight:600;color:var(--brand);letter-spacing:.02em}
+/* 自由延长记号（「小眼睛」：上弧 + 下方圆点；圆点尺寸统一走 --jp-dot） */
+.jp-ferm{position:relative;display:block;width:.78em;height:.5em;flex:0 0 auto}
+.jp-ferm::before{content:'';position:absolute;left:0;right:0;top:0;height:.26em;border-top:.09em solid var(--text);border-radius:50% 50% 0 0/100% 100% 0 0}
+.jp-ferm::after{content:'';position:absolute;left:50%;bottom:.02em;width:var(--jp-dot);height:var(--jp-dot);transform:translateX(-50%);border-radius:50%;background:var(--text)}
+.jp-endl{font-size:.48em;font-weight:600;border-top:.055em solid var(--text);padding:.05em .3em 0;line-height:1.3}
+/* 八度点：高音点在数字上方（绝对定位，数字行顶对齐不参与行高），低音点在减时线下方；
+   圆点由 CSS 绘制（比原字体字形更清晰可辨） */
+.jp-oct-hi{position:absolute;left:calc(.725em * var(--jp-k,1));bottom:calc(100% + .05em);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.05em}
+.jp-oct-lo{display:flex;flex-direction:column-reverse;align-items:center;gap:.05em;margin-top:.06em}
+.jp-oct-hi i,.jp-oct-lo i{display:block;width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text);font-style:normal}
+/* 数字行：临时记号 + 数字 + 附点 + 增时线 */
+.jp-dig{display:inline-flex;align-items:baseline;font-weight:500;line-height:1.15;letter-spacing:.01em}
+/* 增时线音符：数字占一个整拍格，后续每个增时线也占一个拍格（与普通音符等宽），避免长音被挤窄 */
+.jp-dig.jp-has-hold .jp-num{display:inline-block;min-width:calc(1.45em * var(--jp-k,1));text-align:center}
+.jp-acc{font-size:.72em;margin-right:.04em;color:var(--text-soft)}
+/* 附点：与高低音八度点、延长音记号圆点完全同尺寸（--jp-dot），位于数字右侧垂直居中 */
+.jp-dot{display:inline-flex;align-items:center;align-self:center;gap:.06em;margin-left:.06em}
+.jp-dot i{display:block;width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text);font-style:normal}
+/* 增时线：按拍分段（.jp-hold-u 每拍一短横，CSS 画线宽度可控）；>8 连增回退紧凑（.jp-hold-c） */
+.jp-hold{margin-left:0;white-space:nowrap}
+.jp-hold i{font-style:normal}
+.jp-hold-u{position:relative;display:inline-block;width:calc(1.45em * var(--jp-k,1));height:0;vertical-align:middle}
+.jp-hold-u::before{content:'';position:absolute;left:50%;margin-left:-.25em;top:0;width:.5em;height:0;border-top:.085em solid var(--text)}
+.jp-hold-c{display:inline-block;letter-spacing:-.04em}
+/* 减时线（下划线）：占满音符格宽，相邻音符连线视觉上连通 */
+.jp-und{display:block;width:100%;height:0;border-top:.085em solid var(--text);margin-top:.085em}
+.jp-syl{font-size:1em;line-height:1.15;color:var(--text-soft);margin-top:.1em;align-self:flex-start;width:calc(1.45em * var(--jp-k,1));text-align:center;word-break:keep-all}
+/* 小节线：bar=单线 end=双线（双线渲染为相邻两个 .jp-bar）rstart/rend=反复号；
+   高度对齐歌谱主体（数字+减时线/低音点标准区），不延伸到下方歌词行 */
+.jp-bar{display:inline-block;width:.11em;height:1.85em;background:var(--text);margin:0 .13em 0;flex:0 0 auto}
+.jp-rd{position:relative;display:inline-block;width:.16em;height:1.85em;margin:0 .02em 0;flex:0 0 auto}
+.jp-rd::before,.jp-rd::after{content:'';position:absolute;left:50%;transform:translateX(-50%);width:var(--jp-dot);height:var(--jp-dot);border-radius:50%;background:var(--text)}
+.jp-rd::before{top:.3em}
+.jp-rd::after{bottom:.3em}
+/* 多节歌词文本（白版基底曲目的完整歌词，打包期已转简体）；联号与「副」标签同列垂直对齐，
+   歌词正文（含折行）统一缩进到标签右侧 */
+.jp-vts{margin:1.1em .3em 0;font-size:.82em;color:var(--text-soft);line-height:1.85}
+.jp-vt{display:flex;align-items:flex-start;margin:0 0 .5em}
+.jp-vt b{flex:0 0 auto;color:var(--brand);font-weight:700;margin-right:.05em;min-width:1em}
+.jp-vt-text{flex:1 1 auto;min-width:0}
+.jp-vt-no{display:inline-block}
+.jp-vt-fu-label{margin-top:.15em}
+.jp-vt-fu-text{margin:0 0 .5em;padding-left:1.05em}
+
+/* ===== v2：优化态覆盖（.jp-v2 作用域） ===== */
+/* ============================================================
+   简谱视图 v2 —— 只在 .jp-v2 容器内生效（演示“优化态”）
+   基线：style.css §28；本文件按“覆盖层”书写，实施时合并回 §28。
+   ============================================================ */
+
+/* 纸面与页边距 */
+.jp-v2 .jp-score{max-width:42em;margin:0 auto;padding:.9em .9em 1.5em;color:var(--text)}
+
+/* 页头：编号药丸 + 标题 + 调拍 + 状态胶囊 */
+.jp-v2 .jp-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5em;font-size:1.28em;font-weight:700;letter-spacing:.015em;margin:0 0 .5em;line-height:1.3;color:var(--heading)}
+.jp-v2 .jp-title-text{min-width:0}
+.jp-v2 .jp-no{display:inline-flex;align-items:center;flex:0 0 auto;height:1.6em;padding:0 .62em;margin:0;border-radius:999px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text-muted);font-size:.58em;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums;line-height:1;vertical-align:middle}
+.jp-v2 .jp-head{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.45em .65em;font-size:.8em;color:var(--text-muted);letter-spacing:.07em;font-weight:500;margin:0 0 1.85em;line-height:1.5;text-align:center}
+.jp-v2 .jp-head .v2-sep{display:inline-block;width:.24em;height:.24em;border-radius:50%;background:var(--jp-rule);flex:0 0 auto}
+.jp-v2 .jp-head .jp-chord-note{display:inline-flex;align-items:center;margin:0;padding:.42em .95em;border-radius:999px;font-size:.98em;font-weight:600;letter-spacing:.04em;line-height:1.2;background:var(--interactive-soft-bg);color:var(--brand);border:1px solid var(--interactive-soft-border)}
+.jp-v2 .jp-head .jp-chord-note.jp-capo{color:var(--brand)}
+
+/* 段落节奏：联 / 副起首的段落加发丝线与上留白；有和弦的段落留出和弦带 */
+.jp-v2 .jp-sys{margin:0 0 2.1em}
+.jp-v2 .jp-sys.jp-stanza{padding-top:1.45em;margin-top:.15em}
+.jp-v2 .jp-sys.jp-stanza::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--jp-rule)}
+.jp-v2 .jp-head + .jp-sys.jp-stanza{padding-top:0;margin-top:0}
+.jp-v2 .jp-head + .jp-sys.jp-stanza::before{display:none}
+.jp-v2 .jp-head + .jp-sys.jp-has-chord{padding-top:1.3em;margin-top:0}
+.jp-v2 .jp-row{align-items:flex-start}
+.jp-v2 .jp-row + .jp-row{margin-top:2.5em}
+.jp-v2 .jp-sys.jp-has-chord{margin-bottom:2.35em}
+.jp-v2 .jp-sys.jp-has-trip-abv{padding-top:1.9em}
+.jp-v2 .jp-sys.jp-has-trip-abv .jp-row + .jp-row{margin-top:3.3em}
+
+/* 行标签（联号 / 副）→ 药丸旁注，退到旁注色 */
+.jp-v2 .jp-sys.jp-has-gutter{--jp-gutter:1.95em}
+.jp-v2 .jp-line-label{display:flex;justify-content:center;align-items:flex-start;padding-top:.22em;color:var(--text-muted);font-weight:600;font-size:.9em}
+.jp-v2 .jp-line-label-num{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);font-size:.72em;font-weight:600;letter-spacing:0;line-height:1}
+.jp-v2 .v2-tag-fu{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--interactive-soft-bg);border:1px solid var(--interactive-soft-border);color:var(--brand);font-size:.72em;font-weight:700;letter-spacing:0;line-height:1}
+
+/* 谱行：小节级折行，字号恒定（基准跟阅读字号），不再逐行缩放 */
+.jp-v2 .jp-line{--jp-k:.8;flex-wrap:wrap;row-gap:2.05em;column-gap:.34em;justify-content:flex-start}
+.jp-v2 .jp-score.jp-page-center .jp-line{justify-content:flex-start}
+.jp-v2 .jp-line > *{flex-shrink:0}
+
+/* 上方批注带（和弦 / 房子号 / 停留号） */
+.jp-v2 .jp-abv{top:-1.6em;height:1.2em;gap:.04em}
+.jp-v2 .jp-ch{font-size:.72em;font-weight:650;color:var(--jp-chord);letter-spacing:.035em}
+.jp-v2 .jp-endl{color:var(--text-soft);border-top-color:var(--text-soft)}
+
+/* 数字与减时线 */
+.jp-v2 .jp-dig{font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.005em}
+.jp-v2 .jp-und{border-top-width:.078em}
+.jp-v2 .jp-hold-u::before{border-top-width:.078em}
+
+/* 歌词：小一号、灰一级、松一点 */
+.jp-v2 .jp-syl{font-size:.94em;font-weight:400;line-height:1.22;letter-spacing:.035em;color:var(--jp-lyric);margin-top:.4em}
+.jp-v2 .jp-oct-hi{bottom:calc(100% + .04em)}
+
+/* 多节歌词卡 */
+.jp-v2 .jp-vts{margin:2em 0 0;padding:0;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt);overflow:hidden;font-size:.86em;line-height:1.9;color:var(--text-soft)}
+.jp-v2 .v2-vts-hd{display:flex;align-items:center;gap:.5em;width:100%;padding:.85em 1.05em;background:none;border:0;font:inherit;font-size:.92em;font-weight:600;letter-spacing:.06em;color:var(--text-soft);cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+.jp-v2 .v2-vts-hd .v2-vts-cnt{font-weight:500;font-size:.9em;color:var(--text-muted);letter-spacing:.02em}
+.jp-v2 .v2-vts-hd .v2-vts-chev{margin-left:auto;color:var(--text-muted);font-size:.85em;line-height:1;transition:transform .2s}
+.jp-v2 .jp-vts.open .v2-vts-chev{transform:rotate(180deg)}
+.jp-v2 .v2-vts-body{display:none;padding:.15em 1.05em .95em;border-top:1px solid var(--border)}
+.jp-v2 .jp-vts.open .v2-vts-body{display:block}
+.jp-v2 .jp-vt{display:flex;align-items:flex-start;gap:.55em;margin:0 0 .5em}
+.jp-v2 .jp-vt b{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:1.75em;height:1.75em;padding:0 .3em;margin:.34em 0 0;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);font-size:.74em;font-weight:600;line-height:1;letter-spacing:0;box-sizing:border-box}
+.jp-v2 .jp-vt-text{flex:1 1 auto;min-width:0;font-size:.95em;letter-spacing:.03em}
+.jp-v2 .jp-vt-fu-label{margin:.25em 0 .1em}
+.jp-v2 .jp-vt-fu-label b{background:var(--interactive-soft-bg);border-color:var(--interactive-soft-border);color:var(--brand);font-weight:700}
+.jp-v2 .jp-vt-fu-text{margin:0 0 .85em;padding-left:.62em;border-left:2px solid var(--brand)}
+.jp-v2 .jp-vt-fu-text .jp-vt-text{color:var(--text-soft)}
+</style>
+</head>
+<body class="design-doc">
+<header class="topbar">
+  <span class="topbar-brand"><i></i>简谱页面 · UI 设计优化方案</span>
+  <span class="topbar-meta">sg / src-static · 2026-12-21 · v1</span>
+</header>
+
+<div class="wrap">
+
+  <!-- ── HERO ── -->
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">UI DESIGN REVIEW <span>· 简版（简谱）视图</span></p>
+      <h1>把简谱排成<em>一页乐谱</em>，<br>而不是一屏被压扁的字。</h1>
+      <p class="lead">简版视图的谱面数据已经齐全，三主题、和弦四档也都跑通了；但版面被「逐行缩放适配」撕开——<b>同一页出现 5–7 种字号</b>，和弦、序号、联号共用同一只蓝紫，歌词和减时线黏在一起。这份方案重新排「谱面 · 歌词 · 和弦 · 旁注」四层关系：<b>字号只由读者定，分行只由小节定</b>。</p>
+      <dl class="facts">
+        <div><dt>对象</dt><dd>9 本诗集 <span>2,425 首</span> 曲目的简谱视图（青年诗歌 / 大本 / 补充本 / 唱诗人 / 选辑 …）</dd></div>
+        <div><dt>依据</dt><dd>420px 实测渲染 + <span>style.css §28</span> · jianpu-renderer.js · index.html 简版容器</dd></div>
+        <div><dt>交互</dt><dd>本页用真实 v4 数据现场渲染：切换 <b>现状 / 优化</b>、主题、和弦档位与曲目（桌面在右，窄屏在下）</dd></div>
+      </dl>
+    </div>
+
+    <div class="demo-card" id="demo" data-theme="cool">
+      <div class="demo-top">
+        <div class="ctl"><span class="ctl-label">曲目</span><div class="chips" id="ctlSong"></div></div>
+        <div class="ctl">
+          <span class="ctl-grp"><span class="ctl-label">方案</span><div class="chips" id="ctlMode"></div></span>
+          <span class="ctl-grp"><span class="ctl-label">主题</span><div class="chips" id="ctlTheme"></div></span>
+        </div>
+        <div class="ctl"><span class="ctl-label">和弦</span><div class="chips" id="ctlChord"></div></div>
+      </div>
+      <div class="demo-body">
+        <div class="phone" id="demoPhone">
+          <div class="phone-screen">
+            <div class="demo-scroll" id="demoScroll"><div id="demoHost"></div></div>
+          </div>
+        </div>
+        <div class="demo-stats" id="demoStats"></div>
+        <p class="demo-note" id="demoNote"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 01 诊断 ── -->
+  <section class="sec" id="s1">
+    <header class="sec-hd"><span class="sec-no">01</span><h2>诊断</h2></header>
+    <p class="sec-sub">按对读谱的影响排序：四项 <b>P0</b> 直接损伤可读性与演奏信息，四项 <b>P1</b> 影响查找与操作效率，三项 <b>P2</b> 属于长曲与纸面质感。所有数值来自 420px 宽的真实渲染实测。</p>
+
+    <div class="issues">
+      <article class="issue">
+        <div class="issue-top"><span class="sev sev-p0">P0</span><span class="issue-id">D1 · 字号</span></div>
+        <h3>同一页谱出现 5–7 种字号</h3>
+        <p>420px 宽、基准 18px 的实测：青年诗歌 040 的 10 行谱被算成 <b>18 / 15 / 11.1 / 11.5 / 11.6px</b> 五档；131 八档，871 五档。最小行只有 11.1px，行上的和弦再乘 <code>0.7em</code>，只剩 <b>7.8px</b>。</p>
+        <p>根因在 <code>jianpu-renderer.js → fitAll()</code>：每个溢出的 <code>.jp-line</code> 写一次 <code>line.style.fontSize = baseFs × w / cw</code>，再做两轮校正——连续缩放、行行不同。</p>
+        <p class="fix">全曲恒定字号：先收紧间距（<code>--jp-k</code>），装不下时以 <code>.jp-m</code> 小节为单位折行，不再写行内字号。</p>
+      </article>
+
+      <article class="issue">
+        <div class="issue-top"><span class="sev sev-p0">P0</span><span class="issue-id">D2 · 语义色</span></div>
+        <h3>和弦、序号、联号、副共用一只 --brand</h3>
+        <p>四种角色同色同权重：<code>.jp-ch</code> / <code>.jp-line-label</code> / <code>.jp-no</code> / <code>.jp-vt b</code> 全部取 <code>var(--brand)</code>。冷色主题下 <code>#667eea</code> 对纸面的对比度只有 <b>3.5 : 1</b>（和弦还是 12px 小字，低于 AA）；暖色、夜间换成棕与浅蓝——同一角色换个主题就换气质。</p>
+        <p class="fix">和弦拥有独立彩墨 <code>--jp-chord</code>（三主题 5.7–9.2 : 1）；序号、联号、副退为 <code>--jp-label</code> 旁注药丸。</p>
+      </article>
+
+      <article class="issue">
+        <div class="issue-top"><span class="sev sev-p0">P0</span><span class="issue-id">D3 · 行距</span></div>
+        <h3>行距没有为和弦留出“批注带”</h3>
+        <p><code>.jp-sys</code> 段距 1.45em、<code>.jp-row + .jp-row</code> 2.05em，而和弦块 <code>.jp-abv</code> 用 <code>top:-1.5em</code> 绝对定位悬出，和弦底线贴着上一行歌词；遇到三连音再用 <code>.jp-has-trip-abv</code> 整段硬撑 1.2em——批注带不是布局变量，而是事后补偿。</p>
+        <p class="fix">把和弦带写进节奏：段距 2.1em、含和弦 2.35em、段内行距 2.5em、折行行距 2.05em、和弦带 1.6em，四者互相让位。</p>
+      </article>
+
+      <article class="issue">
+        <div class="issue-top"><span class="sev sev-p0">P0</span><span class="issue-id">D4 · 分层</span></div>
+        <h3>数字、减时线、低音点、歌词四层叠在一起</h3>
+        <p>数字下依次是减时线 → 低音点 → <code>.jp-syl</code>；歌词与数字同为 <code>1em</code>、上距 <code>.1em</code>、颜色只灰一档。截屏里「为何山岭挪」和低音点的间距不到 2px，扫读时数字与歌词互相拖拽。</p>
+        <p class="fix">歌词 .94em、上距 .4em、字距 .035em、色用 <code>--jp-lyric</code>；数字 600 字重 + <code>tabular-nums</code>，读谱先看到数字。</p>
+      </article>
+    </div>
+
+    <div class="rows">
+      <div class="row"><span class="sev sev-p1">P1</span><h4>D5 · 页头层级弱</h4><p>标题 1.05em、调拍 .85em 灰、和弦状态另起一行 .82em 灰；「D大调　　2/4」用全角空格拼接，没有分隔符。 → 编号药丸 + 1.28em 标题 + 「调 · 拍」点分隔 + 状态胶囊。</p></div>
+      <div class="row"><span class="sev sev-p1">P1</span><h4>D6 · 多节歌词是“文本倾倒”</h4><p>唱诗人 017 的 <code>verseTexts</code> 45 条：含「大调」「（」「）」解析噪声、按页拆碎的半句、同一副歌跟着 5 节重复；全量平铺，比谱面还长。 → 折叠卡 + 节号药丸 + 副歌只印首节；噪声在 <code>pack-jianpu.py</code> 清洗。</p></div>
+      <div class="row"><span class="sev sev-p1">P1</span><h4>D7 · 行标签像标题，段落没有边界</h4><p>联号 1.15em / 700 / brand 粗体，gutter 仅 1.2em；联与联之间没有任何可见分隔，10 行谱读成一条长带。 → 药丸旁注 + 1.95em gutter；联/副段首加 1px 发丝线。</p></div>
+      <div class="row"><span class="sev sev-p1">P1</span><h4>D8 · 和弦档位入口太深</h4><p>原谱 / 简化 / 简单指法 / 隐藏 藏在底部「更多」面板的 4 个无图标等分按钮里，切换后只弹 toast；当前档位在页头是一行 12px 灰字。 → 页头状态胶囊可点直达；面板内改分段控件并带选中软底。</p></div>
+      <div class="row"><span class="sev sev-p2">P2</span><h4>D9 · 长曲没有位置感</h4><p>大本长曲 64–72 行，纵向滚动无进度、无一键回顶；切歌之后不知道滚到了哪里。 → 右侧 2px 进度轨 + 切歌时短暂歌名条；回顶按钮随滚动出现。</p></div>
+      <div class="row"><span class="sev sev-p2">P2</span><h4>D10 · 纸面层次缺失，首屏是白屏</h4><p>简版槽背景 = <code>--page-bg</code>，与页面同色；数据未到时槽位空白，没有骨架。 → 纸面用 <code>--jp-sheet</code>（= <code>--surface</code>）+ 3 行谱面骨架。</p></div>
+      <div class="row"><span class="sev sev-p2">P2</span><h4>D11 · 宽屏单栏留白大</h4><p><code>.jp-score max-width:44em</code> 单栏，平板横屏两侧大片空白，单行读距过长。 → 宽屏放宽到 52em 或双栏并排（P2 可选项）。</p></div>
+    </div>
+
+    <div class="plot-block">
+      <div class="plot-hd"><h3>同一首曲子里，每一行谱被 fitAll 算出的字号</h3><span>容器 420px · 基准 18px · 1 圆点 = 1 行</span></div>
+      <div class="plot" id="plot"></div>
+      <div class="plot-axis"><span></span><div class="plot-ticks" id="plotTicks"></div><span></span></div>
+      <div class="plot-legend"><span><i style="background:var(--d-indigo)"></i>该行适配字号</span><span><i style="background:var(--d-clay)"></i>该曲最小行</span><span>每行谱一个档位点（同值合并）</span></div>
+      <p class="plot-note">数据为 420px 宽预览容器下的实测值（与真机 390–430px 同级）。大本 152 这类长曲只在 17.3 与 18px 之间摇摆，说明缩放不是个别异常，而是「行行缩放」这条规则的稳定产物。</p>
+    </div>
+
+    <blockquote class="quote">“同一段旋律，第二节换行处比第一节小 40%——这不是乐谱的排版，是算法的结果。”<small>青年诗歌 040 · 现状 fitAll 逐行缩放</small></blockquote>
+  </section>
+
+  <!-- ── 02 方向 ── -->
+  <section class="sec" id="s2">
+    <header class="sec-hd"><span class="sec-no">02</span><h2>设计方向</h2></header>
+    <p class="sec-sub">一句话：<b>像排一页纸谱那样排简谱</b>。纸质歌唱本与吉他谱已经给出成熟分工——墨色数字稳定，密度靠换行消化；歌词是灰注解；和弦是彩色批注；联号躲在页边。</p>
+    <div class="concept">
+      <span class="big">谱纸 · 校样</span>
+      <p>气质取自纸质简谱的“校样”：白纸、墨数字、灰歌词、一点彩墨给和弦。不用卡片，不用阴影，不用渐变；三主题只换纸色与墨色，结构不动。</p>
+    </div>
+    <div class="dirs">
+      <div class="dir"><span class="idx">PRINCIPLE 01</span><h3>谱面是正文</h3><p>全曲恒定字号，数字 600 字重 + 等宽数字；一行装不下就按小节折行，绝不把一整行压成 11px。</p></div>
+      <div class="dir"><span class="idx">PRINCIPLE 02</span><h3>歌词是注解</h3><p>比数字小一号、灰一档、字距松一点，上距拉到 .4em；读谱先看数字，跟唱再落歌词。</p></div>
+      <div class="dir"><span class="idx">PRINCIPLE 03</span><h3>和弦是批注</h3><p>唯一的彩墨，永远待在数字上方的“批注带”；简化、指法、隐藏只改文字，不改版式。</p></div>
+      <div class="dir"><span class="idx">PRINCIPLE 04</span><h3>旁注退到页边</h3><p>序号、联号、副歌都做 11px 药丸旁注；联与副段首用一条发丝线划界，不再和和弦抢色。</p></div>
+    </div>
+  </section>
+
+  <!-- ── 03 规范 ── -->
+  <section class="sec" id="s3">
+    <header class="sec-hd"><span class="sec-no">03</span><h2>设计系统</h2></header>
+    <p class="sec-sub">一套排版（以 em 为单位的谱面尺度）、三套主题色（只改 token）和一组节奏变量。字体沿用 App 现有设置（系统 / 宋体 / 黑体三档），不新增第四种字体；数字开启等宽数字，和弦用系统无衬线 650 字重。</p>
+
+    <div class="spec-h"><h3>排印层级</h3><span>基准 18px；em 随读者字号缩放</span></div>
+    <div class="table-wrap">
+      <table class="t">
+        <thead><tr><th>角色</th><th>规格</th><th>颜色</th><th>样张</th><th>选择器</th></tr></thead>
+        <tbody>
+          <tr><td>标题</td><td>1.28em · 700 · 字距 .015em</td><td>--heading</td><td><span class="s-title">不能震动的国</span></td><td><code>.jp-title</code></td></tr>
+          <tr><td>编号</td><td>≈11px · 600 · 药丸</td><td>--text-muted</td><td><span class="s-eyebrow">040</span></td><td><code>.jp-no</code></td></tr>
+          <tr><td>调 · 拍</td><td>.8em · 500 · 字距 .07em</td><td>--text-muted</td><td><span class="s-meta">D大调 · 2/4</span></td><td><code>.jp-head</code></td></tr>
+          <tr><td>状态胶囊</td><td>12px · 600 · 软底</td><td>--brand</td><td><span class="s-chip">变调夹2品 · C调指法</span></td><td><code>.jp-chord-note</code></td></tr>
+          <tr><td>数字</td><td>18px · 600 · tabular-nums</td><td>--text</td><td><span class="s-digit">5 6 1 2</span></td><td><code>.jp-dig</code></td></tr>
+          <tr><td>和弦</td><td>≈13px（.72em）· 650</td><td>--jp-chord</td><td><span class="s-chord">Am7&nbsp;&nbsp;G</span></td><td><code>.jp-ch</code></td></tr>
+          <tr><td>歌词</td><td>≈17px（.94em）· 400 · 字距 .035em</td><td>--jp-lyric</td><td><span class="s-lyric">为何山岭挪移</span></td><td><code>.jp-syl</code></td></tr>
+          <tr><td>联号</td><td>≈12px · 600 · 药丸</td><td>--text-muted</td><td><span class="s-label">1</span>&nbsp; <span class="s-label" style="color:#4350b3;background:#edf0fa;border-color:#d4daf3">副</span></td><td><code>.jp-line-label</code></td></tr>
+          <tr><td>歌词卡</td><td>.86em · 行高 1.9</td><td>--text-soft</td><td><span class="s-verse">愿我爱火烧更烈，众水不能熄灭。</span></td><td><code>.jp-vts</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="spec-h"><h3>三主题色彩 token</h3><span>对比度为文字色对纸面 --jp-sheet 的 WCAG 比值</span></div>
+    <div class="table-wrap">
+      <table class="t">
+        <thead><tr><th>token</th><th>用途</th><th>冷色</th><th>暖色</th><th>夜间</th><th>对比度</th></tr></thead>
+        <tbody>
+          <tr><td>--jp-sheet</td><td>纸面（= --surface）</td><td><span class="sw"><i style="background:#fafbff"></i>#fafbff</span></td><td><span class="sw"><i style="background:#fffaf4"></i>#fffaf4</span></td><td><span class="sw"><i style="background:#151920"></i>#151920</span></td><td class="sm">底色</td></tr>
+          <tr><td>--jp-ink</td><td>数字 / 小节线（= --text）</td><td><span class="sw"><i style="background:#1f2937"></i>#1f2937</span></td><td><span class="sw"><i style="background:#292524"></i>#292524</span></td><td><span class="sw"><i style="background:#dde1ea"></i>#dde1ea</span></td><td class="sm">13.5 – 14.6</td></tr>
+          <tr><td>--jp-lyric</td><td>歌词（= --text-soft）</td><td><span class="sw"><i style="background:#4b5563"></i>#4b5563</span></td><td><span class="sw"><i style="background:#62574d"></i>#62574d</span></td><td><span class="sw"><i style="background:#b8bfcc"></i>#b8bfcc</span></td><td class="sm">6.8 – 9.5</td></tr>
+          <tr><td>--jp-chord</td><td>和弦（唯一彩墨）</td><td><span class="sw"><i style="background:#4a55bb"></i>#4a55bb</span></td><td><span class="sw"><i style="background:#8a5a1f"></i>#8a5a1f</span></td><td><span class="sw"><i style="background:#e2b46f"></i>#e2b46f</span></td><td class="sm">6.1 / 5.7 / 9.2</td></tr>
+          <tr><td>--jp-label</td><td>旁注 / 联号 / 药丸</td><td><span class="sw"><i style="background:#6b7280"></i>#6b7280</span></td><td><span class="sw"><i style="background:#756453"></i>#756453</span></td><td><span class="sw"><i style="background:#99a3b5"></i>#99a3b5</span></td><td class="sm">4.7 / 5.5 / 6.9</td></tr>
+          <tr><td>--jp-rule</td><td>发丝线 / 分隔圆点</td><td><span class="sw"><i style="background:#dfe3ee"></i>#dfe3ee</span></td><td><span class="sw"><i style="background:#e5d8c6"></i>#e5d8c6</span></td><td><span class="sw"><i style="background:#2e3644"></i>#2e3644</span></td><td class="sm">装饰</td></tr>
+          <tr><td>--brand</td><td>副歌 / 胶囊 / 可点元素</td><td><span class="sw"><i style="background:#667eea"></i>#667eea</span></td><td><span class="sw"><i style="background:#7D6030"></i>#7d6030</span></td><td><span class="sw"><i style="background:#7b93d4"></i>#7b93d4</span></td><td class="sm">3.5 / 5.6 / 5.8</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="code-cap">注：暖色 --jp-label 由 #87786a（4.1 : 1，不足 AA）加深为 #756453（5.5 : 1）；现状和弦用 --brand，冷色仅 3.5 : 1。--brand 只留给非文字必要的装饰与大字，不再给 12px 和弦上色。</p>
+
+    <div class="spec-h"><h3>节奏变量</h3><span>单位 em（相对谱面基准 18px）；数值可直接写进 style.css §28</span></div>
+    <div class="table-wrap">
+      <table class="t">
+        <thead><tr><th>项</th><th>现状</th><th>优化</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td>页左右留白</td><td>.2em</td><td>.95em</td><td>谱面与屏边呼吸</td></tr>
+          <tr><td>标题 → 调拍</td><td>.35em</td><td>.5em</td><td>编号 / 标题 / 调拍成组</td></tr>
+          <tr><td>调拍 → 首行</td><td>2em</td><td>1.85em</td><td>首行前的静区</td></tr>
+          <tr><td>段距（联 / 副）</td><td>1.45em，无分隔</td><td>2.1em，含和弦 2.35em</td><td>段落边界 + 发丝线</td></tr>
+          <tr><td>段内行距</td><td>2.05em</td><td>2.5em</td><td>给上一行歌词与下一行和弦让位</td></tr>
+          <tr><td>折行行距</td><td>—（不折行）</td><td>2.05em</td><td>同一系统内小节折行</td></tr>
+          <tr><td>和弦带</td><td>top −1.5em / 高 1.12em</td><td>top −1.6em / 高 1.2em</td><td>批注不碰歌词</td></tr>
+          <tr><td>歌词上距</td><td>.1em</td><td>.4em</td><td>数字 / 减时线 / 歌词分层</td></tr>
+          <tr><td>标签槽</td><td>1.2em</td><td>1.95em</td><td>药丸旁注不贴谱面</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+<pre class="code"><span class="c">/* style.css §28 —— 关键新增（节选） */</span>
+[data-theme="cool"]{ <span class="k">--jp-chord</span>:<span class="v">#4a55bb</span>; <span class="k">--jp-rule</span>:<span class="v">#dfe3ee</span>; <span class="k">--jp-sheet</span>:<span class="v">#fafbff</span>; }
+[data-theme="warm"]{ <span class="k">--jp-chord</span>:<span class="v">#8a5a1f</span>; <span class="k">--jp-rule</span>:<span class="v">#e5d8c6</span>; <span class="k">--jp-sheet</span>:<span class="v">#fffaf4</span>; }
+[data-theme="dark"]{ <span class="k">--jp-chord</span>:<span class="v">#e2b46f</span>; <span class="k">--jp-rule</span>:<span class="v">#2e3644</span>; <span class="k">--jp-sheet</span>:<span class="v">#151920</span>; }
+
+.jp-score{ <span class="k">--jp-gutter</span>:1.95em; <span class="k">--jp-lyric</span>:var(--text-soft); <span class="k">--jp-chord</span>:var(--jp-chord); }
+.jp-line{ <span class="k">--jp-k</span>:.8; flex-wrap:wrap; row-gap:2.05em; column-gap:.34em; justify-content:flex-start; }
+.jp-sys.jp-has-chord{ margin-bottom:2.35em; } <span class="c">/* 给和弦带留位 */</span>
+.jp-ch{ font-size:.72em; font-weight:650; color:var(--jp-chord); }
+.jp-dig{ font-weight:600; font-variant-numeric:tabular-nums; }
+.jp-syl{ font-size:.94em; margin-top:.4em; letter-spacing:.035em; color:var(--jp-lyric); }</pre>
+    <p class="code-cap">fitAll() 的改动：删去第 3–5 步“收紧 --jp-k 后逐行写 font-size”的循环；改为先给出默认 --jp-k（.8），让 flex-wrap 按 .jp-m 折行；折行后若末行只剩 1 小节，按 .66 → .6 → .56 收紧该行 --jp-k 再判定（寡行兜底）；仅对单个小节仍宽于行宽的行标 <code>.jp-line-scroll</code>（横向可滑 + 两侧渐隐）。</p>
+  </section>
+
+  <!-- ── 04 模块规格 ── -->
+  <section class="sec" id="s4">
+    <header class="sec-hd"><span class="sec-no">04</span><h2>模块规格</h2></header>
+    <p class="sec-sub">七个模块，按从页头到页尾的顺序。每个模块给出「现状 → 改后 → 落点」，全部能在 <code>style.css §28</code>、<code>jianpu-renderer.js</code>、<code>song-app.js</code> 内完成。</p>
+
+    <div class="mods">
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">01</span><h3>页头：从三行灰字到两块信息</h3></div>
+        <p class="mod-now"><b>现状</b><span>编号 brand 1em 大字与标题并排；标题 1.05em；「D大调　　2/4」一行灰字；和弦档位状态另起一行 .82em 灰字。</span></p>
+        <p class="mod-next"><b>改后</b><span>编号退为 11px 药丸；标题 1.28em / 700；调名与拍号用圆点分隔同一行；和弦档位升为软底胶囊（可点）。三行收成标题块 + 状态块。</span></p>
+        <p class="mod-spec">render(): .jp-title > .jp-no + .jp-title-text｜.jp-head > span + .v2-sep + .jp-chord-note</p>
+      </article>
+
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">02</span><h3>谱行：恒定字号 + 小节级折行</h3></div>
+        <p class="mod-now"><b>现状</b><span>溢出即写行内 <code>font-size</code>，连续缩放，最小 11.1px；<code>fitAll()</code> 3 轮读-写重排。</span></p>
+        <p class="mod-next"><b>改后</b><span>字号跟读者（基准 18px）恒定；先 <code>--jp-k .8</code> 收紧，再以 <code>.jp-m</code> 为单位折行，折行处自然落在小节线之间；末行只剩 1 小节时按 .66 → .6 → .56 收紧 <code>--jp-k</code> 收回一行（寡行兜底）；联 / 副段首画发丝线（.jp-stanza）。</span></p>
+        <p class="mod-spec">.jp-line{flex-wrap:wrap;row-gap:2.05em}｜只对单小节超宽行 .jp-line-scroll{overflow-x:auto}</p>
+      </article>
+
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">03</span><h3>音符与减时线：数字再清楚一点</h3></div>
+        <p class="mod-now"><b>现状</b><span>数字与正文同字重（500），无等宽设置；数字大小随行缩放。</span></p>
+        <p class="mod-next"><b>改后</b><span>数字 600 + <code>tabular-nums</code>，列宽由 <code>--jp-k</code> 统一收紧到 .8；减时线 .078em；八度点 / 附点仍走 <code>--jp-dot</code>。数字始终 18px。</span></p>
+        <p class="mod-spec">.jp-dig{font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.005em}</p>
+      </article>
+
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">04</span><h3>歌词：小一号、灰一级、松一点</h3></div>
+        <p class="mod-now"><b>现状</b><span>1em / 上距 .1em，与数字同色系只灰一点；在低音点与减时线下方几乎贴住。</span></p>
+        <p class="mod-next"><b>改后</b><span>.94em、上距 .4em、字距 .035em、色 <code>--jp-lyric</code>；和低音点之间留出可见的空隙；多字连音仍按单拍格居中。</span></p>
+        <p class="mod-spec">.jp-syl{font-size:.94em;line-height:1.22;letter-spacing:.035em;margin-top:.4em;color:var(--jp-lyric)}</p>
+      </article>
+
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">05</span><h3>和弦与和弦档位：唯一彩墨，入口提前</h3></div>
+        <p class="mod-now"><b>现状</b><span>.7em / 600 / brand 色；四档藏在「更多」，按钮无图标、选中只变字色；说明文案 11px 灰字。</span></p>
+        <p class="mod-next"><b>改后</b><span>.72em / 650 / <code>--jp-chord</code>；点页头状态胶囊直达「和弦」分段控件，选中项软底 + brand；说明行保留一句。</span></p>
+        <div class="seg" aria-hidden="true"><span>原谱和弦</span><span class="on">简化和弦</span><span>简单指法</span><span>隐藏和弦</span></div>
+        <p class="seg-note">分段控件示意。当前曲无和弦时整组置灰，并写「当前曲目没有和弦标注」。</p>
+        <p class="mod-spec">style.css §28 .jp-ch｜song-app.js 复用 _openVersionSheet 的 bottom-sheet</p>
+      </article>
+
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">06</span><h3>多节歌词：从文本倾倒到一张卡</h3></div>
+        <p class="mod-now"><b>现状</b><span><code>verseTexts</code> 按页拆碎平铺：017 共 45 条，含噪声，副歌重复 5 次；灰字 0.82em 占半屏。</span></p>
+        <p class="mod-next"><b>改后</b><span>卡片 + 折叠头「歌词全文 · 5 节」；节号药丸 + 正文；副歌用左竖线与「副」药丸，每首只在首节印一次；谱面已带内嵌歌词时默认折叠，选辑等无内嵌歌词的曲目默认展开。</span></p>
+        <p class="mod-spec">pack-jianpu.py：过滤 ^[大小]调$ / ^[（）()]+$ / 空行 / 标题重复；同页合并为一节、副歌去重</p>
+      </article>
+
+      <article class="mod">
+        <div class="mod-hd"><span class="mod-no">07</span><h3>阅读辅助：长曲、加载与纸面</h3></div>
+        <p class="mod-now"><b>现状</b><span>长曲无进度、无回顶；简版槽背景 = <code>--page-bg</code>；数据未到时空槽位。</span></p>
+        <p class="mod-next"><b>改后</b><span>右侧 2px 进度轨（<code>--brand</code> / <code>--border</code>）；切歌后顶部短暂浮出歌名条；加载时显示 3 行谱面骨架；纸面改 <code>--jp-sheet</code>（= <code>--surface</code>），与页面底分层。</span></p>
+        <p class="mod-spec">.jp-slot{background:var(--jp-sheet)}｜.jp-progress{position:absolute;right:2px;width:2px;border-radius:1px}</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ── 05 实施与验收 ── -->
+  <section class="sec" id="s5">
+    <header class="sec-hd"><span class="sec-no">05</span><h2>实施与验收</h2></header>
+    <p class="sec-sub">P0 只动 CSS 与 <code>fitAll()</code>，一天内可落地并在三主题下回归；P1 涉及渲染器输出结构与数据清洗；P2 按版本排期。</p>
+
+    <div class="phase">
+      <span class="phase-tag">P0<small>约 1 天</small></span>
+      <div>
+        <h4>版式骨架：恒定字号、小节折行、四层配色与节奏</h4>
+        <p>三主题 <code>--jp-*</code> token；<code>.jp-line</code> 折行 + 恒定字号；和弦带 / 段距 / 发丝线；数字 / 歌词分级；页头结构（编号药丸、点分隔、状态胶囊）；行标签药丸。</p>
+        <p class="files">src/static/css/style.css §28 · src/static/js/jianpu-renderer.js（fitAll / render 头部 / 标签）</p>
+      </div>
+    </div>
+    <div class="phase">
+      <span class="phase-tag">P1<small>约 1–2 天</small></span>
+      <div>
+        <h4>歌词卡与和弦入口</h4>
+        <p>多节歌词折叠卡 + 副歌高亮；<code>pack-jianpu.py</code> 噪声过滤与按节合并；和弦档位页头胶囊可点 + 面板分段控件；无内嵌歌词曲目默认展开。</p>
+        <p class="files">src/static/js/jianpu-renderer.js · src/static/js/song-app.js · tools/pack-jianpu.py</p>
+      </div>
+    </div>
+    <div class="phase">
+      <span class="phase-tag">P2<small>按需</small></span>
+      <div>
+        <h4>长曲体验与纸面</h4>
+        <p>滚动进度轨、回顶、切歌歌名条；谱面骨架；槽背景纸面化；宽屏 52em / 双栏；字号三档（16 / 18 / 20px）与「紧凑行距」开关。</p>
+        <p class="files">src/static/index.html（.jp-slot）· src/static/js/song-app.js</p>
+      </div>
+    </div>
+
+    <div class="spec-h" style="margin-top:28px"><h3>验收清单</h3><span>逐项走查，三种主题 × 系统 / 宋体 / 黑体</span></div>
+    <ul class="check">
+      <li>同曲所有 <b>.jp-line</b> 计算字号只有 1 档（基准 18px；读者改字号时整体等比）。</li>
+      <li>基准 18px 下最小行字号 ≥ 16px、和弦 ≥ 12px；四类信息对比度均 ≥ 4.5 : 1。</li>
+      <li>和弦底线与上一行歌词间距 ≥ 0.6em；三连音括线与和弦同系统不重叠。</li>
+      <li>数字 / 歌词 / 和弦 / 旁注在三种主题下各只有一种主色，旁注不再用 brand。</li>
+      <li>320–430px 宽度无整页横向滚动；仅单小节超宽行可横滑，并有两侧渐隐提示。</li>
+      <li>多节歌词卡：全库无「大调 / （ / ）」噪声；副歌每首仅一次；带内嵌歌词曲目默认折叠。</li>
+      <li>和弦四档在页头胶囊与「更多」面板都可达，当前项有明确选中态。</li>
+      <li>三种主题 × 三档字体逐页走查：无重叠、无裁切、无小于 12px 的文字。</li>
+    </ul>
+
+    <div class="note">
+      <b>取舍 1 · 页面会变长。</b>折行换来 18px 的稳定可读，代价是纵向变长：040 在 392px 演示机里由约 850px 增至约 2,200px（约 2.6×），871 这类 24 系统长曲约 2.0×；反过来，017 因为歌词卡折叠 + 清洗，从约 2,490px 缩到约 1,230px。P1 给「紧凑行距」开关（折行行距 1.7em、<code>--jp-k .72</code>，约回收 15–20%），P2 再给字号三档；默认保持舒适。
+    </div>
+    <div class="note">
+      <b>取舍 2 · 只对单小节超宽的行走横向滑动。</b>OCR 偶发把多小节并成一行（如 040 第 3 系统 7 小节），拆行是数据侧的长期修复；UI 规则明确：正常行折行，单小节超宽的行才横滑，绝不把整行压字。
+    </div>
+    <div class="note">
+      <b>取舍 3 · 和弦独立色是视觉主张，不是装饰。</b>和弦是演奏时唯一需要“扫一眼抓到”的信息，必须拥有独立且高对比的颜色；但不要把它复用在可点击文字上——交互仍用 brand，旁注/联号用 label 色。
+    </div>
+    <div class="note note-indigo">
+      <b>数据备注。</b>本页 5 首示例（青年诗歌 040 / 131、补充本 871、唱诗人 017、选辑 7-06）均由真实 v4 JSON 经 <code>jianpu-renderer.js</code> 现场渲染。「优化」态 = 方案 CSS + 折行 + 渲染后结构增强（页头分隔点、副字药丸、歌词卡折叠、歌词清洗），不修改 JSON 源数据；正式实施时这些结构写进渲染器与打包脚本。
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>简谱页面 · UI 设计优化方案 — sg / src-static</span>
+    <span>基线 style.css §28 · jianpu-renderer.js · 2026-12-21</span>
+  </footer>
+</div>
+<script>window.__JP_DESIGN_DATA__ = {"q/040":{"v":4,"book":"青年诗歌","no":"040","meta":{"key":"D","mode":"大调","time":[2,4],"title":"不能震动的国"},"systems":[{"verse":1,"notes":[{"n":5,"o":-1,"d":1.5,"dot":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1.5,"dot":1},{"n":3,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1},{"n":5,"o":-1,"d":1.5,"dot":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1},{"n":3,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1}],"bars":[{"at":5,"t":"bar"},{"at":9,"t":"bar"},{"at":14,"t":"bar"},{"at":18,"t":"bar"}],"syls":[{"c":"为","i":0},{"c":"何","i":1},{"c":"山","i":2},{"c":"岭","i":3},{"c":"挪","i":4},{"c":"移","i":5},{"c":"离","i":6},{"c":"开","i":7},{"c":"本","i":7},{"c":"位","i":8},{"c":"昔","i":9},{"c":"日","i":10},{"c":"美","i":11},{"c":"好","i":12},{"c":"园","i":13},{"c":"地","i":14},{"c":"一","i":15},{"c":"夕","i":16},{"c":"成","i":16},{"c":"灰","i":17}],"chords":[{"c":"C","i":0},{"c":"F","i":2},{"c":"C","i":5},{"c":"G","i":6},{"c":"C","i":9},{"c":"F","i":11},{"c":"C","i":14},{"c":"G","i":15}]},{"verse":1,"notes":[{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":7,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":7,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1}],"bars":[{"at":5,"t":"bar"},{"at":11,"t":"bar"},{"at":16,"t":"bar"},{"at":22,"t":"bar"}],"syls":[{"c":"生","i":0},{"c":"命","i":1},{"c":"原","i":2},{"c":"本","i":3},{"c":"无","i":4},{"c":"常","i":5},{"c":"怎","i":6},{"c":"堪","i":7},{"c":"受","i":8},{"c":"挫","i":10},{"c":"身","i":11},{"c":"处","i":12},{"c":"不","i":13},{"c":"安","i":14},{"c":"动","i":15},{"c":"荡","i":16},{"c":"心","i":17},{"c":"灵","i":18},{"c":"失","i":19},{"c":"措","i":21}],"slurs":[{"f":19,"t":20,"dir":"up"}],"chords":[{"c":"F","i":0},{"c":"G","i":2},{"c":"Em","i":5},{"c":"Am","i":8},{"c":"F","i":11},{"c":"G","i":13},{"c":"Em","i":16},{"c":"Am","i":19}]},{"openEnd":true,"verse":1,"notes":[{"n":4,"o":-1,"d":2,"hold":1},{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":1},{"n":2,"o":-1,"d":4,"hold":3},{"n":4,"o":-1,"d":2,"hold":1},{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":1},{"n":5,"o":-1,"d":4,"hold":3},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":6,"o":-1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5}],"bars":[{"at":3,"t":"bar"},{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":8,"t":"bar"},{"at":12,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"何","i":0},{"c":"处","i":1},{"c":"是","i":2},{"c":"我","i":3},{"c":"安","i":4},{"c":"身","i":5},{"c":"之","i":6},{"c":"所","i":7},{"c":"不","i":8},{"c":"要","i":9},{"c":"疑","i":10},{"c":"惑","i":11},{"c":"信","i":13},{"c":"耶","i":14},{"c":"稣","i":15},{"c":"才","i":16},{"c":"是","i":17}],"chords":[{"c":"F","i":0},{"c":"G7","i":3},{"c":"F","i":4},{"c":"G","i":7},{"c":"C","i":8},{"c":"G","i":9},{"c":"C","i":12},{"c":"F","i":13},{"c":"Dm","i":15}]},{"openEnd":true,"verse":1,"notes":[{"n":1,"d":1},{"n":7,"o":-1,"d":1},{"n":1,"d":1},{"n":2,"d":1},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":2,"d":1.5,"dot":1},{"n":2,"u":1,"d":0.5},{"n":2,"d":4,"hold":3},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1}],"bars":[{"at":4,"t":"bar"},{"at":8,"t":"bar"},{"at":11,"t":"bar"},{"at":14,"t":"bar"},{"at":15,"t":"bar"},{"at":19,"t":"bar"}],"syls":[{"c":"平","i":0},{"c":"安","i":1},{"c":"稳","i":2},{"c":"妥","i":3},{"c":"求","i":4},{"c":"必","i":5},{"c":"得","i":6},{"c":"着","i":7},{"c":"不","i":9},{"c":"能","i":10},{"c":"震","i":11},{"c":"动","i":12},{"c":"的","i":13},{"c":"国","i":14},{"c":"主","i":15},{"c":"我","i":16},{"c":"回","i":17},{"c":"转","i":18}],"slurs":[{"f":7,"t":8,"dir":"up"},{"f":18,"t":19,"dir":"up"}],"chords":[{"c":"G","i":0},{"c":"C","i":4},{"c":"G","i":5},{"c":"C","i":8},{"c":"F","i":9},{"c":"Dm","i":11},{"c":"G","i":14},{"c":"C","i":15},{"c":"G","i":16},{"c":"C","i":19}]},{"verse":1,"notes":[{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":6,"o":-1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":1,"d":1},{"n":7,"d":1},{"n":1,"d":1},{"n":2,"d":1},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":2,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":1,"d":4,"hold":3}],"bars":[{"at":2,"t":"bar"},{"at":5,"t":"bar"},{"at":9,"t":"bar"},{"at":13,"t":"bar"},{"at":16,"t":"bar"},{"at":19,"t":"bar"},{"at":20,"t":"end"}],"syls":[{"c":"来","i":0},{"c":"我","i":1},{"c":"心","i":2},{"c":"安","i":3},{"c":"家","i":4},{"c":"亲","i":5},{"c":"手","i":6},{"c":"领","i":7},{"c":"我","i":8},{"c":"走","i":9},{"c":"出","i":10},{"c":"黑","i":11},{"c":"暗","i":12},{"c":"进","i":14},{"c":"入","i":15},{"c":"光","i":16},{"c":"明","i":17},{"c":"的","i":18},{"c":"国","i":19}],"slurs":[{"f":12,"t":13,"dir":"up"}],"chords":[{"c":"F","i":0},{"c":"Dm","i":2},{"c":"G","i":5},{"c":"C","i":9},{"c":"G","i":10},{"c":"C","i":13},{"c":"F","i":14},{"c":"Dm","i":16},{"c":"G7","i":17},{"c":"C","i":19}]},{"verse":2,"repeatOf":0,"notes":[{"n":5,"o":-1,"d":1.5,"dot":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1.5,"dot":1},{"n":3,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1},{"n":5,"o":-1,"d":1.5,"dot":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1},{"n":3,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1}],"bars":[{"at":5,"t":"bar"},{"at":9,"t":"bar"},{"at":14,"t":"bar"},{"at":18,"t":"bar"}],"syls":[{"c":"我","i":0},{"c":"们","i":1},{"c":"虽","i":2},{"c":"是","i":3},{"c":"不","i":4},{"c":"堪","i":5},{"c":"却","i":6},{"c":"蒙","i":7},{"c":"拣","i":7},{"c":"选","i":8},{"c":"天","i":9},{"c":"地","i":10},{"c":"纵","i":11},{"c":"然","i":12},{"c":"改","i":13},{"c":"迁","i":14},{"c":"主","i":15},{"c":"爱","i":16},{"c":"不","i":16},{"c":"变","i":17}],"chords":[{"c":"C","i":0},{"c":"F","i":2},{"c":"C","i":5},{"c":"G","i":6},{"c":"C","i":9},{"c":"F","i":11},{"c":"C","i":14},{"c":"G","i":15}]},{"verse":2,"repeatOf":1,"notes":[{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":7,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":7,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"d":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1}],"bars":[{"at":5,"t":"bar"},{"at":11,"t":"bar"},{"at":16,"t":"bar"},{"at":22,"t":"bar"}],"syls":[{"c":"祂","i":0},{"c":"曾","i":1},{"c":"死","i":2},{"c":"过","i":3},{"c":"担","i":4},{"c":"当","i":5},{"c":"你","i":6},{"c":"我","i":7},{"c":"愆","i":8},{"c":"尤","i":10},{"c":"祂","i":11},{"c":"已","i":12},{"c":"复","i":13},{"c":"活","i":14},{"c":"今","i":15},{"c":"来","i":16},{"c":"施","i":17},{"c":"恩","i":18},{"c":"拯","i":19},{"c":"救","i":21}],"slurs":[{"f":19,"t":20,"dir":"up"}],"chords":[{"c":"F","i":0},{"c":"G","i":2},{"c":"Em","i":5},{"c":"Am","i":8},{"c":"F","i":11},{"c":"G","i":13},{"c":"Em","i":16},{"c":"Am","i":19}]},{"openEnd":true,"verse":2,"repeatOf":2,"notes":[{"n":4,"o":-1,"d":2,"hold":1},{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":1},{"n":2,"o":-1,"d":4,"hold":3},{"n":4,"o":-1,"d":2,"hold":1},{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":1},{"n":5,"o":-1,"d":4,"hold":3},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":6,"o":-1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5}],"bars":[{"at":3,"t":"bar"},{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":8,"t":"bar"},{"at":12,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"除","i":0},{"c":"祂","i":1},{"c":"以","i":2},{"c":"外","i":3},{"c":"别","i":4},{"c":"无","i":5},{"c":"可","i":6},{"c":"求","i":7},{"c":"向","i":8},{"c":"主","i":9},{"c":"依","i":10},{"c":"投","i":11},{"c":"有","i":13},{"c":"祂","i":14},{"c":"我","i":15},{"c":"不","i":16},{"c":"再","i":17}],"chords":[{"c":"F","i":0},{"c":"G7","i":3},{"c":"F","i":4},{"c":"G","i":7},{"c":"C","i":8},{"c":"G","i":9},{"c":"C","i":12},{"c":"F","i":13},{"c":"Dm","i":15}]},{"openEnd":true,"verse":2,"repeatOf":3,"notes":[{"n":1,"d":1},{"n":7,"o":-1,"d":1},{"n":1,"d":1},{"n":2,"d":1},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":2,"d":1.5,"dot":1},{"n":2,"u":1,"d":0.5},{"n":2,"d":4,"hold":3},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1}],"bars":[{"at":4,"t":"bar"},{"at":8,"t":"bar"},{"at":11,"t":"bar"},{"at":14,"t":"bar"},{"at":15,"t":"bar"},{"at":19,"t":"bar"}],"syls":[{"c":"惊","i":0},{"c":"骇","i":1},{"c":"失","i":2},{"c":"落","i":3},{"c":"同","i":4},{"c":"来","i":5},{"c":"领","i":6},{"c":"受","i":7},{"c":"不","i":9},{"c":"能","i":10},{"c":"震","i":11},{"c":"动","i":12},{"c":"的","i":13},{"c":"国","i":14},{"c":"在","i":15},{"c":"神","i":16},{"c":"国","i":17},{"c":"里","i":18}],"slurs":[{"f":7,"t":8,"dir":"up"},{"f":18,"t":19,"dir":"up"}],"chords":[{"c":"G","i":0},{"c":"C","i":4},{"c":"G","i":5},{"c":"C","i":8},{"c":"F","i":9},{"c":"Dm","i":11},{"c":"G","i":14},{"c":"C","i":15},{"c":"G","i":16},{"c":"C","i":19}]},{"verse":2,"repeatOf":4,"notes":[{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":6,"o":-1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":1,"d":1},{"n":7,"d":1},{"n":1,"d":1},{"n":2,"d":1},{"n":3,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":4,"d":1},{"n":3,"d":1},{"n":2,"d":2,"hold":1},{"n":2,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":1,"d":4,"hold":3}],"bars":[{"at":2,"t":"bar"},{"at":5,"t":"bar"},{"at":9,"t":"bar"},{"at":13,"t":"bar"},{"at":16,"t":"bar"},{"at":19,"t":"bar"},{"at":20,"t":"end"}],"syls":[{"c":"充","i":0},{"c":"满","i":1},{"c":"着","i":2},{"c":"公","i":3},{"c":"义","i":4},{"c":"和","i":5},{"c":"平","i":6},{"c":"喜","i":7},{"c":"乐","i":8},{"c":"我","i":9},{"c":"心","i":10},{"c":"安","i":11},{"c":"息","i":12},{"c":"主","i":14},{"c":"与","i":15},{"c":"我","i":16},{"c":"永","i":17},{"c":"联","i":18},{"c":"合","i":19}],"slurs":[{"f":12,"t":13,"dir":"up"}],"chords":[{"c":"F","i":0},{"c":"Dm","i":2},{"c":"G","i":5},{"c":"C","i":9},{"c":"G","i":10},{"c":"C","i":13},{"c":"F","i":14},{"c":"Dm","i":16},{"c":"G7","i":17},{"c":"C","i":19}]}],"repeatPages":[2]},"q/131":{"v":4,"book":"青年诗歌","no":"131","meta":{"key":"A","mode":"小调","time":[4,4],"title":"应当一无挂虑"},"systems":[{"openEnd":true,"notes":[{"n":0,"u":1,"d":0.5,"r":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"d":3,"hold":2},{"n":2,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"d":3,"hold":2},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"d":3,"hold":2},{"n":7,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":3,"hold":2}],"bars":[{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":10,"t":"bar"},{"at":13,"t":"bar"}],"syls":[{"c":"神","i":1},{"c":"在","i":2},{"c":"高","i":3},{"c":"处","i":4},{"c":"开","i":5},{"c":"江","i":6},{"c":"河","i":7},{"c":"谷","i":8},{"c":"中","i":10},{"c":"开","i":11},{"c":"泉","i":12},{"c":"源","i":13}],"chords":[{"c":"Gm","i":4},{"c":"F","i":7},{"c":"Gm","i":10},{"c":"Dm","i":13}]},{"notes":[{"n":5,"o":-1,"d":1},{"n":6,"o":-1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":1},{"n":5,"o":-1,"d":2,"hold":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"d":1},{"n":2,"d":4,"hold":3}],"bars":[{"at":1,"t":"bar"},{"at":6,"t":"bar"},{"at":9,"t":"bar"},{"at":15,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"神","i":0},{"c":"使","i":1},{"c":"旷","i":3},{"c":"野","i":4},{"c":"变","i":5},{"c":"水","i":6},{"c":"池","i":8},{"c":"干","i":9},{"c":"地","i":10},{"c":"变","i":12},{"c":"水","i":13},{"c":"泉","i":15}],"slurs":[{"f":6,"t":7,"dir":"up"},{"f":10,"t":11,"dir":"up"},{"f":13,"t":14,"dir":"up"}],"chords":[{"c":"Eb","i":1},{"c":"Bb","i":6},{"c":"Eb","i":9},{"c":"F","i":15}]},{"openEnd":true,"notes":[{"n":3,"d":1},{"n":3,"d":1},{"n":3,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":2,"d":1},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":2,"d":2,"hold":1},{"n":1,"d":1},{"n":1,"d":1},{"n":1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":2,"hold":1}],"bars":[{"at":6,"t":"bar"},{"at":10,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"胜","i":0},{"c":"过","i":1},{"c":"死","i":3},{"c":"亡","i":4},{"c":"和","i":5},{"c":"黑","i":6},{"c":"暗","i":8},{"c":"在","i":10},{"c":"神","i":11},{"c":"没","i":13},{"c":"有","i":14},{"c":"难","i":15},{"c":"成","i":16},{"c":"的","i":17},{"c":"事","i":18}],"slurs":[{"f":1,"t":2,"dir":"up"},{"f":6,"t":7,"dir":"up"},{"f":8,"t":9,"dir":"up"},{"f":11,"t":12,"dir":"up"},{"f":18,"t":19,"dir":"up"}],"chords":[{"c":"Bb","i":0},{"c":"F","i":6},{"c":"Gm","i":10},{"c":"Dm","i":16}]},{"openEnd":true,"notes":[{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":1},{"n":5,"o":-1,"d":2,"hold":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":2,"d":2,"hold":1}],"bars":[{"at":6,"t":"bar"},{"at":9,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"你","i":0},{"c":"还","i":1},{"c":"害","i":3},{"c":"怕","i":4},{"c":"什","i":6},{"c":"么","i":7},{"c":"人","i":8},{"c":"你","i":9},{"c":"还","i":10},{"c":"害","i":12},{"c":"怕","i":13},{"c":"什","i":14},{"c":"么","i":15}],"slurs":[{"f":1,"t":2,"dir":"up"},{"f":4,"t":5,"dir":"up"},{"f":10,"t":11,"dir":"up"}],"chords":[{"c":"Eb","i":0},{"c":"Bb","i":6},{"c":"Eb","i":9},{"c":"F","i":15}]},{"openEnd":true,"notes":[{"n":0,"u":1,"d":0.5,"r":1},{"n":2,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":3,"o":-1,"d":3,"hold":2}],"bars":[{"at":4,"t":"bar"},{"at":9,"t":"bar"},{"at":14,"t":"bar"},{"at":19,"t":"bar"}],"syls":[{"c":"持","i":1},{"c":"续","i":2},{"c":"祷","i":3},{"c":"告","i":4},{"c":"坚","i":6},{"c":"定","i":7},{"c":"信","i":8},{"c":"心","i":9},{"c":"学","i":11},{"c":"习","i":12},{"c":"等","i":13},{"c":"候","i":14},{"c":"不","i":16},{"c":"要","i":17},{"c":"灰","i":18},{"c":"心","i":19}],"chords":[{"c":"Bb","i":4},{"c":"F","i":9},{"c":"Gm","i":14},{"c":"Dm","i":19}]},{"openEnd":true,"notes":[{"n":3,"o":-1,"d":1},{"n":4,"o":-1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":4,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":2,"hold":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":7,"o":-1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":7,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":4,"hold":3},{"n":6,"o":-1,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":4,"t":"bar"},{"at":8,"t":"bar"},{"at":12,"t":"bar"},{"at":17,"t":"bar"},{"at":18,"t":"bar"}],"syls":[{"c":"希","i":0},{"c":"望","i":1},{"c":"就","i":3},{"c":"在","i":3},{"c":"下","i":4},{"c":"一","i":4},{"c":"个","i":4},{"c":"转","i":5},{"c":"角","i":7},{"c":"希","i":8},{"c":"望","i":9},{"c":"就","i":11},{"c":"在","i":12},{"c":"下","i":14},{"c":"个","i":15},{"c":"转","i":16},{"c":"角","i":17}],"slurs":[{"f":5,"t":6,"dir":"up"},{"f":9,"t":10,"dir":"up"},{"f":17,"t":18,"dir":"up"}],"chords":[{"c":"Eb","i":1},{"c":"Bb","i":4},{"c":"Eb","i":8},{"c":"F","i":12},{"c":"G","i":17}]},{"notes":[{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"d":2,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":1.5,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":5,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"u":1,"d":1.5,"hold":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":4,"o":-1,"u":1,"d":0.5},{"n":4,"o":-1,"d":1},{"n":5,"o":-1,"d":2,"hold":1}],"bars":[{"at":2,"t":"bar"},{"at":7,"t":"bar"},{"at":11,"t":"bar"},{"at":13,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"应","i":0},{"c":"当","i":2},{"c":"一","i":4},{"c":"无","i":5},{"c":"挂","i":6},{"c":"虑","i":7},{"c":"只","i":9},{"c":"要","i":10},{"c":"凡","i":10},{"c":"事","i":11},{"c":"借","i":11},{"c":"着","i":12},{"c":"祷","i":12},{"c":"告","i":12},{"c":"祈","i":13},{"c":"求","i":14}],"slurs":[{"f":0,"t":1,"dir":"up"}],"chords":[{"c":"Gm","i":2},{"c":"Dm","i":7},{"c":"Cm","i":11},{"c":"Dm","i":12}]},{"openEnd":true,"notes":[{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"d":1,"mk":["ferm"]},{"n":5,"o":-1,"u":1,"d":0.5},{"n":5,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"d":1},{"n":6,"o":-1,"u":1,"d":0.5},{"n":6,"o":-1,"u":1,"d":0.5}],"bars":[{"at":6,"t":"bar"},{"at":13,"t":"bar"}],"syls":[{"c":"带","i":0},{"c":"着","i":1},{"c":"感","i":3},{"c":"谢","i":4},{"c":"将","i":5},{"c":"所","i":6},{"c":"要","i":7},{"c":"告","i":8},{"c":"诉","i":9},{"c":"神","i":10},{"c":"神","i":11},{"c":"那","i":12},{"c":"超","i":13},{"c":"越","i":14},{"c":"人","i":16}],"slurs":[{"f":1,"t":2,"dir":"up"},{"f":14,"t":15,"dir":"up"}],"chords":[{"c":"Eb","i":0},{"c":"F","i":6},{"c":"Dm","i":10},{"c":"Eb","i":13}]},{"notes":[{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"d":1,"mk":["ferm"]},{"n":2,"d":1},{"n":1,"d":1},{"n":1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":7,"o":-1,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":6,"o":-1,"d":4,"hold":3},{"n":6,"o":-1,"d":2,"hold":1}],"bars":[{"at":2,"t":"bar"},{"at":8,"t":"bar"},{"at":15,"t":"bar"},{"at":16,"t":"bar"},{"at":17,"t":"end"}],"syls":[{"c":"所","i":0},{"c":"能","i":1},{"c":"理","i":2},{"c":"解","i":3},{"c":"的","i":4},{"c":"平","i":5},{"c":"安","i":6},{"c":"必","i":7},{"c":"在","i":8},{"c":"基","i":10},{"c":"督","i":11},{"c":"里","i":12},{"c":"保","i":13},{"c":"卫","i":14},{"c":"你","i":15}],"slurs":[{"f":8,"t":9,"dir":"up"},{"f":15,"t":16,"dir":"up"}],"chords":[{"c":"Cm","i":2},{"c":"Gm","i":6},{"c":"Eb","i":8}]}]},"b/871":{"v":4,"book":"补充本","no":"871","meta":{"key":"D","mode":"大调","time":[4,4],"title":"在今天，更新奉献"},"systems":[{"verse":1,"notes":[{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":3,"d":1},{"n":2,"d":4,"hold":3},{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5}],"bars":[{"at":4,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"国","i":0},{"c":"度","i":1},{"c":"福","i":2},{"c":"音","i":3},{"c":"遍","i":4},{"c":"传","i":5},{"c":"地","i":6},{"c":"极","i":7},{"c":"使","i":9},{"c":"万","i":10},{"c":"民","i":11},{"c":"识","i":12},{"c":"神","i":13},{"c":"心","i":14},{"c":"意","i":15},{"c":"行","i":16},{"c":"动","i":17},{"c":"大","i":18},{"c":"轮","i":19}],"marks":[{"g":"three","x":217.4,"i":5},{"g":"three","x":370.9,"i":11}],"chords":[{"c":"D","i":0},{"c":"G","i":4},{"c":"A","i":7},{"c":"G","i":10},{"c":"A","i":15},{"c":"D","i":16}]},{"verse":1,"notes":[{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":5,"d":1},{"n":5,"d":4,"hold":3},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":6,"d":1},{"n":5,"d":1.5,"dot":1},{"n":5,"u":1,"d":0.5},{"n":6,"d":1},{"n":5,"d":1}],"bars":[{"at":6,"t":"bar"},{"at":11,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"随","i":0},{"c":"灵","i":1},{"c":"前","i":2},{"c":"行","i":3},{"c":"为","i":5},{"c":"成","i":6},{"c":"就","i":7},{"c":"时","i":8},{"c":"代","i":9},{"c":"目","i":10},{"c":"的","i":11},{"c":"主","i":12},{"c":"声","i":13},{"c":"呼","i":14},{"c":"召","i":15},{"c":"祂","i":16},{"c":"爱","i":17},{"c":"激","i":18},{"c":"励","i":19}],"marks":[{"g":"three","x":103.3,"i":1},{"g":"three","x":259.4,"i":7}],"chords":[{"c":"G","i":0},{"c":"A","i":3},{"c":"Em","i":6},{"c":"E","i":9},{"c":"A","i":11},{"c":"G","i":12},{"c":"F","i":16},{"c":"Bm","i":18}]},{"openEnd":true,"verse":1,"notes":[{"n":4,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":5,"d":1},{"n":4,"d":1},{"n":3,"d":1},{"n":4,"d":1},{"n":5,"d":2,"hold":1},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":7,"u":1,"d":0.5},{"n":2,"o":1,"u":1,"d":0.5},{"n":1,"o":1,"d":1},{"n":5,"d":1},{"n":3,"d":2,"hold":1},{"n":4,"d":1},{"n":4,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"d":1}],"bars":[{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":12,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"你","i":0},{"c":"我","i":1},{"c":"岂","i":2},{"c":"能","i":3},{"c":"再","i":4},{"c":"迟","i":5},{"c":"疑","i":6},{"c":"随","i":7},{"c":"同","i":8},{"c":"羔","i":9},{"c":"羊","i":10},{"c":"出","i":11},{"c":"到","i":12},{"c":"全","i":13},{"c":"地","i":14},{"c":"宣","i":15},{"c":"扬","i":16},{"c":"神","i":17},{"c":"经","i":18},{"c":"纶","i":19}],"chords":[{"c":"Em","i":0},{"c":"A","i":2},{"c":"D","i":4},{"c":"G","i":7},{"c":"A","i":9},{"c":"D","i":12},{"c":"Bm","i":14},{"c":"Em","i":15}]},{"openEnd":true,"verse":1,"notes":[{"n":1,"u":1,"d":0.5},{"n":5,"d":4,"hold":3},{"n":5,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2},{"n":3,"d":1},{"n":4,"d":1.5,"dot":1},{"n":4,"u":1,"d":0.5},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":2,"t":"bar"},{"at":6,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"奥","i":0},{"c":"秘","i":1},{"c":"在","i":4},{"c":"今","i":5},{"c":"天","i":6},{"c":"更","i":7},{"c":"新","i":8},{"c":"奉","i":9},{"c":"献","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"随","i":13},{"c":"主","i":14},{"c":"往","i":15},{"c":"前","i":16}],"chorus":true,"slurs":[{"f":1,"t":2,"dir":"up"},{"f":7,"t":8,"dir":"up"}],"marks":[{"g":"three","x":330.5,"i":8}],"chords":[{"c":"A","i":1},{"c":"A7","i":4},{"c":"D","i":6},{"c":"Fm","i":10},{"c":"G","i":12},{"c":"D","i":16}]},{"openEnd":true,"verse":1,"notes":[{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":2,"hold":1},{"n":3,"d":1},{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":3,"d":2,"hold":1},{"n":2,"d":2,"hold":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":9,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"将","i":0},{"c":"祂","i":1},{"c":"计","i":2},{"c":"划","i":3},{"c":"实","i":4},{"c":"现","i":5},{"c":"是","i":6},{"c":"我","i":7},{"c":"心","i":8},{"c":"愿","i":9},{"c":"愿","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"儆","i":13},{"c":"醒","i":14},{"c":"主","i":15},{"c":"前","i":16}],"marks":[{"g":"three","x":540.5,"i":14}],"chords":[{"c":"G","i":1},{"c":"D","i":4},{"c":"G","i":7},{"c":"Em","i":8},{"c":"A","i":9},{"c":"A7","i":10},{"c":"D","i":12},{"c":"Fm","i":16}]},{"verse":1,"notes":[{"n":5,"d":1},{"n":5,"d":1.5,"dot":1,"acc":"#"},{"n":5,"u":1,"d":0.5,"acc":"#"},{"n":6,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":5,"d":0.667,"trip":1},{"n":6,"d":3,"hold":2},{"n":6,"d":1},{"n":5,"d":1},{"n":5,"d":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":4,"hold":3},{"n":1,"o":1,"d":2,"hold":1},{"n":0,"d":1,"r":1},{"n":0,"d":1,"r":1}],"bars":[{"at":1,"t":"bar"},{"at":5,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":17,"t":"bar"},{"at":20,"t":"end"}],"syls":[{"c":"等","i":0},{"c":"候","i":1},{"c":"晨","i":2},{"c":"星","i":3},{"c":"出","i":4},{"c":"现","i":5},{"c":"直","i":7},{"c":"到","i":8},{"c":"永","i":9},{"c":"远","i":10},{"c":"同","i":11},{"c":"祂","i":12},{"c":"作","i":13},{"c":"王","i":14},{"c":"掌","i":15},{"c":"权","i":16}],"marks":[{"g":"three","x":295.9,"i":8}],"chords":[{"c":"F7","i":1},{"c":"Bm","i":5},{"c":"G","i":10},{"c":"D","i":12},{"c":"A7","i":14},{"c":"D","i":16}]},{"verse":2,"repeatOf":0,"notes":[{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":3,"d":1},{"n":2,"d":4,"hold":3},{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5}],"bars":[{"at":4,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"灵","i":0},{"c":"里","i":1},{"c":"扶","i":2},{"c":"持","i":3},{"c":"爱","i":4},{"c":"里","i":5},{"c":"提","i":6},{"c":"携","i":7},{"c":"同","i":9},{"c":"作","i":10},{"c":"肢","i":11},{"c":"体","i":12},{"c":"不","i":13},{"c":"稍","i":14},{"c":"离","i":15},{"c":"持","i":16},{"c":"定","i":17},{"c":"元","i":18},{"c":"首","i":19}],"marks":[{"g":"three","x":217.4,"i":5},{"g":"three","x":370.9,"i":11}],"chords":[{"c":"D","i":0},{"c":"G","i":4},{"c":"A","i":7},{"c":"G","i":10},{"c":"A","i":15},{"c":"D","i":16}]},{"verse":2,"repeatOf":1,"notes":[{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":5,"d":1},{"n":5,"d":4,"hold":3},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":6,"d":1},{"n":5,"d":1.5,"dot":1},{"n":5,"u":1,"d":0.5},{"n":6,"d":1},{"n":5,"d":1}],"bars":[{"at":6,"t":"bar"},{"at":11,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"结","i":0},{"c":"合","i":1},{"c":"一","i":2},{"c":"起","i":3},{"c":"众","i":5},{"c":"人","i":6},{"c":"消","i":7},{"c":"失","i":8},{"c":"配","i":9},{"c":"搭","i":10},{"c":"里","i":11},{"c":"交","i":12},{"c":"出","i":13},{"c":"自","i":14},{"c":"己","i":15},{"c":"信","i":16},{"c":"托","i":17},{"c":"身","i":18},{"c":"体","i":19}],"marks":[{"g":"three","x":103.3,"i":1},{"g":"three","x":259.4,"i":7}],"chords":[{"c":"G","i":0},{"c":"A","i":3},{"c":"Em","i":6},{"c":"E","i":9},{"c":"A","i":11},{"c":"G","i":12},{"c":"F","i":16},{"c":"Bm","i":18}]},{"openEnd":true,"verse":2,"repeatOf":2,"notes":[{"n":4,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":5,"d":1},{"n":4,"d":1},{"n":3,"d":1},{"n":4,"d":1},{"n":5,"d":2,"hold":1},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":7,"u":1,"d":0.5},{"n":2,"o":1,"u":1,"d":0.5},{"n":1,"o":1,"d":1},{"n":5,"d":1},{"n":3,"d":2,"hold":1},{"n":4,"d":1},{"n":4,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"d":1}],"bars":[{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":12,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"靠","i":0},{"c":"主","i":1},{"c":"权","i":2},{"c":"能","i":3},{"c":"得","i":4},{"c":"加","i":5},{"c":"力","i":6},{"c":"无","i":7},{"c":"一","i":8},{"c":"失","i":9},{"c":"败","i":10},{"c":"同","i":11},{"c":"享","i":12},{"c":"胜","i":13},{"c":"利","i":14},{"c":"凭","i":15},{"c":"祷","i":16},{"c":"告","i":17},{"c":"击","i":18},{"c":"败","i":19}],"chords":[{"c":"Em","i":0},{"c":"A","i":2},{"c":"D","i":4},{"c":"G","i":7},{"c":"A","i":9},{"c":"D","i":12},{"c":"Bm","i":14},{"c":"Em","i":15}]},{"openEnd":true,"verse":2,"repeatOf":3,"notes":[{"n":1,"u":1,"d":0.5},{"n":5,"d":4,"hold":3},{"n":5,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2},{"n":3,"d":1},{"n":4,"d":1.5,"dot":1},{"n":4,"u":1,"d":0.5},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":2,"t":"bar"},{"at":6,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"仇","i":0},{"c":"敌","i":1},{"c":"在","i":4},{"c":"今","i":5},{"c":"天","i":6},{"c":"更","i":7},{"c":"新","i":8},{"c":"奉","i":9},{"c":"献","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"随","i":13},{"c":"主","i":14},{"c":"往","i":15},{"c":"前","i":16}],"chorus":true,"slurs":[{"f":1,"t":2,"dir":"up"},{"f":7,"t":8,"dir":"up"}],"marks":[{"g":"three","x":330.5,"i":8}],"chords":[{"c":"A","i":1},{"c":"A7","i":4},{"c":"D","i":6},{"c":"Fm","i":10},{"c":"G","i":12},{"c":"D","i":16}]},{"openEnd":true,"verse":2,"repeatOf":4,"notes":[{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":2,"hold":1},{"n":3,"d":1},{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":3,"d":2,"hold":1},{"n":2,"d":2,"hold":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":9,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"将","i":0},{"c":"祂","i":1},{"c":"计","i":2},{"c":"划","i":3},{"c":"实","i":4},{"c":"现","i":5},{"c":"是","i":6},{"c":"我","i":7},{"c":"心","i":8},{"c":"愿","i":9},{"c":"愿","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"儆","i":13},{"c":"醒","i":14},{"c":"主","i":15},{"c":"前","i":16}],"marks":[{"g":"three","x":540.5,"i":14}],"chords":[{"c":"G","i":1},{"c":"D","i":4},{"c":"G","i":7},{"c":"Em","i":8},{"c":"A","i":9},{"c":"A7","i":10},{"c":"D","i":12},{"c":"Fm","i":16}]},{"verse":2,"repeatOf":5,"notes":[{"n":5,"d":1},{"n":5,"d":1.5,"dot":1,"acc":"#"},{"n":5,"u":1,"d":0.5,"acc":"#"},{"n":6,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":5,"d":0.667,"trip":1},{"n":6,"d":3,"hold":2},{"n":6,"d":1},{"n":5,"d":1},{"n":5,"d":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":4,"hold":3},{"n":1,"o":1,"d":2,"hold":1},{"n":0,"d":1,"r":1},{"n":0,"d":1,"r":1}],"bars":[{"at":1,"t":"bar"},{"at":5,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":17,"t":"bar"},{"at":20,"t":"end"}],"syls":[{"c":"等","i":0},{"c":"候","i":1},{"c":"晨","i":2},{"c":"星","i":3},{"c":"出","i":4},{"c":"现","i":5},{"c":"直","i":7},{"c":"到","i":8},{"c":"永","i":9},{"c":"远","i":10},{"c":"同","i":11},{"c":"祂","i":12},{"c":"作","i":13},{"c":"王","i":14},{"c":"掌","i":15},{"c":"权","i":16}],"marks":[{"g":"three","x":295.9,"i":8}],"chords":[{"c":"F7","i":1},{"c":"Bm","i":5},{"c":"G","i":10},{"c":"D","i":12},{"c":"A7","i":14},{"c":"D","i":16}]},{"verse":3,"repeatOf":0,"notes":[{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":3,"d":1},{"n":2,"d":4,"hold":3},{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5}],"bars":[{"at":4,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"在","i":0},{"c":"身","i":1},{"c":"体","i":2},{"c":"里","i":3},{"c":"向","i":4},{"c":"前","i":5},{"c":"迈","i":6},{"c":"进","i":7},{"c":"宣","i":9},{"c":"扬","i":10},{"c":"禧","i":11},{"c":"年","i":12},{"c":"遍","i":13},{"c":"全","i":14},{"c":"地","i":15},{"c":"陈","i":16},{"c":"明","i":17},{"c":"真","i":18},{"c":"理","i":19}],"marks":[{"g":"three","x":217.4,"i":5},{"g":"three","x":370.9,"i":11}],"chords":[{"c":"D","i":0},{"c":"G","i":4},{"c":"A","i":7},{"c":"G","i":10},{"c":"A","i":15},{"c":"D","i":16}]},{"verse":3,"repeatOf":1,"notes":[{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":5,"d":1},{"n":5,"d":4,"hold":3},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":6,"d":1},{"n":5,"d":1.5,"dot":1},{"n":5,"u":1,"d":0.5},{"n":6,"d":1},{"n":5,"d":1}],"bars":[{"at":6,"t":"bar"},{"at":11,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"涌","i":0},{"c":"流","i":1},{"c":"生","i":2},{"c":"命","i":3},{"c":"与","i":5},{"c":"新","i":6},{"c":"约","i":7},{"c":"职","i":8},{"c":"事","i":9},{"c":"是","i":10},{"c":"一","i":11},{"c":"突","i":12},{"c":"破","i":13},{"c":"文","i":14},{"c":"化","i":15},{"c":"语","i":16},{"c":"言","i":17},{"c":"国","i":18},{"c":"籍","i":19}],"marks":[{"g":"three","x":103.3,"i":1},{"g":"three","x":259.4,"i":7}],"chords":[{"c":"G","i":0},{"c":"A","i":3},{"c":"Em","i":6},{"c":"E","i":9},{"c":"A","i":11},{"c":"G","i":12},{"c":"F","i":16},{"c":"Bm","i":18}]},{"openEnd":true,"verse":3,"repeatOf":2,"notes":[{"n":4,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":5,"d":1},{"n":4,"d":1},{"n":3,"d":1},{"n":4,"d":1},{"n":5,"d":2,"hold":1},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":7,"u":1,"d":0.5},{"n":2,"o":1,"u":1,"d":0.5},{"n":1,"o":1,"d":1},{"n":5,"d":1},{"n":3,"d":2,"hold":1},{"n":4,"d":1},{"n":4,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"d":1}],"bars":[{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":12,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"将","i":0},{"c":"人","i":1},{"c":"迁","i":2},{"c":"到","i":3},{"c":"基","i":4},{"c":"督","i":5},{"c":"里","i":6},{"c":"各","i":7},{"c":"地","i":8},{"c":"圣","i":9},{"c":"徒","i":10},{"c":"同","i":11},{"c":"心","i":12},{"c":"合","i":13},{"c":"意","i":14},{"c":"齐","i":15},{"c":"显","i":16},{"c":"出","i":17},{"c":"新","i":18},{"c":"人","i":19}],"chords":[{"c":"Em","i":0},{"c":"A","i":2},{"c":"D","i":4},{"c":"G","i":7},{"c":"A","i":9},{"c":"D","i":12},{"c":"Bm","i":14},{"c":"Em","i":15}]},{"openEnd":true,"verse":3,"repeatOf":3,"notes":[{"n":1,"u":1,"d":0.5},{"n":5,"d":4,"hold":3},{"n":5,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2},{"n":3,"d":1},{"n":4,"d":1.5,"dot":1},{"n":4,"u":1,"d":0.5},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":2,"t":"bar"},{"at":6,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"实","i":0},{"c":"际","i":1},{"c":"在","i":4},{"c":"今","i":5},{"c":"天","i":6},{"c":"更","i":7},{"c":"新","i":8},{"c":"奉","i":9},{"c":"献","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"随","i":13},{"c":"主","i":14},{"c":"往","i":15},{"c":"前","i":16}],"chorus":true,"slurs":[{"f":1,"t":2,"dir":"up"},{"f":7,"t":8,"dir":"up"}],"marks":[{"g":"three","x":330.5,"i":8}],"chords":[{"c":"A","i":1},{"c":"A7","i":4},{"c":"D","i":6},{"c":"Fm","i":10},{"c":"G","i":12},{"c":"D","i":16}]},{"openEnd":true,"verse":3,"repeatOf":4,"notes":[{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":2,"hold":1},{"n":3,"d":1},{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":3,"d":2,"hold":1},{"n":2,"d":2,"hold":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":9,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"将","i":0},{"c":"祂","i":1},{"c":"计","i":2},{"c":"划","i":3},{"c":"实","i":4},{"c":"现","i":5},{"c":"是","i":6},{"c":"我","i":7},{"c":"心","i":8},{"c":"愿","i":9},{"c":"愿","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"儆","i":13},{"c":"醒","i":14},{"c":"主","i":15},{"c":"前","i":16}],"marks":[{"g":"three","x":540.5,"i":14}],"chords":[{"c":"G","i":1},{"c":"D","i":4},{"c":"G","i":7},{"c":"Em","i":8},{"c":"A","i":9},{"c":"A7","i":10},{"c":"D","i":12},{"c":"Fm","i":16}]},{"verse":3,"repeatOf":5,"notes":[{"n":5,"d":1},{"n":5,"d":1.5,"dot":1,"acc":"#"},{"n":5,"u":1,"d":0.5,"acc":"#"},{"n":6,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":5,"d":0.667,"trip":1},{"n":6,"d":3,"hold":2},{"n":6,"d":1},{"n":5,"d":1},{"n":5,"d":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":4,"hold":3},{"n":1,"o":1,"d":2,"hold":1},{"n":0,"d":1,"r":1},{"n":0,"d":1,"r":1}],"bars":[{"at":1,"t":"bar"},{"at":5,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":17,"t":"bar"},{"at":20,"t":"end"}],"syls":[{"c":"等","i":0},{"c":"候","i":1},{"c":"晨","i":2},{"c":"星","i":3},{"c":"出","i":4},{"c":"现","i":5},{"c":"直","i":7},{"c":"到","i":8},{"c":"永","i":9},{"c":"远","i":10},{"c":"同","i":11},{"c":"祂","i":12},{"c":"作","i":13},{"c":"王","i":14},{"c":"掌","i":15},{"c":"权","i":16}],"marks":[{"g":"three","x":295.9,"i":8}],"chords":[{"c":"F7","i":1},{"c":"Bm","i":5},{"c":"G","i":10},{"c":"D","i":12},{"c":"A7","i":14},{"c":"D","i":16}]},{"verse":4,"repeatOf":0,"notes":[{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":3,"d":1},{"n":2,"d":4,"hold":3},{"n":5,"d":1.5,"dot":1},{"n":1,"d":1.5,"dot":1},{"n":1,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5}],"bars":[{"at":4,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"起","i":0},{"c":"来","i":1},{"c":"回","i":2},{"c":"应","i":3},{"c":"神","i":4},{"c":"的","i":5},{"c":"心","i":6},{"c":"意","i":7},{"c":"投","i":9},{"c":"身","i":10},{"c":"流","i":11},{"c":"中","i":12},{"c":"趁","i":13},{"c":"现","i":14},{"c":"今","i":15},{"c":"拼","i":16},{"c":"上","i":17},{"c":"只","i":18},{"c":"望","i":19}],"marks":[{"g":"three","x":217.4,"i":5},{"g":"three","x":370.9,"i":11}],"chords":[{"c":"D","i":0},{"c":"G","i":4},{"c":"A","i":7},{"c":"G","i":10},{"c":"A","i":15},{"c":"D","i":16}]},{"verse":4,"repeatOf":1,"notes":[{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":1,"d":0.667,"trip":1},{"n":2,"d":1},{"n":0,"u":1,"d":0.5,"r":1},{"n":3,"u":1,"d":0.5},{"n":4,"d":0.667,"trip":1},{"n":3,"d":0.667,"trip":1},{"n":2,"d":0.667,"trip":1},{"n":1,"d":1},{"n":5,"d":1},{"n":5,"d":4,"hold":3},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":6,"d":1},{"n":5,"d":1.5,"dot":1},{"n":5,"u":1,"d":0.5},{"n":6,"d":1},{"n":5,"d":1}],"bars":[{"at":6,"t":"bar"},{"at":11,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":20,"t":"bar"}],"syls":[{"c":"讨","i":0},{"c":"主","i":1},{"c":"欢","i":2},{"c":"欣","i":3},{"c":"奔","i":5},{"c":"赛","i":6},{"c":"程","i":7},{"c":"竭","i":8},{"c":"力","i":9},{"c":"前","i":10},{"c":"进","i":11},{"c":"作","i":12},{"c":"得","i":13},{"c":"胜","i":14},{"c":"者","i":15},{"c":"殉","i":16},{"c":"道","i":17},{"c":"被","i":18},{"c":"提","i":19}],"marks":[{"g":"three","x":103.3,"i":1},{"g":"three","x":259.4,"i":7}],"chords":[{"c":"G","i":0},{"c":"A","i":3},{"c":"Em","i":6},{"c":"E","i":9},{"c":"A","i":11},{"c":"G","i":12},{"c":"F","i":16},{"c":"Bm","i":18}]},{"openEnd":true,"verse":4,"repeatOf":2,"notes":[{"n":4,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":5,"d":1},{"n":4,"d":1},{"n":3,"d":1},{"n":4,"d":1},{"n":5,"d":2,"hold":1},{"n":6,"d":1.5,"dot":1},{"n":6,"u":1,"d":0.5},{"n":7,"d":1},{"n":7,"u":1,"d":0.5},{"n":2,"o":1,"u":1,"d":0.5},{"n":1,"o":1,"d":1},{"n":5,"d":1},{"n":3,"d":2,"hold":1},{"n":4,"d":1},{"n":4,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"d":1}],"bars":[{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":12,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"享","i":0},{"c":"受","i":1},{"c":"主","i":2},{"c":"隐","i":3},{"c":"密","i":4},{"c":"来","i":5},{"c":"临","i":6},{"c":"殿","i":7},{"c":"中","i":8},{"c":"柱","i":9},{"c":"子","i":10},{"c":"担","i":11},{"c":"负","i":12},{"c":"见","i":13},{"c":"证","i":14},{"c":"圣","i":15},{"c":"城","i":16},{"c":"光","i":17},{"c":"辉","i":18},{"c":"显","i":19}],"chords":[{"c":"Em","i":0},{"c":"A","i":2},{"c":"D","i":4},{"c":"G","i":7},{"c":"A","i":9},{"c":"D","i":12},{"c":"Bm","i":14},{"c":"Em","i":15}]},{"openEnd":true,"verse":4,"repeatOf":3,"notes":[{"n":1,"u":1,"d":0.5},{"n":5,"d":4,"hold":3},{"n":5,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2},{"n":3,"d":1},{"n":4,"d":1.5,"dot":1},{"n":4,"u":1,"d":0.5},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":2,"t":"bar"},{"at":6,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"无","i":0},{"c":"尽","i":1},{"c":"在","i":4},{"c":"今","i":5},{"c":"天","i":6},{"c":"更","i":7},{"c":"新","i":8},{"c":"奉","i":9},{"c":"献","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"随","i":13},{"c":"主","i":14},{"c":"往","i":15},{"c":"前","i":16}],"chorus":true,"slurs":[{"f":1,"t":2,"dir":"up"},{"f":7,"t":8,"dir":"up"}],"marks":[{"g":"three","x":330.5,"i":8}],"chords":[{"c":"A","i":1},{"c":"A7","i":4},{"c":"D","i":6},{"c":"Fm","i":10},{"c":"G","i":12},{"c":"D","i":16}]},{"openEnd":true,"verse":4,"repeatOf":4,"notes":[{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":5,"d":1},{"n":6,"d":1},{"n":5,"d":2,"hold":1},{"n":3,"d":1},{"n":1,"d":1},{"n":4,"d":2,"hold":1},{"n":3,"d":2,"hold":1},{"n":2,"d":2,"hold":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":5,"d":2,"hold":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":5,"d":3,"hold":2}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":9,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"}],"syls":[{"c":"将","i":0},{"c":"祂","i":1},{"c":"计","i":2},{"c":"划","i":3},{"c":"实","i":4},{"c":"现","i":5},{"c":"是","i":6},{"c":"我","i":7},{"c":"心","i":8},{"c":"愿","i":9},{"c":"愿","i":10},{"c":"一","i":11},{"c":"生","i":12},{"c":"儆","i":13},{"c":"醒","i":14},{"c":"主","i":15},{"c":"前","i":16}],"marks":[{"g":"three","x":540.5,"i":14}],"chords":[{"c":"G","i":1},{"c":"D","i":4},{"c":"G","i":7},{"c":"Em","i":8},{"c":"A","i":9},{"c":"A7","i":10},{"c":"D","i":12},{"c":"Fm","i":16}]},{"verse":4,"repeatOf":5,"notes":[{"n":5,"d":1},{"n":5,"d":1.5,"dot":1,"acc":"#"},{"n":5,"u":1,"d":0.5,"acc":"#"},{"n":6,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":1},{"n":0,"d":1,"r":1},{"n":1,"o":1,"d":0.667,"trip":1},{"n":7,"d":0.667,"trip":1},{"n":5,"d":0.667,"trip":1},{"n":6,"d":3,"hold":2},{"n":6,"d":1},{"n":5,"d":1},{"n":5,"d":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":1,"o":1,"d":4,"hold":3},{"n":1,"o":1,"d":2,"hold":1},{"n":0,"d":1,"r":1},{"n":0,"d":1,"r":1}],"bars":[{"at":1,"t":"bar"},{"at":5,"t":"bar"},{"at":10,"t":"bar"},{"at":12,"t":"bar"},{"at":16,"t":"bar"},{"at":17,"t":"bar"},{"at":20,"t":"end"}],"syls":[{"c":"等","i":0},{"c":"候","i":1},{"c":"晨","i":2},{"c":"星","i":3},{"c":"出","i":4},{"c":"现","i":5},{"c":"直","i":7},{"c":"到","i":8},{"c":"永","i":9},{"c":"远","i":10},{"c":"同","i":11},{"c":"祂","i":12},{"c":"作","i":13},{"c":"王","i":14},{"c":"掌","i":15},{"c":"权","i":16}],"marks":[{"g":"three","x":295.9,"i":8}],"chords":[{"c":"F7","i":1},{"c":"Bm","i":5},{"c":"G","i":10},{"c":"D","i":12},{"c":"A7","i":14},{"c":"D","i":16}]}],"verseTexts":[{"verse":1,"text":"一国度福音遍传地极使万民识神心意行动大轮随灵前行为成就时代目的主声呼召祂爱激励你我岂能再迟疑随同羔羊出到全地宣扬神经纶奥秘在今天更新奉献一生随主往前将祂计画实现是我心愿愿一生儆醒主前等候晨星出现直到永远同祂作王掌权"},{"verse":2,"text":"二灵里扶持爱里提携同作肢体不稍离持定元首结合一起众人消失配搭里交出自己信托身体靠主权能得加力无一失败同享胜利凭祷告击败仇敌"},{"verse":3,"text":"三在身体里向前迈进宣扬禧年遍全地陈明真理涌流生命与新约职事是一突破文化语言国籍将人迁到基督里各地圣徒同心合意齐显出新人实际"},{"verse":4,"text":"四起来回应神的心意投身流中趁现今拼上只望讨主欢欣奔赛程竭力前进作得胜者殉道被提享受主隐密来临殿中柱子担负见证圣城光辉显无尽"}],"repeatPages":[2,3,4]},"c/017":{"v":4,"book":"唱诗人","no":"017","meta":{"time":[3,4],"timeInferred":true,"key":"D","mode":"大调","title":"主，我心愿更贞洁"},"systems":[{"openEnd":true,"notes":[{"n":5,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":4,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"d":1.5,"dot":1},{"n":1,"d":1},{"n":5,"u":1,"d":0.5},{"n":6,"d":1},{"n":6,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"d":1.5,"dot":1},{"n":5,"d":1}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"凡","i":0},{"c":"事","i":1},{"c":"学","i":3},{"c":"习","i":4},{"c":"要","i":6},{"c":"谨","i":7},{"c":"守","i":8},{"c":"恩","i":9},{"c":"座","i":10},{"c":"前","i":11},{"c":"常","i":12},{"c":"祈","i":14},{"c":"求","i":15}],"slurs":[{"f":15,"t":16,"dir":"up"}],"chords":[{"c":"C","i":1},{"c":"G","i":4},{"c":"Am","i":7},{"c":"F","i":10},{"c":"C","i":12},{"c":"G","i":15}]},{"openEnd":true,"notes":[{"n":5,"u":1,"d":0.5},{"n":1,"u":1,"d":0.5},{"n":2,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":4,"u":1,"d":0.5},{"n":5,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"d":1.5,"dot":1},{"n":1,"d":1},{"n":6,"u":1,"d":0.5},{"n":5,"u":1,"d":0.75,"dot":1},{"n":3,"u":2,"d":0.25},{"n":1,"u":1,"d":0.5},{"n":3,"d":1},{"n":2,"d":1},{"n":1,"d":1.5,"dot":1},{"n":1,"d":1}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"拒","i":0},{"c":"绝","i":1},{"c":"试","i":3},{"c":"探","i":4},{"c":"和","i":6},{"c":"引","i":7},{"c":"诱","i":8},{"c":"不","i":9},{"c":"贪","i":10},{"c":"罪","i":12},{"c":"中","i":13},{"c":"自","i":14},{"c":"由","i":15}],"slurs":[{"f":15,"t":16,"dir":"up"}],"chords":[{"c":"C","i":1},{"c":"G","i":4},{"c":"Am","i":7},{"c":"C","i":10},{"c":"G","i":13},{"c":"C","i":15}]},{"openEnd":true,"notes":[{"n":5,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.75,"dot":1},{"n":7,"u":2,"d":0.25},{"n":6,"u":1,"d":0.5},{"n":5,"d":1},{"n":3,"u":1,"d":0.5},{"n":6,"d":1.5,"dot":1},{"n":5,"d":1},{"n":5,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.75,"dot":1},{"n":7,"u":2,"d":0.25},{"n":1,"o":1,"u":1,"d":0.5},{"n":2,"o":1,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.5},{"n":6,"d":1},{"n":5,"d":1.5,"dot":1},{"n":5,"d":1}],"bars":[{"at":1,"t":"bar"},{"at":6,"t":"bar"},{"at":9,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"哦","i":0},{"c":"主","i":1},{"c":"我","i":2},{"c":"已","i":3},{"c":"奉","i":4},{"c":"献","i":5},{"c":"给","i":6},{"c":"你","i":7},{"c":"哦","i":8},{"c":"主","i":9},{"c":"我","i":10},{"c":"已","i":11},{"c":"献","i":12},{"c":"给","i":14},{"c":"你","i":15}],"chorus":true,"slurs":[{"f":15,"t":16,"dir":"up"}],"chords":[{"c":"C","i":1},{"c":"F","i":6},{"c":"C","i":7},{"c":"Am","i":9},{"c":"D7","i":12},{"c":"G","i":15}]},{"openEnd":true,"notes":[{"n":3,"u":1,"d":0.5},{"n":4,"u":1,"d":0.75,"dot":1},{"n":3,"u":2,"d":0.25},{"n":4,"u":1,"d":0.5},{"n":5,"d":1},{"n":2,"u":1,"d":0.5},{"n":4,"d":1.5,"dot":1},{"n":3,"d":1},{"n":5,"u":1,"d":0.5},{"n":6,"u":1,"d":0.75,"dot":1},{"n":5,"u":2,"d":0.25,"acc":"#"},{"n":6,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.5},{"n":7,"u":1,"d":0.5},{"n":6,"u":1,"d":0.5},{"n":5,"d":1.5,"dot":1},{"n":5,"d":1}],"bars":[{"at":1,"t":"bar"},{"at":6,"t":"bar"},{"at":9,"t":"bar"},{"at":15,"t":"bar"}],"syls":[{"c":"我","i":0},{"c":"只","i":1},{"c":"怕","i":3},{"c":"心","i":4},{"c":"偏","i":5},{"c":"于","i":6},{"c":"邪","i":7},{"c":"失","i":8},{"c":"去","i":9},{"c":"纯","i":11},{"c":"一","i":12},{"c":"清","i":14},{"c":"洁","i":15}],"slurs":[{"f":15,"t":16,"dir":"up"}],"chords":[{"c":"F","i":1},{"c":"G","i":4},{"c":"Dm","i":6},{"c":"Am","i":7},{"c":"F","i":9},{"c":"G","i":15}]},{"notes":[{"n":5,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.75,"dot":1},{"n":7,"u":2,"d":0.25},{"n":1,"o":1,"u":1,"d":0.5},{"n":2,"o":1,"u":1,"d":0.5},{"n":1,"o":1,"u":1,"d":0.5},{"n":6,"u":1,"d":0.5},{"n":5,"d":1.5,"dot":1},{"n":1,"o":1,"d":1},{"n":6,"u":1,"d":0.5},{"n":5,"u":1,"d":0.75,"dot":1},{"n":3,"u":2,"d":0.25},{"n":1,"u":1,"d":0.5},{"n":3,"d":1},{"n":2,"u":1,"d":0.5},{"n":1,"d":1.5,"dot":1},{"n":1,"d":1}],"bars":[{"at":1,"t":"bar"},{"at":7,"t":"bar"},{"at":10,"t":"bar"},{"at":15,"t":"bar"},{"at":17,"t":"end"}],"syls":[{"c":"愿","i":0},{"c":"我","i":1},{"c":"的","i":2},{"c":"心","i":3},{"c":"能","i":4},{"c":"更","i":6},{"c":"爱","i":7},{"c":"你","i":8},{"c":"你","i":9},{"c":"外","i":10},{"c":"我","i":11},{"c":"无","i":12},{"c":"他","i":13},{"c":"喜","i":14},{"c":"悦","i":15}],"slurs":[{"f":15,"t":16,"dir":"up"}],"chords":[{"c":"C","i":1},{"c":"F","i":4},{"c":"C","i":7},{"c":"F","i":9},{"c":"C","i":10},{"c":"G7","i":13},{"c":"C","i":15}]}],"verseTexts":[{"page":1,"text":"主，我心愿更贞洁"},{"page":1,"text":"大调"},{"page":1,"text":"主我心愿更贞洁一切求你喜悦，"},{"page":1,"text":"愿我爱火烧更烈众水不能熄灭。"},{"page":1,"text":"（"},{"page":1,"text":"","chorus":0},{"page":1,"text":"）"},{"page":1,"text":"我只怕心偏于邪失去纯一清洁，"},{"page":1,"text":"愿我的心能更爱你你外我无他喜悦。"},{"page":3,"text":"主，我心愿更贞洁"},{"page":3,"text":"大调"},{"page":3,"text":"处事愿自居卑微不慕通达高贵，"},{"page":3,"text":"将来新城荣且美恩典福分全备。"},{"page":3,"text":"（"},{"page":3,"text":"","chorus":0},{"page":3,"text":"）"},{"page":3,"text":"我只怕心偏于邪失去纯一清洁，"},{"page":3,"text":"愿我的心能更爱你你外我无他喜悦。"},{"page":4,"text":"主，我心愿更贞洁"},{"page":4,"text":"大调"},{"page":4,"text":"今日一切劳和苦为主都甘经受，"},{"page":4,"text":"昔日恩主所行路更是经历苦忧。"},{"page":4,"text":"（"},{"page":4,"text":"","chorus":0},{"page":4,"text":"）"},{"page":4,"text":"我只怕心偏于邪失去纯一清洁，"},{"page":4,"text":"愿我的心能更爱你你外我无他喜悦。"},{"page":5,"text":"主，我心愿更贞洁"},{"page":5,"text":"大调"},{"page":5,"text":"卑微通到荣耀路必须经过十架，"},{"page":5,"text":"今日所有的重负见主都必卸下。"},{"page":5,"text":"（"},{"page":5,"text":"","chorus":0},{"page":5,"text":"）"},{"page":5,"text":"我只怕心偏于邪失去纯一清洁，"},{"page":5,"text":"愿我的心能更爱你你外我无他喜悦。"},{"page":6,"text":"主，我心愿更贞洁"},{"page":6,"text":"大调"},{"page":6,"text":"叹息声音何时已？劳苦何时得息？"},{"page":6,"text":"不是旅程走完毕便是主来接提。"},{"page":6,"text":"（"},{"page":6,"text":"","chorus":0},{"page":6,"text":"）"},{"page":6,"text":"我只怕心偏于邪失去纯一清洁，"},{"page":6,"text":"愿我的心能更爱你你外我无他喜悦。"}],"choruses":["哦主我已奉献给你哦主我已献给你，"]},"xuanji/7_06":{"v":4,"book":"唱诗人选辑","no":"7_06","meta":{"time":[3,4],"timeInferred":true,"title":"感谢你所赐何等生活"},"systems":[{"notes":[{"n":5,"o":-1,"d":1},{"n":1,"d":2,"hold":1},{"n":2,"d":1},{"n":3,"d":1},{"n":0,"d":1},{"n":4,"d":1},{"n":2,"d":2,"hold":1},{"n":3,"d":1},{"n":1,"d":2,"hold":1},{"n":5,"o":-1,"d":1},{"n":1,"d":1},{"n":3,"d":1},{"n":5,"d":1}],"bars":[{"at":1,"t":"bar"},{"at":3,"t":"bar"},{"at":6,"t":"bar"},{"at":8,"t":"bar"},{"at":10,"t":"bar"},{"at":13,"t":"bar"}],"chords":[{"c":"D","i":1},{"c":"A","i":6},{"c":"D","i":8}]},{"notes":[{"n":5,"d":1},{"n":1,"d":1},{"n":3,"d":1},{"n":2,"d":3,"hold":2},{"n":2,"d":1},{"n":0,"d":1},{"n":4,"d":1},{"n":4,"d":2,"hold":1},{"n":6,"d":1},{"n":1,"o":1,"d":1},{"n":7,"d":1},{"n":6,"d":1}],"bars":[{"at":3,"t":"bar"},{"at":4,"t":"bar"},{"at":7,"t":"bar"},{"at":9,"t":"bar"},{"at":12,"t":"bar"}],"chords":[{"c":"Bm","i":0},{"c":"E7","i":3},{"c":"A","i":4},{"c":"G","i":7}]},{"notes":[{"n":5,"d":2,"hold":1},{"n":3,"d":1},{"n":3,"d":1},{"n":0,"d":1},{"n":4,"u":1,"d":0.5},{"n":3,"u":1,"d":0.5},{"n":2,"d":1},{"n":3,"d":1},{"n":4,"d":1},{"n":3,"d":1},{"n":7,"o":-1,"d":1},{"n":2,"d":1},{"n":1,"d":2,"hold":1}],"bars":[{"at":2,"t":"bar"},{"at":6,"t":"bar"},{"at":9,"t":"bar"},{"at":12,"t":"bar"},{"at":13,"t":"bar"}],"chords":[{"c":"D","i":0},{"c":"Bm","i":2},{"c":"Em","i":6},{"c":"A","i":9},{"c":"D","i":12}]}],"verseTexts":[{"verse":1,"text":"不知自己年日几多任时光归你手掌握有你同在心能开阔感谢你所赐何等生活"},{"verse":2,"text":"不看穹苍星宿闪烁只因眼目为你所夺在你光中黑影消没感谢你所赐何等生活"},{"verse":3,"text":"不管世道怎样沦落我的重负已全交托有你扶托处处稳妥感谢你所赐何等生活"},{"verse":4,"text":"无视地上繁华诱惑你在我里日登宝座事事引领如膏涂抹感谢你所赐何等生活"},{"verse":5,"text":"无论世人如何看我你的大爱将我困迫或生或死由你掌舵感谢你所赐何等生活"},{"verse":6,"text":"无惧今生风浪寒波雨后彩虹为我述说永约坚定无何能挫感谢你所赐何等生活"},{"verse":7,"text":"不再任凭岁月蹉跎你已断开一切捆锁使我自由向你活着感谢你所赐何等生活"}]}};</script>
+<script>
+/* ============================================================
+   jianpu-renderer.js — 简谱渲染器（零依赖 ES5）
+   window.CXJianpu.render(container, data, opts) → handle
+     data = pack-jianpu.py 产出的 v4 单版本 JSON：
+           {v:4, book, no, meta, systems, verseTexts?, choruses?, repeatPages?}
+           （蓝版逐节展开为基底 + 白版和弦（音符序列对齐映射）/多节词/出处/标题合入；
+             歌词/文本已打包期统一转为简体；meta.title 歌名来自歌曲索引全量补全；
+             verseTexts[]{verse?,page?,text,chorus?}，choruses[]=去重后的副歌文本，
+             vt.chorus 为 choruses 下标：同曲多联可共用一段副歌，也可各用不同副歌）
+           兼容 v3 {editions:{blue,white}} 与 v2 单谱面
+     opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
+     opts.chordMode 和弦档位：'full'（默认，原谱）| 'easy'（简化三和弦）|
+                    'capo'（自动转 C/G 好按指法 + 变调夹提示）| 'off'（隐藏和弦）
+    数据契约（见 tools/pack-jianpu.py）：
+     meta{key,mode,time,timeInferred,title,ref}
+     systems[]{verse,repeatOf,openEnd,notes,bars,syls,slurs,marks,chords}
+       notes[]{n,o,u,d,dot,hold,r,acc,trip,mk:[ferm|endN]}   n:0-7，o:±八度，u:减时线，hold:增时线
+       bars[]{at,t:bar|end|rstart|rend}   at = 该索引音符之后画线（0 = 行首线）
+       syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]（白版）
+       marks[]{g,i}（蓝版三连音 g='three'，i = 三连音中间音符索引；其余结构残迹不渲染）
+   渲染策略：按识别排版直出——一个系统（识别出的一行）渲染为一行 .jp-line，不再自行
+   重排分行；openEnd 连段仍组成同段落（跨行弧线/三连音覆盖层用段内 SVG，按 offsetLeft/Top 计算几何）。
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var win = window;
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  // ── 常量 ──────────────────────────────────────────────────────────────────
+
+  var ACC_GLYPH = { '#': '\u266F', 'b': '\u266D', 'n': '\u266E' };  // ♯ ♭ ♮
+
+  // ── DOM 工具 ──────────────────────────────────────────────────────────────
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.appendChild(document.createTextNode(text));
+    return e;
+  }
+  function svgEl(tag) {
+    return document.createElementNS(SVG_NS, tag);
+  }
+  function repeatStr(s, n) {
+    var out = '';
+    for (var i = 0; i < n; i++) out += s;
+    return out;
+  }
+
+  // ── 数据准备 ──────────────────────────────────────────────────────────────
+
+  /** 数据有效性（v3 双版本或 v2 单谱面）：供调用方决定简谱入口显隐 */
+  function validData(data) {
+    if (!data) return false;
+    if (data.editions) {
+      var e = data.editions;
+      return !!((e.blue && e.blue.systems && e.blue.systems.length) ||
+                (e.white && e.white.systems && e.white.systems.length));
+    }
+    return !!(data.systems && data.systems.length);
+  }
+
+  /** 选择渲染版本：v3 editions 按 opts.edition 取（缺版回退另一版）；v2 单谱面兼容 */
+  function pickEdition(data, want) {
+    if (!data) return null;
+    if (data.editions) {
+      var eds = data.editions;
+      var ed;
+      if (want === 'white') ed = eds.white || eds.blue;
+      else if (want === 'blue') ed = eds.blue || eds.white;
+      else ed = eds.blue || eds.white;
+      if (ed && ed.systems && ed.systems.length) return ed;
+      return null;
+    }
+    if (data.systems && data.systems.length) return data; // v2 旧数据
+    return null;
+  }
+
+  /** 按音符索引聚合（syls 连字 / chords 首个） */
+  function indexBy(list, key, val) {
+    var m = {};
+    (list || []).forEach(function (x) {
+      var k = x[key];
+      if (k === undefined) return;
+      if (val) { if (m[k] === undefined) m[k] = x[val]; }
+      else { (m[k] = m[k] || []).push(x); }
+    });
+    return m;
+  }
+
+  /** 三连音组（音符索引闭区间 [a,b]，每组 3 个音符）：
+   *  蓝版 marks g='three' 的 i 是「中间音符」索引（源自原谱三连音「3」标记，
+   *  局部坐标最准），优先采用；白版连续 trip:1 音符段作为补充，按 3 个一组
+   *  切分，与 marks 重叠的组跳过（避免同一组重复画括号或错位）。 */
+  function tripGroups(sys) {
+    var notes = (sys && sys.notes) || [];
+    var spans = [];
+    function overlaps(a, b) {
+      for (var k = 0; k < spans.length; k++) {
+        if (a <= spans[k][1] && b >= spans[k][0]) return true;
+      }
+      return false;
+    }
+    function add(a, b) {
+      if (a < 0) a = 0;
+      if (b > notes.length - 1) b = notes.length - 1;
+      if (b - a < 2 || overlaps(a, b)) return;
+      spans.push([a, b]);
+    }
+    // 蓝版 marks：中心索引±1
+    var marks = (sys && sys.marks) || [];
+    for (var mi = 0; mi < marks.length; mi++) {
+      var mk = marks[mi];
+      if (!mk || mk.g !== 'three') continue;
+      var c = mk.i | 0;
+      if (c >= 1 && c < notes.length - 1) add(c - 1, c + 1);
+    }
+    // 白版 trip:1 连续段：完整 3 个一组
+    var runStart = -1;
+    for (var ti = 0; ti <= notes.length; ti++) {
+      var isTrip = ti < notes.length && notes[ti] && notes[ti].trip;
+      if (isTrip && runStart < 0) runStart = ti;
+      if (!isTrip && runStart >= 0) {
+        for (var rs = runStart; rs + 2 < ti; rs += 3) add(rs, rs + 2);
+        runStart = -1;
+      }
+    }
+    return spans;
+  }
+
+  /** 系统按 bars 切小节：返回 {leading:[bar], measures:[{from,to,bars}]} */
+  function splitMeasures(sys) {
+    var notes = sys.notes || [];
+    var byAt = {};
+    (sys.bars || []).forEach(function (b) {
+      if (typeof b.at !== 'number') return;
+      (byAt[b.at] = byAt[b.at] || []).push(b);
+    });
+    var ats = [];
+    for (var k in byAt) ats.push(parseInt(k, 10));
+    ats.sort(function (a, b) { return a - b; });
+
+    var leading = byAt[0] || null;
+    var measures = [];
+    var cur = 0;
+    for (var i = 0; i < ats.length; i++) {
+      var at = ats[i];
+      if (at <= cur) continue;                 // 行首线单独处理
+      if (at > notes.length) at = notes.length;
+      measures.push({ from: cur, to: at - 1, bars: byAt[ats[i]] });
+      cur = at;
+      if (cur >= notes.length) break;
+    }
+    if (cur < notes.length) measures.push({ from: cur, to: notes.length - 1, bars: null });
+    return { leading: leading, measures: measures };
+  }
+
+  // ── 和弦档位转换（原谱 / 简化 / 简单指法 / 隐藏）─────────────────────────
+  // 纯函数实现，便于单测；只影响和弦文本，不改动谱面音符与简谱调号。
+  // 简单指法：先判定每首曲子和弦实际书写调（部分白版已预先转成 C/G 指法），
+  // 再统一转成 C/G 开放调指法并给出变调夹品数；顺带修复文本版白谱丢失的降号。
+
+  var CHORD_MODES = { full: 1, easy: 1, capo: 1, off: 1 };
+  // 半音拼写表（转调后的指法和弦名；C/G 开放调通用）
+  var PITCH_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  var NOTE_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+  // 大调各音级默认和弦性质（0 I 大、2 ii 小、4 iii 小、5 IV 大、7 V 大、9 vi 小、11 vii 减）
+  var DEGREE_QUALITY = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm', 11: 'dim' };
+  // 常见非调内借用和弦音级（相对主音半音）：bVII、II、VI、III、bVI
+  var BORROW_DEGREES = [10, 2, 9, 4, 8];
+  // 含降号的调号（bD/bE/F/bF/bA/bB）：文本版白谱里独立排版的 ♭ 常被漏抓，可按调内音修复
+  var FLAT_KEY_PCS = { 1: 1, 3: 1, 5: 1, 6: 1, 8: 1, 10: 1 };
+
+  /** 调号 → 主音半音（C=0…B=11），支持 'bE' / 'Eb' / '♭E' / '#C' / 'C#'；非法返回 -1 */
+  function keyPcOf(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    s = s.replace(/\u266d/g, 'b').replace(/\u266f/g, '#');
+    var m = /^([#b]?)([A-Ga-g])$/.exec(s);
+    var acc = '', note = '';
+    if (m) { acc = m[1]; note = m[2]; }
+    else {
+      m = /^([A-Ga-g])([#b]?)$/.exec(s);
+      if (!m) return -1;
+      note = m[1]; acc = m[2];
+    }
+    var semi = NOTE_SEMI[note.toUpperCase()];
+    if (acc === '#') semi += 1;
+    else if (acc === 'b') semi -= 1;
+    return ((semi % 12) + 12) % 12;
+  }
+
+  /** 大调音阶集合表（调内半音 → 1），避免依赖 ES6 Set */
+  function scaleSet(kPc) {
+    var s = {};
+    for (var i = 0; i < MAJOR_SCALE.length; i++) s[(kPc + MAJOR_SCALE[i]) % 12] = 1;
+    return s;
+  }
+
+  function inNumList(list, v) {
+    for (var i = 0; i < list.length; i++) if (list[i] === v) return true;
+    return false;
+  }
+
+  /** 修复降号丢失：仅自然根音、非调内、降半音后落在调内时（E→Eb、B→Bb、A→Ab…） */
+  function repairFlatRoot(p, kPc) {
+    if (!p || /[#b]/.test(p.root)) return p;
+    if (!FLAT_KEY_PCS[kPc]) return p;
+    var scale = scaleSet(kPc);
+    if (scale[p.pc]) return p;
+    var lower = (p.pc + 11) % 12;
+    if (!scale[lower]) return p;
+    return { root: p.root + 'b', pc: lower, minor: p.minor };
+  }
+
+  /** 解析单个和弦记号 → {root:'C#', minor:false}；噪声（4/4、7、m、Fine、>…）返回 null */
+  function parseChordToken(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return null;
+    var pOpen = s.indexOf('(');
+    if (pOpen >= 0) {
+      s = s.slice(0, pOpen).trim();   // 括号补充取主体（A(7)→A、Fm(Em)→Fm；纯括号视为噪声）
+      if (!s) return null;
+    }
+    var sl = s.indexOf('/');
+    if (sl > 0) s = s.slice(0, sl).trim();  // 斜杠低音取斜杠前（F/A→F）
+    var m = /^([A-G])([#b]?)(.*)$/.exec(s);
+    if (!m) return null;
+    var rest = m[3];
+    var nx = rest.search(/[A-G]/);
+    if (nx >= 0) rest = rest.slice(0, nx); // 串联多和弦（AmD7/CG7C）只取第一个
+    // 严格性质白名单：非法残留（如 Fine 的 "ine"）判为噪声
+    if (!/^(?:m(?:aj|in)?|M)?(?:dim|aug|sus[0-9]{0,2}|add[0-9]+|[0-9]{1,2}(?:[b#][0-9]+)?|[b#][0-9]+|\+)*$/.test(rest)) return null;
+    var minor = rest.charAt(0) === 'm' && rest.charAt(1) !== 'a'; // m/m7/min…（maj 除外）
+    if (/^dim/.test(rest)) minor = true; // 减三和弦归到最近的小三和弦
+    var root = m[1] + m[2];
+    var semi = NOTE_SEMI[m[1]] + (m[2] === '#' ? 1 : (m[2] === 'b' ? -1 : 0));
+    return { root: root, pc: ((semi % 12) + 12) % 12, minor: minor };
+  }
+
+  /** 评估候选书写调：c = 变调夹品数（书写和弦音高 + c = 实际音高）；返回匹配得分 */
+  function evalCapoCandidate(occ, soundingPc, c) {
+    var kcPc = ((soundingPc - c) % 12 + 12) % 12;
+    var kfitTotal = 0, exact = 0, rootIn = 0, borrow = 0, non = 0, mt = 0, mm = 0;
+    for (var i = 0; i < occ.length; i++) {
+      var p = parseChordToken(occ[i].raw);
+      if (!p) continue;
+      p = repairFlatRoot(p, kcPc);
+      kfitTotal++;
+      var rel = ((p.pc - kcPc) % 12 + 12) % 12;
+      var want = DEGREE_QUALITY[rel];
+      if ((want === 'M' && !p.minor) || (want === 'm' && p.minor)) { exact++; rootIn++; }
+      else if (want) { rootIn++; }
+      else if (!p.minor && inNumList(BORROW_DEGREES, rel)) { borrow++; }
+      else { non++; }
+      // 旋律音匹配：和弦实际根音 + 和弦三度/五度是否包含该处简谱旋律音
+      if (occ[i].mel != null) {
+        mt++;
+        var actualPc = (p.pc + c) % 12;
+        var t1 = actualPc, t2 = (actualPc + (p.minor ? 3 : 4)) % 12, t3 = (actualPc + 7) % 12;
+        if (occ[i].mel === t1 || occ[i].mel === t2 || occ[i].mel === t3) mm++;
+      }
+    }
+    var kfit = kfitTotal ? (exact + borrow * 0.45 + (rootIn - exact) * 0.3 - non * 0.1) / kfitTotal : 0;
+    var mfit = mt ? mm / mt : 0;
+    return { c: c, kcPc: kcPc, total: 0.55 * mfit + 0.45 * kfit };
+  }
+
+  /** 分析整曲和弦 → 简单指法上下文（capo 档渲染期调用；纯函数，便于单测） */
+  function buildCapoCtx(ed, metaInput) {
+    var meta = metaInput || {};
+    var S = keyPcOf(meta.key);
+    if (S < 0) return { mode: 'capo', fallback: true };
+    if ((meta.mode || '大调') !== '大调') return { mode: 'capo', fallback: true }; // 小调暂不转调，仅简化
+    var occ = [];
+    var systems = (ed && ed.systems) || [];
+    for (var si = 0; si < systems.length; si++) {
+      var sys = systems[si];
+      var notes = sys.notes || [];
+      var chords = sys.chords || [];
+      for (var ci = 0; ci < chords.length; ci++) {
+        var raw = chords[ci] && chords[ci].c;
+        if (!parseChordToken(raw)) continue;
+        var note = notes[chords[ci].i];
+        var mel = null;
+        if (note && typeof note.n === 'number' && note.n >= 1 && note.n <= 7) {
+          var off = MAJOR_SCALE[note.n - 1] + (note.acc === '#' ? 1 : (note.acc === 'b' ? -1 : 0));
+          mel = ((S + off) % 12 + 12) % 12;
+        }
+        occ.push({ raw: raw, mel: mel });
+      }
+    }
+    if (!occ.length) return { mode: 'capo', fallback: true };
+    // 候选：0（和弦按原调书写）+ 白版预先转成 C/G 指法的书写调（对应 capo 1–6）
+    var cands = [evalCapoCandidate(occ, S, 0)];
+    for (var k = 0; k < 2; k++) {
+      var c = ((S - (k === 0 ? 0 : 7)) % 12 + 12) % 12;
+      if (c >= 1 && c <= 6) cands.push(evalCapoCandidate(occ, S, c));
+    }
+    cands.sort(function (a, b) { return b.total - a.total || a.c - b.c; });
+    var best = cands[0];
+    var c0 = cands[0];
+    for (var ci2 = 0; ci2 < cands.length; ci2++) {
+      if (cands[ci2].c === 0) { c0 = cands[ci2]; break; }
+    }
+    // 只有明显优于「原调书写」时才认定为预先转调；低置信度回退仅简化，避免转错
+    var chosen = 0;
+    if (best.c !== 0 && best.total - c0.total >= 0.10 && best.total >= 0.38) chosen = best.c;
+    if (chosen > 0) {
+      var kc = ((S - chosen) % 12 + 12) % 12; // 一定是 C(0) 或 G(7)
+      return { mode: 'capo', fallback: false, capo: chosen, shape: kc === 0 ? 'C' : 'G', kcPc: kc, delta: 0 };
+    }
+    // 原调书写：统一转成 C/G 开放调指法（实际调 0–6 用 C 调、7–11 用 G 调，capo 0–6 品）
+    var capo = S <= 6 ? S : S - 7;
+    var shapePc = S <= 6 ? 0 : 7;
+    var delta = shapePc - S; // 负值 = 需降低的半音数（即 -capo）
+    return { mode: 'capo', fallback: false, capo: capo, shape: shapePc === 0 ? 'C' : 'G', kcPc: S, delta: delta };
+  }
+
+  /** 和弦文本按档位转换：full 原样；easy 三和弦；capo 转调/修复后三和弦；off/噪声返回 '' */
+  function transformChord(raw, mode, ctx) {
+    if (mode === 'off') return '';
+    if (!mode || mode === 'full' || !CHORD_MODES[mode]) return raw;
+    var p = parseChordToken(raw);
+    if (!p) return '';
+    if (mode === 'capo' && ctx && !ctx.fallback) {
+      p = repairFlatRoot(p, ctx.kcPc);
+      if (ctx.delta) {
+        var idx = ((p.pc + ctx.delta) % 12 + 12) % 12;
+        return PITCH_NAMES[idx] + (p.minor ? 'm' : '');
+      }
+    }
+    return p.root + (p.minor ? 'm' : '');
+  }
+
+  /** 和弦档位页头提示文案（仅非原谱档且本曲有和弦时显示） */
+  function chordNoteText(mode, ctx) {
+    if (mode === 'easy') return '简化和弦';
+    if (mode === 'off') return '已隐藏和弦';
+    if (mode === 'capo') {
+      if (!ctx || ctx.fallback) return '简化和弦';
+      if (!ctx.capo) return '简单指法 · 无需变调夹';
+      return '变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法';
+    }
+    return '';
+  }
+
+  // ── 元素构建 ──────────────────────────────────────────────────────────────
+
+  /** 小节线（含反复号/终止线），返回 DocumentFragment */
+  function makeBar(t) {
+    var frag = document.createDocumentFragment();
+    var dots = el('span', 'jp-rd');
+    var bar = el('span', 'jp-bar');
+    if (t === 'end') { frag.appendChild(bar); frag.appendChild(el('span', 'jp-bar')); }
+    else if (t === 'rstart') { frag.appendChild(bar); frag.appendChild(dots); }
+    else if (t === 'rend') { frag.appendChild(dots); frag.appendChild(bar); frag.appendChild(el('span', 'jp-bar')); }
+    else { frag.appendChild(bar); }
+    return frag;
+  }
+
+  /** 八度点列（o>0 高音点在上，o<0 低音点在下；圆点由 CSS 绘制，尺寸随字号缩放） */
+  function makeOctDots(count) {
+    var s = el('span', 'jp-oct');
+    for (var i = 0; i < count; i++) s.appendChild(el('i'));
+    return s;
+  }
+
+  /** 音符格：.jp-n 列 = [上方标注(绝对定位)] [高音点(绝对定位)]
+   *  .jp-body 固定高度 = 行=acc+数字+附点+增时线 → 减时线 → 低音点
+   *  （以带低音点+减时线的标准预留固定高度，保证歌词都落在同一水平线）→ .jp-syl */
+  function makeNote(note, sylChars, chord) {
+    var wrap = el('span', 'jp-n');
+    var n = (note && typeof note.n === 'number') ? note.n : 0;
+    var o = (note && note.o) || 0;
+    var rest = n === 0;
+
+    // 上方标注（和弦 / 停留号 / 房子号）——绝对定位，不参与行高
+    var hasAbv = chord || (note && note.mk && note.mk.length);
+    if (hasAbv) {
+      var abv = el('span', 'jp-abv');
+      if (chord) abv.appendChild(el('span', 'jp-ch', chord));
+      if (note.mk) {
+        for (var mi = 0; mi < note.mk.length; mi++) {
+          var g = note.mk[mi];
+          if (g === 'ferm') abv.appendChild(el('span', 'jp-ferm'));
+          else if (/^end\d+$/.test(g)) abv.appendChild(el('span', 'jp-endl', g.slice(3) + '.'));
+        }
+      }
+      wrap.appendChild(abv);
+    }
+
+    if (o > 0 && !rest) {
+      var hi = makeOctDots(o);
+      hi.className = 'jp-oct-hi';
+      wrap.appendChild(hi);
+    }
+
+    // 数字行
+    var dig = el('span', 'jp-dig');
+    if (note && note.hold) dig.className += ' jp-has-hold';
+    if (note && note.acc) dig.appendChild(el('span', 'jp-acc', ACC_GLYPH[note.acc] || note.acc));
+    dig.appendChild(el('span', 'jp-num', rest ? '0' : String(n)));
+    if (note && note.dot) {
+      // 附点：与八度点/延长点一致，统一由 CSS 绘制圆点（尺寸统一走 --jp-dot）
+      var dotEl = el('span', 'jp-dot');
+      for (var di = 0; di < note.dot; di++) dotEl.appendChild(el('i'));
+      dig.appendChild(dotEl);
+    }
+    if (note && note.hold) {
+      // 增时线按拍分段：短横用 CSS 画（宽度/间距可控，避免字形过宽粘连）；>8 连增回退紧凑防溢出
+      var holdEl = el('span', 'jp-hold');
+      var compactHold = note.hold > 8;
+      for (var hu = 0; hu < note.hold; hu++) {
+        holdEl.appendChild(compactHold ? el('i', 'jp-hold-c', '\u2014') : el('i', 'jp-hold-u'));
+      }
+      dig.appendChild(holdEl);
+    }
+    wrap.appendChild(dig);
+
+    // 谱面主体：数字行 + 减时线（在低音点之上）+ 低音点；固定高度让下方歌词保持平行
+    var body = el('span', 'jp-body');
+    body.appendChild(dig);
+    var u = (note && note.u) || 0;
+    for (var ui = 0; ui < u && ui < 3; ui++) body.appendChild(el('span', 'jp-und'));
+
+    if (o < 0 && !rest) {
+      var lo = makeOctDots(-o);
+      lo.className = 'jp-oct-lo';
+      body.appendChild(lo);
+    }
+    wrap.appendChild(body);
+
+    if (sylChars) wrap.appendChild(el('span', 'jp-syl', sylChars));
+    return { wrap: wrap, dig: dig };
+  }
+
+  // ── 系统 → 段落 ──────────────────────────────────────────────────────────
+
+  /** 把一个系统追加进段落（含小节切分 / 覆盖层规格收集）；label=左侧联号/副字标签 */
+  function appendSystem(para, sys, chordCtx, label) {
+    var notes = sys.notes || [];
+    var base = para.noteEls.length;
+    chordCtx = chordCtx || { mode: 'full', capo: 0 };
+
+    var sylMap = indexBy(sys.syls, 'i');
+    // 和弦按档位转换（空串 = 不渲染；噪声在简化/指法档隐藏）
+    var rawChordMap = indexBy(sys.chords, 'i', 'c');
+    var chordMap = {};
+    for (var ck in rawChordMap) {
+      if (!Object.prototype.hasOwnProperty.call(rawChordMap, ck)) continue;
+      var chordText = transformChord(rawChordMap[ck], chordCtx.mode, chordCtx);
+      if (chordText) chordMap[ck] = chordText;
+    }
+
+    // 歌词字按索引拼接（兼容旧数据：蓝版谱面的「副」标记不算歌词）
+    var sylChars = {};
+    for (var sk in sylMap) {
+      var chars = '';
+      for (var sc = 0; sc < sylMap[sk].length; sc++) {
+        var ch0 = sylMap[sk][sc].c || '';
+        if (ch0 === '\u526F') continue;
+        chars += ch0;
+      }
+      if (chars) sylChars[sk] = chars;
+    }
+
+    var split = splitMeasures(sys);
+    // 按识别排版：一个系统 = 原谱识别出的一行，不再自行重排分行
+    var lineEl = el('span', 'jp-line');
+    if (split.leading) lineEl.appendChild(makeBar(split.leading[0].t));
+
+    var sysNotes = [];  // 本系统内的音符元素（供 syl 越界保护）
+    var hasAbv = false; // 本系统是否有上方标注（和弦/停留号/房子号）
+    for (var m = 0; m < split.measures.length; m++) {
+      var meas = split.measures[m];
+      var mEl = el('span', 'jp-m');
+      var mBeats = 0;
+      for (var ib = meas.from; ib <= meas.to; ib++) mBeats += (notes[ib] && notes[ib].d) || 0;
+      mEl._beats = mBeats;
+      for (var i = meas.from; i <= meas.to; i++) {
+        var built = makeNote(notes[i], sylChars[i], chordMap[i]);
+        if (chordMap[i] || (notes[i] && notes[i].mk && notes[i].mk.length)) hasAbv = true;
+        built.wrap._beats = (notes[i] && notes[i].d) || 0;
+        mEl.appendChild(built.wrap);
+        para.noteEls.push(built);
+        sysNotes.push(built);
+      }
+      lineEl.appendChild(mEl);
+      if (meas.bars) {
+        for (var b = 0; b < meas.bars.length; b++) lineEl.appendChild(makeBar(meas.bars[b].t));
+      }
+    }
+    // 行结构：左侧标签格（联号/副字，垂直对齐缩进）+ 谱面行
+    var rowEl = el('span', 'jp-row');
+    var labelEl = el('span', 'jp-line-label');
+    if (label) {
+      // 联号数字放大、副字保持原字号；两者都在固定标签列内居中
+      if (label === '\u526F') labelEl.appendChild(document.createTextNode(label));
+      else labelEl.appendChild(el('span', 'jp-line-label-num', label));
+    }
+    rowEl.appendChild(labelEl);
+    rowEl.appendChild(lineEl);
+    para.el.appendChild(rowEl);
+    if (label) para.hasLabel = true;
+
+    // ── 覆盖层规格（索引 = 段内全局，跨系统累加 base）──
+    // 延音/连线弧
+    (sys.slurs || []).forEach(function (sl) {
+      var f = base + (sl.f | 0), t = base + (sl.t | 0);
+      if (f !== t && f >= base && t >= base &&
+          f < para.noteEls.length && t < para.noteEls.length) {
+        para.overlays.push({ type: 'slur', a: f, b: t, dir: sl.dir });
+      }
+    });
+    // 三连音：优先蓝版 marks（i=中间音符），白版 trip:1 段补充且与 marks 去重
+    var tripSpans = tripGroups(sys);
+    for (var tg = 0; tg < tripSpans.length; tg++) {
+      var ta = base + tripSpans[tg][0], tb = base + tripSpans[tg][1];
+      if (ta >= base && tb < para.noteEls.length) {
+        para.overlays.push({ type: 'trip', a: ta, b: tb });
+      }
+    }
+    if (tripSpans.length) {
+      var pCls = ' ' + para.el.className + ' ';
+      if (pCls.indexOf(' jp-has-trip ') < 0) para.el.className += ' jp-has-trip';
+      if (hasAbv && pCls.indexOf(' jp-has-trip-abv ') < 0) para.el.className += ' jp-has-trip-abv';
+      para.hasTrip = true;
+    }
+  }
+
+  // ── 覆盖层绘制（布局后几何计算）──────────────────────────────────────────
+
+  /** 元素相对段落（.jp-sys）的坐标：.jp-n 是 position:relative，
+   *  需沿 offsetParent 链逐级累加（.jp-n → .jp-sys） */
+  function posRel(el, ancestor) {
+    var x = 0, y = 0;
+    while (el && el !== ancestor) {
+      x += el.offsetLeft;
+      y += el.offsetTop;
+      el = el.offsetParent;
+    }
+    return { x: x, y: y };
+  }
+
+  function drawOverlay(para) {
+    var svg = para.svg;
+    if (!svg || !para.overlays.length) return;
+    var w = para.el.offsetWidth, h = para.el.offsetHeight;
+    if (!w || !h) return;
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    var em = parseFloat(win.getComputedStyle(para.el).fontSize) || 16;
+    var els = para.noteEls;
+
+    para.overlays.forEach(function (sp) {
+      var A = els[sp.a], B = els[sp.b];
+      if (!A || !B) return;
+      // 以音符所在行的实际字号计算几何：fitAll 缩行字号后，
+      // 上方标注（.jp-abv）随行字号缩放，覆盖层也须同步，避免「3」与和弦挤到一起
+      em = parseFloat(win.getComputedStyle(A.dig).fontSize) || em;
+      var pa = posRel(A.dig, para.el), pb = posRel(B.dig, para.el);
+      var ax = pa.x + A.dig.offsetWidth / 2;
+      var bx = pb.x + B.dig.offsetWidth / 2;
+      var aTop = pa.y, bTop = pb.y;
+      var aBot = aTop + A.dig.offsetHeight, bBot = bTop + B.dig.offsetHeight;
+
+      if (sp.type === 'slur') {
+        var addArc = function (dPath) {
+          var pth = svgEl('path');
+          pth.setAttribute('d', dPath);
+          pth.setAttribute('fill', 'none');
+          pth.setAttribute('stroke', 'var(--text)');
+          pth.setAttribute('stroke-width', '1.2');
+          svg.appendChild(pth);
+        };
+        if (sp.dir === 'down') {
+          var yA = aBot + 0.14 * em, yB = bBot + 0.14 * em;
+          addArc('M' + ax + ',' + yA + ' Q' + (ax + bx) / 2 + ',' +
+            (Math.max(aBot, bBot) + 0.62 * em) + ' ' + bx + ',' + yB);
+        } else if (Math.abs(bTop - aTop) > 0.55 * em) {
+          // 跨行连音线（flex 换行）：按乐谱记法拆两段——前半段到行末 + 后半段从行首起，
+          // 避免一条弧斜跨两行文字
+          var yA2 = aTop - 0.24 * em, yB2 = bTop - 0.24 * em;
+          var xr = (para.el.clientWidth || w) - 0.2 * em;
+          var xl = 0.2 * em;
+          addArc('M' + ax + ',' + yA2 + ' Q' + (ax + xr) / 2 + ',' + (yA2 - 0.5 * em) +
+            ' ' + xr + ',' + yA2);
+          addArc('M' + xl + ',' + yB2 + ' Q' + (xl + bx) / 2 + ',' + (yB2 - 0.5 * em) +
+            ' ' + bx + ',' + yB2);
+        } else {
+          var y = Math.min(aTop, bTop) - 0.22 * em;
+          addArc('M' + ax + ',' + (aTop - 0.24 * em) + ' Q' + (ax + bx) / 2 + ',' + (y - 0.62 * em) +
+            ' ' + bx + ',' + (bTop - 0.24 * em));
+        }
+      } else { // trip：括线 + 「3」（紧贴音符上方，避开高音点/连线弧；上方和弦行由 CSS 抬升）
+        var ly = Math.min(aTop, bTop) - 0.55 * em;
+        var lx1 = pa.x, lx2 = pb.x + B.dig.offsetWidth;
+        var tick = 0.14 * em;
+        var ln = svgEl('path');
+        ln.setAttribute('d', 'M' + lx1 + ',' + (ly + tick) + ' L' + lx1 + ',' + ly +
+          ' L' + lx2 + ',' + ly + ' L' + lx2 + ',' + (ly + tick));
+        ln.setAttribute('fill', 'none');
+        ln.setAttribute('stroke', 'var(--text)');
+        ln.setAttribute('stroke-width', '1');
+        svg.appendChild(ln);
+        var t3 = svgEl('text');
+        t3.setAttribute('x', (lx1 + lx2) / 2);
+        t3.setAttribute('y', ly - 0.08 * em);
+        t3.setAttribute('text-anchor', 'middle');
+        t3.setAttribute('fill', 'var(--text)');
+        t3.setAttribute('style', 'font-size:' + (0.55 * em) + 'px;font-weight:600');
+        t3.appendChild(document.createTextNode('3'));
+        svg.appendChild(t3);
+      }
+    });
+  }
+
+  // ── 主渲染 ────────────────────────────────────────────────────────────────
+
+  function render(container, data, opts) {
+    opts = opts || {};
+    if (!container) return null;
+    var ed = pickEdition(data, opts.edition || 'blue');
+    if (!ed) return null;
+
+    var root = el('div', 'jp-score');
+
+    var chordMode = (opts.chordMode && CHORD_MODES[opts.chordMode]) ? opts.chordMode : 'full';
+
+    // 头部：序号 + 歌名（序号取索引 no/book，与歌曲列表/原谱一致的曲目编号）
+    var meta = data.meta || ed.meta || {};
+    var chordCtx = (chordMode === 'capo') ? buildCapoCtx(ed, meta) : { mode: chordMode };
+    var dataHasChords = false;
+    for (var hc = 0; hc < ed.systems.length; hc++) {
+      if (ed.systems[hc] && ed.systems[hc].chords && ed.systems[hc].chords.length) { dataHasChords = true; break; }
+    }
+    var noText = '';
+    var rawNo = (data.no !== undefined && data.no !== null && data.no !== '') ? data.no : ed.no;
+    if (rawNo !== undefined && rawNo !== null && rawNo !== '') {
+      noText = String(rawNo);
+      if (/^-\d+$/.test(noText)) noText = '\u9644' + noText.slice(1);
+    }
+    if (meta.title || noText) {
+      var titleEl = el('div', 'jp-title');
+      if (noText) titleEl.appendChild(el('span', 'jp-no', noText));
+      if (meta.title) {
+        var titleWrap = el('span', 'jp-title-text');
+        if (meta.titleRuns && meta.titleRuns.length) {
+          for (var tr = 0; tr < meta.titleRuns.length; tr++) {
+            var run = meta.titleRuns[tr] || {};
+            var seg = el('span', 'jp-title-seg' + (run.b ? ' jp-title-strong' : ''),
+                         String(run.t || '').replace('\u8abf', '\u8c03'));
+            titleWrap.appendChild(seg);
+          }
+        } else {
+          titleWrap.appendChild(document.createTextNode(String(meta.title).replace('\u8abf', '\u8c03')));
+        }
+        titleEl.appendChild(titleWrap);
+      }
+      root.appendChild(titleEl);
+    }
+    var headParts = [];
+    var modeText = meta.mode ? String(meta.mode).replace('\u8abf', '\u8c03') : '';
+    var keyRaw = meta.key ? String(meta.key) : '';
+    if (keyRaw && modeText && /^[#b]?[A-G]$/.test(keyRaw)) {
+      // 页头按原谱写法：降A大调 / 升C小调（而非 1=♭A　大调）
+      var kPrefix = keyRaw.charAt(0) === 'b' ? '\u964D' : (keyRaw.charAt(0) === '#' ? '\u5347' : '');
+      var kNote = kPrefix ? keyRaw.slice(1) : keyRaw;
+      headParts.push(kPrefix + kNote + modeText);
+    } else {
+      if (meta.key) {
+        var kd = keyRaw.replace(/^b/, '\u266D').replace(/^#/, '\u266F');
+        headParts.push('1=' + kd);
+      }
+      if (modeText) headParts.push(modeText);
+    }
+    if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
+    var headEl = null;
+    if (headParts.length) {
+      headEl = el('div', 'jp-head', headParts.join('\u3000\u3000'));
+      root.appendChild(headEl);
+    }
+    // 非原谱和弦档：页头下方补一行状态（变调夹提示 / 简化和弦 / 已隐藏和弦）
+    if (dataHasChords && chordMode !== 'full') {
+      var noteText = chordNoteText(chordMode, chordCtx);
+      if (noteText) {
+        if (!headEl) { headEl = el('div', 'jp-head'); root.appendChild(headEl); }
+        var noteCls = 'jp-chord-note' + (chordMode === 'capo' && chordCtx && !chordCtx.fallback && chordCtx.capo > 0 ? ' jp-capo' : '');
+        headEl.appendChild(el('span', noteCls, noteText));
+      }
+    }
+
+    // 多联（逐节展开）判定：有多个 verse 时每联开头加序号标识
+    var verseSet = {};
+    var verseCount = 0;
+    for (var vs = 0; vs < ed.systems.length; vs++) {
+      var vSys = ed.systems[vs];
+      if (vSys && vSys.verse !== undefined && vSys.verse !== null && !verseSet[vSys.verse]) {
+        verseSet[vSys.verse] = 1;
+        verseCount++;
+      }
+    }
+
+    // 段落（openEnd 连段：上一系统 openEnd 时本系统接续同段；换联强制另起一段）
+    var paras = [];
+    var prevOpen = false;
+    var curVerse = null;
+    for (var si = 0; si < ed.systems.length; si++) {
+      var sys = ed.systems[si];
+      if (!sys || !sys.notes || !sys.notes.length) continue;
+      var newStanza = false;
+      if (sys.verse !== undefined && sys.verse !== null && sys.verse !== curVerse) {
+        curVerse = sys.verse;
+        newStanza = true;
+      }
+      var para;
+      if (!paras.length || !prevOpen || newStanza) {
+        para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false, verse: curVerse, svg: null };
+        paras.push(para);
+        root.appendChild(para.el);
+      } else {
+        para = paras[paras.length - 1];
+      }
+      // 左侧标签：联号（仅多联时显示，不带圆点）或副歌起头的「副」（优先后者，正常不会同时出现）
+      var sysHasFu = !!sys.chorus;
+      if (!sysHasFu && sys.syls) {
+        for (var fi = 0; fi < sys.syls.length; fi++) {
+          if (sys.syls[fi] && sys.syls[fi].c === '\u526F') { sysHasFu = true; break; }
+        }
+      }
+      var lineLabel = '';
+      if (sysHasFu) lineLabel = '\u526F';
+      else if (newStanza && verseCount > 1) lineLabel = String(curVerse);
+      appendSystem(para, sys, chordCtx, lineLabel);
+      // 覆盖层 SVG 按需创建：无延音弧/三连音的段落不生成空 SVG（避免整页大量空节点）
+      if (para.overlays.length && !para.svg) {
+        para.svg = svgEl('svg');
+        para.svg.setAttribute('class', 'jp-ov');
+        para.el.insertBefore(para.svg, para.el.firstChild);
+      }
+      prevOpen = !!sys.openEnd;
+    }
+    // 含左侧标签的段落统一预留标签槽，保证各行谱面缩进一致、标签垂直对齐；
+    // 同一联可能拆成多个段落（换行/非 openEnd 连段），首行显示联号后，该联后续行
+    // 虽不重复显示联号，也须沿用同一标签槽，使谱面与歌词缩进跟首行一致。
+    var gutterVerseOn = null;
+    for (var pi = 0; pi < paras.length; pi++) {
+      var pg = paras[pi];
+      var hasVerseKey = pg.verse !== undefined && pg.verse !== null;
+      var sameVerse = hasVerseKey && pg.verse === gutterVerseOn;
+      if (pg.hasLabel) {
+        pg.el.className += ' jp-has-gutter';
+        if (hasVerseKey) gutterVerseOn = pg.verse;
+      } else if (sameVerse) {
+        pg.el.className += ' jp-has-gutter';
+      } else if (gutterVerseOn !== null) {
+        // 换联或离开已标注的联：重置，避免影响下一联（下一联首行会重新决定是否预留）
+        gutterVerseOn = null;
+      }
+    }
+
+    // 多节歌词文本（白版常见；蓝版通常为空）
+    // 数据契约：verseTexts[]{verse?,page?,text,chorus?}，choruses[]=去重后的副歌文本；
+    // vt.chorus 指向 choruses 下标（同曲多联共用一段副歌 / 不同联用不同副歌）。
+    var vts = ed.verseTexts || [];
+    var choruses = ed.choruses || [];
+    if (vts.length) {
+      var vtWrap = el('div', 'jp-vts');
+      var addFu = function (chorusText) {
+        // 副 单独一行标签（与序号同样式）
+        var fuLabel = el('p', 'jp-vt jp-vt-fu-label');
+        fuLabel.appendChild(el('b', 'jp-vt-no', '\u526F'));
+        vtWrap.appendChild(fuLabel);
+        // 副歌歌词缩进
+        var fuText = el('p', 'jp-vt jp-vt-fu-text');
+        fuText.appendChild(el('span', 'jp-vt-text', chorusText));
+        vtWrap.appendChild(fuText);
+      };
+      for (var vi = 0; vi < vts.length; vi++) {
+        var vt = vts[vi];
+        var label = vt.verse ? String(vt.verse) :
+                    (vt.page !== undefined ? '\u9875' + vt.page : '');
+        var text = vt.text || '';
+        var p = el('p', 'jp-vt');
+        if (label) p.appendChild(el('b', 'jp-vt-no', label));
+        // 旧数据兼容：文本内嵌「副」时按副歌拆分
+        var fuIdx = text.indexOf('\u526F');
+        if (vt.chorus != null && choruses[vt.chorus] != null) {
+          p.appendChild(el('span', 'jp-vt-text', text));
+          vtWrap.appendChild(p);
+          addFu(choruses[vt.chorus]);
+        } else if (fuIdx >= 0) {
+          if (fuIdx > 0) p.appendChild(el('span', 'jp-vt-text', text.slice(0, fuIdx)));
+          vtWrap.appendChild(p);
+          addFu(text.slice(fuIdx + 1));
+        } else {
+          p.appendChild(el('span', 'jp-vt-text', text));
+          vtWrap.appendChild(p);
+        }
+      }
+      root.appendChild(vtWrap);
+    }
+
+    container.appendChild(root);
+
+    // ── 生命周期 ──
+    var destroyed = false;
+    var rafPending = false;
+    var ro = null;
+    var lastFitW = -1;
+    var basePadTop = null;      // .jp-score 初始 padding-top（未做居中补偿时）
+    var basePadBottom = null;   // .jp-score 初始 padding-bottom
+    var curPadTop = 0;          // 当前生效 padding-top（基线或居中补偿值，避免反复读样式）
+
+    /** 行宽是否超出容器：只读 line.scrollWidth（浏览器已合并子项宽度与 column-gap）。
+     *  所有写样式与读尺寸分成批次：先批量复位、再批量测量、再批量写 --jp-k / 字号，
+     *  避免每行「写后立刻读 scrollWidth」触发整页强制重排（长曲 64 行时差距可达数倍）。 */
+    function fitAll(force) {
+      var w0 = root.clientWidth;
+      if (!w0) return false; // 容器隐藏（如切换视图时）不测量
+      if (!force && w0 === lastFitW) return false;
+      lastFitW = w0;
+      // 居中排版（justify-content:center）在溢出时两侧都不可测，测量前先恢复左对齐
+      if (root.className !== 'jp-score') root.className = 'jp-score';
+
+      // 1) 批量复位上一轮适配留下的内联样式（只写不读）
+      for (var i = 0; i < paras.length; i++) {
+        var pEl0 = paras[i].el;
+        if (pEl0.style.fontSize) pEl0.style.fontSize = '';
+        var lines0 = pEl0.querySelectorAll('.jp-line');
+        for (var li0 = 0; li0 < lines0.length; li0++) {
+          if (lines0[li0].style.fontSize) lines0[li0].style.fontSize = '';
+          if (lines0[li0].style.getPropertyValue('--jp-k')) lines0[li0].style.removeProperty('--jp-k');
+        }
+      }
+      var baseFs = parseFloat(win.getComputedStyle(root).fontSize) || 18;
+
+      // 2) 批量读宽度（只读；此时只有一次整页布局）
+      var all = [];
+      for (var i2 = 0; i2 < paras.length; i2++) {
+        var pEl = paras[i2].el;
+        var W = pEl.clientWidth || 360;
+        var lines = pEl.querySelectorAll('.jp-line');
+        for (var li = 0; li < lines.length; li++) {
+          var line = lines[li];
+          var lineW = line.clientWidth || (W - (paras[i2].hasLabel ? 32 : 0));
+          if (!lineW) continue;
+          all.push({ line: line, w: lineW, over: line.scrollWidth > lineW + 0.5, fs: 0 });
+        }
+      }
+      var over = [];
+      for (var ai = 0; ai < all.length; ai++) {
+        if (all[ai].over) over.push(all[ai]);
+      }
+      if (!over.length) return false;
+
+      // 3) 批量先按 --jp-k 收紧行内间距（音符格最小宽/增时线格宽/行内 gap）
+      for (var oi = 0; oi < over.length; oi++) over[oi].line.style.setProperty('--jp-k', '0.66');
+
+      // 4) 批量读收紧后的宽度，计算仍溢出行的目标字号
+      var needFs = [];
+      for (var fi = 0; fi < over.length; fi++) {
+        var o = over[fi];
+        var cw = o.line.scrollWidth;
+        if (cw > o.w + 0.5) {
+          o.fs = baseFs * (o.w / cw);
+          needFs.push(o);
+        }
+      }
+      // 5) 批量写首批字号，再最多校验 2 轮（同样每轮先读完再统一写）
+      for (var wi0 = 0; wi0 < needFs.length; wi0++) {
+        needFs[wi0].line.style.fontSize = needFs[wi0].fs + 'px';
+      }
+      for (var pass = 0; pass < 2 && needFs.length; pass++) {
+        var next = [];
+        for (var ni = 0; ni < needFs.length; ni++) {
+          var n = needFs[ni];
+          var cw2 = n.line.scrollWidth;
+          if (cw2 > n.w + 0.5) {
+            n.fs = n.fs * (n.w / cw2);
+            next.push(n);
+          }
+        }
+        if (!next.length) break;
+        for (var wi = 0; wi < next.length; wi++) {
+          next[wi].line.style.fontSize = next[wi].fs + 'px';
+        }
+        needFs = next;
+      }
+      return true;
+    }
+
+    /** 内容不足一屏（一页）时整页居中：上下用 padding-top 补偿（同 PDF 视图的块级
+     * 居中方案，避免 flex auto margin 在旧 Safari 滚动容器上的负边距问题），
+     * 谱面行同时水平居中（.jp-page-center）；内容超出一屏时不加补偿、保持左对齐滚动。 */
+    function syncPageCenter() {
+      if (destroyed) return;
+      var cw = container.clientWidth || 0;
+      var ch = container.clientHeight || 0;
+      if (!cw || !ch) return;
+      if (basePadTop === null) {
+        var cs0 = win.getComputedStyle(root);
+        basePadTop = parseFloat(cs0.paddingTop) || 0;
+        basePadBottom = parseFloat(cs0.paddingBottom) || 0;
+        curPadTop = basePadTop;
+      }
+      var ccs = win.getComputedStyle(container);
+      var cpb = parseFloat(ccs.paddingBottom) || 0; // 底部导航预留区不计入可视高度
+      var avail = ch - cpb;
+      if (avail <= 0) return;
+      var contentH = root.offsetHeight - curPadTop - basePadBottom;
+      var fits = contentH > 0 && (contentH + basePadTop + basePadBottom <= avail + 1);
+      var wantClass = fits ? 'jp-score jp-page-center' : 'jp-score';
+      if (root.className !== wantClass) root.className = wantClass;
+      var wantTop = fits ? Math.round((avail - contentH) / 2) : basePadTop;
+      if (wantTop < basePadTop) wantTop = basePadTop;
+      if (Math.abs(wantTop - curPadTop) > 0.5) {
+        if (wantTop === basePadTop) root.style.removeProperty('padding-top');
+        else root.style.paddingTop = wantTop + 'px';
+        curPadTop = wantTop;
+      }
+    }
+
+    function drawAll() {
+      for (var i = 0; i < paras.length; i++) drawOverlay(paras[i]);
+    }
+    function scheduleDraw() {
+      if (rafPending || destroyed) return;
+      rafPending = true;
+      win.requestAnimationFrame(function () {
+        rafPending = false;
+        if (!destroyed) drawAll();
+      });
+    }
+    function onResize() {
+      var changed = fitAll(false);
+      syncPageCenter();
+      if (changed) scheduleDraw(); // 仅行宽/字号变化时覆盖层几何才变化；高度变化不用重画
+    }
+
+    if (win.ResizeObserver) {
+      ro = new win.ResizeObserver(onResize);
+      ro.observe(root);
+      ro.observe(container); // 容器高度变化（横竖屏/视口调整）也要重算是否整页居中
+    } else {
+      win.addEventListener('resize', onResize);
+    }
+    fitAll(true);
+    syncPageCenter();
+    scheduleDraw();
+
+    return {
+      el: root,
+      refresh: function () { syncPageCenter(); drawAll(); },
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
+        else win.removeEventListener('resize', onResize);
+        if (root.parentNode) root.parentNode.removeChild(root);
+      }
+    };
+  }
+
+  /** 数据是否含可渲染谱面（供调用方决定简谱入口显隐） */
+  function hasEdition(data) {
+    return validData(data);
+  }
+
+  /** 数据是否含和弦标注（供调用方决定「和弦」分区是否可用） */
+  function hasChords(data) {
+    if (!data) return false;
+    if (data.editions) return hasChords(data.editions.blue) || hasChords(data.editions.white);
+    var syss = data.systems || [];
+    for (var i = 0; i < syss.length; i++) {
+      if (syss[i] && syss[i].chords && syss[i].chords.length) return true;
+    }
+    return false;
+  }
+
+  // ── 导出 ──────────────────────────────────────────────────────────────────
+
+  win.CXJianpu = {
+    render: render,
+    hasEdition: hasEdition,
+    hasChords: hasChords,
+    tripGroups: tripGroups,
+    transformChord: transformChord,
+    buildCapoCtx: buildCapoCtx
+  };
+})();
+
+</script>
+<script>
+/* ============================================================
+   简谱页面 · UI 设计优化方案 —— 交互演示脚本
+   依赖：__RENDERER__（CXJianpu）与 __DATA__（5 首真实 v4 JSON）
+   说明：本脚本只做演示层增强（折行由 v2.css 完成）；
+        正式实施时，postProcess 中的结构改动应写进渲染器。
+   ============================================================ */
+(function () {
+  'use strict';
+
+  if (!window.CXJianpu || !window.__JP_DESIGN_DATA__) {
+    var note = document.getElementById('demoNote');
+    if (note) note.textContent = '演示数据未加载：请使用构建脚本重新生成该文档。';
+    return;
+  }
+  var DATA = window.__JP_DESIGN_DATA__;
+
+  var SONGS = [
+    { id: 'q/040', no: '040', name: '不能震动的国', book: '青年诗歌' },
+    { id: 'q/131', no: '131', name: '应当一无挂虑', book: '青年诗歌' },
+    { id: 'b/871', no: '871', name: '在今天，更新奉献', book: '补充本' },
+    { id: 'c/017', no: '017', name: '主，我心愿更贞洁', book: '唱诗人' },
+    { id: 'xuanji/7_06', no: '7_06', name: '感谢你所赐何等生活', book: '唱诗人选辑' }
+  ];
+  var THEMES = [
+    { id: 'cool', label: '冷色' }, { id: 'warm', label: '暖色' }, { id: 'dark', label: '夜间' }
+  ];
+  var MODES = [
+    { id: 'now', label: '现状' }, { id: 'v2', label: '优化' }
+  ];
+  var CHORDS = [
+    { id: 'full', label: '原谱', title: '原谱和弦' },
+    { id: 'easy', label: '简化', title: '简化和弦' },
+    { id: 'capo', label: '指法', title: '简单指法（自动转 C/G 调并提示变调夹）' },
+    { id: 'off', label: '隐藏', title: '隐藏和弦' }
+  ];
+  var CHORD_FULL = { full: '原谱和弦', easy: '简化和弦', capo: '简单指法', off: '隐藏和弦' };
+
+  var state = { song: 'q/040', mode: 'v2', theme: 'cool', chord: 'full' };
+  var handle = null;
+
+  var demo = document.getElementById('demo');
+  var phone = document.getElementById('demoPhone');
+  var scrollEl = document.getElementById('demoScroll');
+  var host = document.getElementById('demoHost');
+  var statsEl = document.getElementById('demoStats');
+  var noteEl = document.getElementById('demoNote');
+
+  // ── 控件 ──────────────────────────────────────────────────────────────
+  function buildChips(containerId, items, key, textFn) {
+    var box = document.getElementById(containerId);
+    if (!box) return;
+    box.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('data-key', it.id);
+      b.setAttribute('aria-pressed', state[key] === it.id ? 'true' : 'false');
+      b.textContent = textFn ? textFn(it) : it.label;
+      if (it.title) b.title = it.title;
+      b.addEventListener('click', function () {
+        if (state[key] === it.id) return;
+        var songChanged = (key === 'song');
+        var keepScroll = scrollEl.scrollTop;
+        state[key] = it.id;
+        syncChips();
+        if (key === 'theme') {
+          demo.setAttribute('data-theme', state.theme);
+          return; // 颜色走 token，无需重渲染
+        }
+        render(songChanged ? 0 : keepScroll);
+      });
+      box.appendChild(b);
+    });
+  }
+  function syncChips() {
+    var map = { ctlSong: 'song', ctlMode: 'mode', ctlTheme: 'theme', ctlChord: 'chord' };
+    Object.keys(map).forEach(function (cid) {
+      var box = document.getElementById(cid);
+      if (!box) return;
+      Array.prototype.forEach.call(box.children, function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-key') === state[map[cid]] ? 'true' : 'false');
+      });
+    });
+  }
+  buildChips('ctlSong', SONGS, 'song', function (s) { return s.no + ' ' + s.name; });
+  buildChips('ctlMode', MODES, 'mode');
+  buildChips('ctlTheme', THEMES, 'theme');
+  buildChips('ctlChord', CHORDS, 'chord');
+
+  // ── 数据准备（优化态：歌词清洗，正式实施应落在 pack-jianpu.py） ──────────
+  function normText(s) {
+    return String(s || '').replace(/[\s，。、；：！？,.!?;:（）()「」“”"'·]/g, '');
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /** 把白版逐页拆碎的 verseTexts 合并为「节」，去噪声、去标题重复、副歌只留首节 */
+  function cleanVerses(ed) {
+    var vts = ed.verseTexts;
+    if (!vts || !vts.length) return;
+    var metaTitle = normText(ed.meta && ed.meta.title);
+    var groups = [], byKey = {};
+    vts.forEach(function (it) {
+      var key = (it.verse != null) ? ('v:' + it.verse) : (it.page != null ? ('p:' + it.page) : '');
+      var g = byKey[key];
+      if (!g) { g = { verse: it.verse, page: it.page, lines: [], chorus: null }; byKey[key] = g; groups.push(g); }
+      var t = String(it.text || '').trim();
+      var isNoise = !t || /^[大小]调$/.test(t) || /^[（(）)\s]+$/.test(t);
+      if (isNoise) {
+        if (it.chorus != null && g.chorus == null) g.chorus = it.chorus;
+        return;
+      }
+      if (g.lines.length === 0 && metaTitle && normText(t) === metaTitle) {
+        if (it.chorus != null && g.chorus == null) g.chorus = it.chorus;
+        return;
+      }
+      g.lines.push(t);
+      if (it.chorus != null && g.chorus == null) g.chorus = it.chorus;
+    });
+    var out = [], seenChorus = {};
+    groups.forEach(function (g) {
+      if (!g.lines.length) return;
+      var entry = { text: g.lines.join(''), verse: out.length + 1 };
+      if (g.chorus != null && !seenChorus[g.chorus]) { entry.chorus = g.chorus; seenChorus[g.chorus] = 1; }
+      out.push(entry);
+    });
+    ed.verseTexts = out;
+  }
+
+  // ── 优化态：渲染后结构增强 ─────────────────────────────────────────────
+  function postProcess(root) {
+    // 段落 / 和弦标记
+    Array.prototype.forEach.call(root.querySelectorAll('.jp-sys'), function (sys) {
+      if (sys.querySelector('.jp-ch')) sys.classList.add('jp-has-chord');
+      var lab = sys.querySelector('.jp-line-label');
+      if (lab && lab.textContent.trim()) sys.classList.add('jp-stanza');
+    });
+    // 寡行兜底：折行后末行只剩 1 小节 → 先收紧 --jp-k 尝试收回一行
+    function lineRows(l) {
+      var map = {};
+      Array.prototype.forEach.call(l.children, function (c) {
+        var t = Math.round(c.offsetTop);
+        (map[t] = map[t] || []).push(c);
+      });
+      return Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return map[k]; });
+    }
+    Array.prototype.forEach.call(root.querySelectorAll('.jp-line'), function (l) {
+      var r = lineRows(l);
+      if (r.length < 2) return;
+      var lastM = r[r.length - 1].filter(function (c) { return c.classList.contains('jp-m'); }).length;
+      if (lastM >= 2) return;
+      var steps = ['.66', '.6', '.56'];
+      for (var i = 0; i < steps.length; i++) {
+        l.style.setProperty('--jp-k', steps[i]);
+        var r2 = lineRows(l);
+        if (r2.length === 1) return;
+        var lm2 = r2[r2.length - 1].filter(function (c) { return c.classList.contains('jp-m'); }).length;
+        if (lm2 >= 2) return;
+      }
+      l.style.removeProperty('--jp-k');
+    });
+    // 页头：全角空格 → 圆点分隔
+    Array.prototype.forEach.call(root.querySelectorAll('.jp-head'), function (h) {
+      var raw = '';
+      Array.prototype.forEach.call(h.childNodes, function (n) { if (n.nodeType === 3) raw += n.nodeValue; });
+      var parts = raw.split(/\u3000+/).map(function (s) { return s.trim(); }).filter(Boolean);
+      if (parts.length < 2) return;
+      Array.prototype.slice.call(h.childNodes).forEach(function (n) { if (n.nodeType === 3) h.removeChild(n); });
+      var frag = document.createDocumentFragment();
+      parts.forEach(function (p, i) {
+        if (i) { var sep = document.createElement('span'); sep.className = 'v2-sep'; frag.appendChild(sep); }
+        var sp = document.createElement('span'); sp.textContent = p; frag.appendChild(sp);
+      });
+      h.insertBefore(frag, h.firstChild);
+    });
+    // 行标签：副 → 药丸
+    Array.prototype.forEach.call(root.querySelectorAll('.jp-line-label'), function (lab) {
+      if (lab.querySelector('*')) return;
+      if (lab.textContent.trim() === '副') {
+        lab.textContent = '';
+        var sp = document.createElement('span');
+        sp.className = 'v2-tag-fu';
+        sp.textContent = '副';
+        lab.appendChild(sp);
+      }
+    });
+    // 多节歌词卡：折叠头 + 正文
+    var vts = root.querySelector('.jp-vts');
+    if (vts) {
+      var stanzas = vts.querySelectorAll('.jp-vt:not(.jp-vt-fu-label):not(.jp-vt-fu-text)').length;
+      var body = document.createElement('div');
+      body.className = 'v2-vts-body';
+      while (vts.firstChild) body.appendChild(vts.firstChild);
+      var hd = document.createElement('button');
+      hd.type = 'button';
+      hd.className = 'v2-vts-hd';
+      hd.setAttribute('aria-expanded', 'false');
+      hd.innerHTML = '<span>歌词全文</span><span class="v2-vts-cnt">' + stanzas + ' 节</span><span class="v2-vts-chev">▾</span>';
+      vts.appendChild(hd);
+      vts.appendChild(body);
+      hd.addEventListener('click', function () {
+        var open = vts.classList.toggle('open');
+        hd.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      // 谱面没有内嵌歌词（选辑等）→ 默认展开
+      var inline = false;
+      var syss = (ed(songData) && ed(songData).systems) || [];
+      for (var i = 0; i < syss.length; i++) {
+        if (syss[i] && syss[i].syls && syss[i].syls.length) { inline = true; break; }
+      }
+      if (!inline) { vts.classList.add('open'); hd.setAttribute('aria-expanded', 'true'); }
+    }
+  }
+  var songData = null;
+  function ed(data) {
+    if (!data) return null;
+    if (data.editions) return data.editions.blue || data.editions.white || null;
+    return data;
+  }
+
+  // ── 统计 ───────────────────────────────────────────────────────────────
+  function measure(root) {
+    var lines = root.querySelectorAll('.jp-line');
+    var sizes = {}, minFs = 99, maxFs = 0;
+    Array.prototype.forEach.call(lines, function (l) {
+      var fs = parseFloat(window.getComputedStyle(l).fontSize) || 0;
+      if (!fs) return;
+      sizes[fs.toFixed(1)] = 1;
+      if (fs < minFs) minFs = fs;
+      if (fs > maxFs) maxFs = fs;
+    });
+    var minChord = 99;
+    Array.prototype.forEach.call(root.querySelectorAll('.jp-ch'), function (c) {
+      var f = parseFloat(window.getComputedStyle(c).fontSize) || 0;
+      if (f && f < minChord) minChord = f;
+    });
+    var rows = 0;
+    Array.prototype.forEach.call(lines, function (l) {
+      var tops = {};
+      Array.prototype.forEach.call(l.children, function (c) { tops[Math.round(c.offsetTop)] = 1; });
+      rows += Math.max(1, Object.keys(tops).length);
+    });
+    return {
+      tiers: Object.keys(sizes).length,
+      minFs: minFs === 99 ? 0 : minFs,
+      maxFs: maxFs,
+      minChord: minChord === 99 ? 0 : minChord,
+      lines: lines.length,
+      rows: rows
+    };
+  }
+  function fmt(n) { return (Math.round(n * 10) / 10).toString(); }
+  function renderStats(root, edData) {
+    var m = measure(root);
+    var cells;
+    if (state.mode === 'v2') {
+      cells = [
+        { k: '字号档位', v: m.tiers + ' 档', s: fmt(m.minFs) + ' – ' + fmt(m.maxFs) + 'px' },
+        { k: '最小行字号', v: fmt(m.minFs) + 'px', s: '基准 18px · 恒定' },
+        { k: '最小和弦字号', v: m.minChord ? fmt(m.minChord) + 'px' : '无和弦', s: '.72em · ≥ 11px' },
+        { k: '谱行', v: m.rows + ' 行', s: (m.rows > m.lines ? '小节折行 +' + (m.rows - m.lines) + ' 行' : '未折行') }
+      ];
+    } else {
+      cells = [
+        { k: '字号档位', v: m.tiers + ' 档', s: fmt(m.minFs) + ' – ' + fmt(m.maxFs) + 'px' },
+        { k: '最小行字号', v: fmt(m.minFs) + 'px', s: '逐行缩放结果' },
+        { k: '最小和弦字号', v: m.minChord ? fmt(m.minChord) + 'px' : '无和弦', s: '.7em × 行字号' },
+        { k: '谱行', v: m.lines + ' 行', s: '每系统直出一行' }
+      ];
+    }
+    statsEl.innerHTML = cells.map(function (c) {
+      return '<div class="stat"><span class="k">' + c.k + '</span><span class="v">' + c.v + '<small>' + c.s + '</small></span></div>';
+    }).join('');
+  }
+
+  function updateNote() {
+    var s = SONGS.filter(function (x) { return x.id === state.song; })[0];
+    var t = s.book + ' ' + s.no + '《' + s.name + '》 · src/static/jianpu/' + s.id + '.json';
+    t += state.mode === 'v2'
+      ? ' · 优化态：恒定字号 + 小节折行 + 四层配色'
+      : ' · 现状：style.css §28 原文，fitAll 逐行缩放';
+    if (state.chord !== 'full') t += ' · 和弦档位：' + CHORD_FULL[state.chord];
+    noteEl.textContent = t;
+  }
+
+  // ── 渲染 ───────────────────────────────────────────────────────────────
+  function render(scrollTop) {
+    if (handle) { try { handle.destroy(); } catch (e) {} handle = null; }
+    host.innerHTML = '';
+    host.className = state.mode === 'v2' ? 'jp-v2' : '';
+    phone.classList.toggle('is-v2', state.mode === 'v2');
+
+    var data = clone(DATA[state.song]);
+    songData = data;
+    var edData = ed(data);
+    if (state.mode === 'v2' && edData) cleanVerses(edData);
+
+    try {
+      handle = window.CXJianpu.render(host, data, { chordMode: state.chord });
+    } catch (e) {
+      handle = null;
+    }
+    if (!handle) {
+      host.textContent = '该曲简谱渲染失败。';
+      return;
+    }
+    if (state.mode === 'v2') {
+      postProcess(handle.el);
+      window.requestAnimationFrame(function () {
+        if (handle && handle.refresh) { try { handle.refresh(); } catch (e) {} }
+      });
+    }
+    renderStats(handle.el, edData);
+    updateNote();
+    scrollEl.scrollTop = scrollTop || 0;
+  }
+
+  // ── 诊断点图（现状实测数据，420px 容器） ──────────────────────────────
+  function plot() {
+    var rep = function (arr, n) { var out = []; for (var i = 0; i < n; i++) out = out.concat(arr); return out; };
+    var ROWS = [
+      { name: '青年诗歌 040', id: 'q/040', fs: [18, 15, 11.1, 11.5, 11.6, 18, 15, 11.1, 11.5, 11.6] },
+      { name: '青年诗歌 131', id: 'q/131', fs: [15.8, 16.3, 16.2, 18, 14.1, 12.7, 17.8, 18, 16.1] },
+      { name: '补充本 871', id: 'b/871', fs: rep([14.1, 14.1, 14.9, 12.7, 13, 11.7], 4) },
+      { name: '补充本 512 · 长曲', id: 'b/512', fs: rep([13.4, 13.7], 17) },
+      { name: '唱诗人 017', id: 'c/017', fs: [18, 18, 18, 18, 18] },
+      { name: '大本 152 · 长曲', id: 'd/152', fs: rep([17.3, 18], 26) }
+    ];
+    var MIN = 11, MAX = 18;
+    function pct(v) { return ((v - MIN) / (MAX - MIN) * 100) + '%'; }
+
+    var plotEl = document.getElementById('plot');
+    var ticksEl = document.getElementById('plotTicks');
+    if (!plotEl) return;
+    var html = '';
+    ROWS.forEach(function (r) {
+      var tiers = {};
+      r.fs.forEach(function (v) { tiers[v.toFixed(1)] = 1; });
+      var keys = Object.keys(tiers).map(Number).sort(function (a, b) { return a - b; });
+      var minV = keys[0], maxV = keys[keys.length - 1];
+      var rangeHtml = '';
+      if (maxV > minV) {
+        rangeHtml = '<span class="plot-range" style="left:' + pct(minV) + ';width:calc(' + pct(maxV) + ' - ' + pct(minV) + ')"></span>';
+      }
+      var dots = keys.map(function (v) {
+        return '<span class="plot-dot' + (v === minV ? ' is-min' : '') + '" style="left:' + pct(v) + '"></span>';
+      }).join('');
+      html += '<span class="plot-label">' + r.name + '<small>' + r.id + '</small></span>' +
+        '<span class="plot-track">' + rangeHtml + dots + '</span>' +
+        '<span class="plot-count"><b>' + keys.length + '</b> 档</span>';
+    });
+    plotEl.innerHTML = html;
+    var tickHtml = '';
+    for (var v = MIN; v <= MAX; v++) tickHtml += '<span style="left:' + pct(v) + '">' + v + '</span>';
+    ticksEl.innerHTML = tickHtml;
+  }
+
+  // ── 启动 ───────────────────────────────────────────────────────────────
+  demo.setAttribute('data-theme', state.theme);
+  plot();
+  render(0);
+})();
+</script>
+</body>
+</html>

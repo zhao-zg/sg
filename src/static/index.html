@@ -184,8 +184,9 @@
                    （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位元素说明。 */
                 .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
                 /* 简谱视图容器（CXJianpu，静态打包数据 jianpu/<letter>/<stem>.json）：
-                   与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏） */
-                .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow:hidden;background:var(--page-bg);transition:opacity .2s ease}
+                   与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏）。
+                   纸面用 --jp-sheet（= --surface，随三主题），与页面底分出一层“纸”。 */
+                .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow:hidden;background:var(--jp-sheet,var(--surface));transition:opacity .2s ease}
                 /* 简谱三槽轮播：左/中/右并排，拖动时平移，松手吸附（同 PDF 轮播） */
                 .jp-track{display:flex;width:300%;height:100%;transform:translateX(-33.3333%);transition:transform 240ms cubic-bezier(.25,.46,.45,.94);will-change:transform}
                 .jp-slot{width:33.3333%;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
@@ -196,6 +197,23 @@
                 .jp-score.jp-anim-out{animation:jpFadeOut .16s ease both}
                 @keyframes jpFadeIn{from{opacity:0}to{opacity:1}}
                 @keyframes jpFadeOut{from{opacity:1}to{opacity:0}}
+                /* 长曲阅读辅助：右侧 2px 进度轨 + 回顶按钮 + 切歌歌名条 */
+                .jp-progress{position:absolute;right:2px;top:12%;bottom:12%;width:2px;border-radius:1px;background:var(--border);pointer-events:none;z-index:6;opacity:.9}
+                .jp-progress i{display:block;width:100%;height:0%;border-radius:1px;background:var(--brand);transition:height .12s linear}
+                .jp-top-btn{position:absolute;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:7;width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--brand);font-size:17px;line-height:1;box-shadow:var(--shadow-md);cursor:pointer;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .18s,transform .18s;-webkit-tap-highlight-color:transparent}
+                .jp-top-btn.show{opacity:1;transform:none;pointer-events:auto}
+                .jp-top-btn:active{background:var(--surface-alt)}
+                .jp-song-flash{position:absolute;left:50%;top:10px;z-index:8;max-width:76%;padding:6px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-md);color:var(--text);font-size:12.5px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transform:translate(-50%,-6px);pointer-events:none;transition:opacity .2s,transform .2s}
+                .jp-song-flash.show{opacity:1;transform:translate(-50%,0)}
+                /* 简版加载骨架：3 行谱面占位（数字条 + 歌词条），避免白屏 */
+                .jp-skel{padding:26px 18px 10px;-webkit-user-select:none;user-select:none}
+                .jp-skel-title{height:20px;width:56%;margin:0 auto 10px;border-radius:6px}
+                .jp-skel-meta{height:11px;width:28%;margin:0 auto 28px;border-radius:5px}
+                .jp-skel-sys{margin:0 0 26px}
+                .jp-skel-line{height:13px;margin:0 0 9px;border-radius:4px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:jpSkel 1.4s ease-in-out infinite}
+                .jp-skel-lyric{height:10px;width:68%;margin:0 0 0 6px;border-radius:4px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:jpSkel 1.4s ease-in-out infinite}
+                .jp-skel-title,.jp-skel-meta{background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:jpSkel 1.4s ease-in-out infinite}
+                @keyframes jpSkel{0%{background-position:200% 0}100%{background-position:-200% 0}}
                 /* 底部留白用真实 DOM 占位元素（.sg-tail-spacer，由 JS 维护在 .sg-pdf-inner 末尾），
                    不用 padding-bottom 也不用 ::after 伪元素：iOS -webkit-overflow-scrolling:touch
                    容器上，padding-bottom 与伪元素都不计入真实滚动上限（真机诊断：scrollH 含 74px

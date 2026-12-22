@@ -1,0 +1,3424 @@
+{
+ "pdf": "resource/white/xinshi/唱诗人合辑.pdf",
+ "pdf_md5": "73a655109cc9c8dc6e6763590aff3a70",
+ "pages": 238,
+ "generated": "2026-12-21 22:18:31",
+ "items": {
+  "c/051": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "051",
+   "title": "答应得胜的呼召",
+   "tocNo": "6",
+   "pages": [
+    17,
+    18
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 152,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 152,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "c/065": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "065",
+   "title": "作祂新妇，作祂居所",
+   "tocNo": "3",
+   "pages": [
+    14
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 120,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 120,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 81,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "c/075": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "075",
+   "title": "约翰一书五章二十至二十一节",
+   "tocNo": "8",
+   "pages": [
+    20
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 102,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 102,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 91,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "c/076": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "076",
+   "title": "约翰一书二章二十七节",
+   "tocNo": "7",
+   "pages": [
+    19
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 86,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 86,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "scan",
+     "notes": 86,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "c/080": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "080",
+   "title": "生命-成功神旨之路",
+   "tocNo": "1",
+   "pages": [
+    12
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 96,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 96,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 61,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "c/082": {
+   "letter": "c",
+   "book": "唱诗人",
+   "stem": "082",
+   "title": "道路的拣选",
+   "tocNo": "2",
+   "pages": [
+    13
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 64,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 64,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 51,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "q/-12": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "-12",
+   "title": "出发！前往全地",
+   "tocNo": "22",
+   "pages": [
+    34
+   ],
+   "basis": "复用源:biye/021",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 90,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 34,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 90,
+     "chords": 32,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 32
+    },
+    {
+     "route": "vector",
+     "notes": 90,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-scan",
+    "status": "ok",
+    "notes": 90,
+    "chords": 34
+   },
+   "file": "resource/jianpu-json/白版-提取/青年诗歌/-12.json"
+  },
+  "q/128": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "128",
+   "title": "如鹰展翅上腾",
+   "tocNo": "202",
+   "pages": [
+    237
+   ],
+   "basis": "蓝版",
+   "baselineChords": 28,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 61,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 56,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "q/177": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "177",
+   "title": "答应得胜的呼召",
+   "tocNo": "6",
+   "pages": [
+    17,
+    18
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 152,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 152,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "q/192": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "192",
+   "title": "蒙召者",
+   "tocNo": "40",
+   "pages": [
+    52
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 121,
+   "vjChords": 39,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 156,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 167,
+     "chords": 48,
+     "align": {
+      "mode": "partial-global",
+      "coverage": 0.784
+     },
+     "mapped": 69
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/青年诗歌/192.json"
+  },
+  "q/194": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "194",
+   "title": "极深奥秘，莫测大爱",
+   "tocNo": "16",
+   "pages": [
+    28
+   ],
+   "basis": "蓝版",
+   "baselineChords": 116,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 127,
+   "vjChords": 26,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 104,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 127,
+     "chords": 17,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 68
+    },
+    {
+     "route": "vector",
+     "notes": 127,
+     "chords": 3,
+     "align": {
+      "mode": "partial-global",
+      "coverage": 0.825
+     },
+     "mapped": 3
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "q/208": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "208",
+   "title": "出发！前往全地",
+   "tocNo": "22",
+   "pages": [
+    34
+   ],
+   "basis": "复用源:biye/021",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 90,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 34,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 90,
+     "chords": 32,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 32
+    },
+    {
+     "route": "vector",
+     "notes": 90,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/青年诗歌/208.json"
+  },
+  "q/228": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "228",
+   "title": "同奔赛程",
+   "tocNo": "114",
+   "pages": [
+    127,
+    128
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 214,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 184,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "q/237": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "237",
+   "title": "人生真盼望",
+   "tocNo": "35",
+   "pages": [
+    47
+   ],
+   "basis": "蓝版",
+   "baselineChords": 80,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 79,
+   "vjChords": 16,
+   "align": {
+    "mode": "global",
+    "coverage": 1.041
+   },
+   "mappedChords": 80,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 79,
+     "chords": 15,
+     "align": {
+      "mode": "global",
+      "coverage": 1.041
+     },
+     "mapped": 75
+    },
+    {
+     "route": "vector",
+     "notes": 71,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/青年诗歌/237.json"
+  },
+  "q/258": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "258",
+   "title": "一个新人",
+   "tocNo": "132",
+   "pages": [
+    149
+   ],
+   "basis": "蓝版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 104,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 104,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "q/259": {
+   "letter": "q",
+   "book": "青年诗歌",
+   "stem": "259",
+   "title": "祭司的国度",
+   "tocNo": "56",
+   "pages": [
+    68
+   ],
+   "basis": "白版",
+   "baselineChords": 29,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 158,
+   "vjChords": 33,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 7,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 158,
+     "chords": 32,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 6
+    },
+    {
+     "route": "vector",
+     "notes": 158,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/10_01": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "10_01",
+   "title": "作拿细耳人",
+   "tocNo": "128",
+   "pages": [
+    144,
+    145
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 172,
+   "vjChords": 7,
+   "align": {
+    "mode": "partial-global",
+    "coverage": 0.812
+   },
+   "mappedChords": 7,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 189,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/10_01.json"
+  },
+  "xuanji/10_04": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "10_04",
+   "title": "绝对降服",
+   "tocNo": "123",
+   "pages": [
+    138
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 81,
+   "vjChords": 1,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 1,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 79,
+     "chords": 5,
+     "align": {
+      "mode": "global",
+      "coverage": 0.881
+     },
+     "mapped": 5
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/10_04.json"
+  },
+  "xuanji/10_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "10_05",
+   "title": "为耶路撒冷求平安",
+   "tocNo": "129",
+   "pages": [
+    146
+   ],
+   "basis": "复用源:x/130",
+   "baselineChords": 52,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 148,
+   "vjChords": 14,
+   "align": {
+    "mode": "none",
+    "coverage": 0.293
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 119,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/10_07": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "10_07",
+   "title": "同奔赛程",
+   "tocNo": "114",
+   "pages": [
+    127,
+    128
+   ],
+   "basis": "复用源:q/228",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 214,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 184,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/10_09": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "10_09",
+   "title": "牧养的托付",
+   "tocNo": "127",
+   "pages": [
+    142,
+    143
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 182,
+   "vjChords": 3,
+   "align": {
+    "mode": "global",
+    "coverage": 0.947
+   },
+   "mappedChords": 2,
+   "alt": [],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/10_09.json"
+  },
+  "xuanji/10_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "10_11",
+   "title": "同心之福",
+   "tocNo": "122",
+   "pages": [
+    137
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 140,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 95,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/11_03": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "11_03",
+   "title": "一个新人",
+   "tocNo": "132",
+   "pages": [
+    149
+   ],
+   "basis": "复用源:q/258",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 104,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 104,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/11_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "11_05",
+   "title": "住棚节的期许",
+   "tocNo": "138",
+   "pages": [
+    155
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 209,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 91,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/11_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "11_06",
+   "title": "基督身体实际",
+   "tocNo": "143",
+   "pages": [
+    160,
+    161
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 92,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/11_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "11_11",
+   "title": "凭信站立, 在身体里",
+   "tocNo": "146",
+   "pages": [
+    166
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 188,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 129,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_01": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_01",
+   "title": "调和",
+   "tocNo": "160",
+   "pages": [
+    181
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 213,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 128,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_02": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_02",
+   "title": "此生愿你来雕刻",
+   "tocNo": "161",
+   "pages": [
+    182
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 165,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 108,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_04": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_04",
+   "title": "随主前行，同祂经营",
+   "tocNo": "157",
+   "pages": [
+    177,
+    178
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 245,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 215,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_05",
+   "title": "作主行动踏脚石",
+   "tocNo": "150",
+   "pages": [
+    170
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 155,
+   "vjChords": 4,
+   "align": {
+    "mode": "partial-global",
+    "coverage": 0.771
+   },
+   "mappedChords": 4,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 108,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/12_05.json"
+  },
+  "xuanji/12_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_06",
+   "title": "忠诚为神经纶",
+   "tocNo": "156",
+   "pages": [
+    176
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 147,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 116,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_07": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_07",
+   "title": "同走锡安大道",
+   "tocNo": "149",
+   "pages": [
+    169
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 143,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 119,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_08": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_08",
+   "title": "奉献为神权益争战",
+   "tocNo": "151",
+   "pages": [
+    171
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 211,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 141,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_09": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_09",
+   "title": "雅博渡口",
+   "tocNo": "165",
+   "pages": [
+    187
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 168,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 123,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_11",
+   "title": "夫妇箴言",
+   "tocNo": "159",
+   "pages": [
+    180
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "vector",
+   "notes": 265,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 193,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/12_12": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "12_12",
+   "title": "使徒为召会求经历的祷告",
+   "tocNo": "164",
+   "pages": [
+    186
+   ],
+   "basis": null,
+   "baselineChords": null,
+   "fullScoreOnly": true,
+   "route": "scan",
+   "notes": 226,
+   "vjChords": 3,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 253,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-scan-fullscore",
+    "status": "ok",
+    "notes": 226,
+    "chords": 3
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/12_12.json"
+  },
+  "xuanji/4_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "4_06",
+   "title": "约翰一书五章二十至二十一节",
+   "tocNo": "8",
+   "pages": [
+    20
+   ],
+   "basis": "复用源:c/075",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 102,
+   "vjChords": 0,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 102,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 91,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/5_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "5_05",
+   "title": "爱里与主同工",
+   "tocNo": "14",
+   "pages": [
+    26
+   ],
+   "basis": "复用源:q/145",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 98,
+   "vjChords": 26,
+   "align": {
+    "mode": "global",
+    "coverage": 0.965
+   },
+   "mappedChords": 52,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 98,
+     "chords": 26,
+     "align": {
+      "mode": "global",
+      "coverage": 0.965
+     },
+     "mapped": 52
+    },
+    {
+     "route": "vector",
+     "notes": 80,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-text",
+    "status": "ok",
+    "notes": 98,
+    "chords": 26
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/5_05.json"
+  },
+  "xuanji/5_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "5_06",
+   "title": "恩爱不渝",
+   "tocNo": "15",
+   "pages": [
+    27
+   ],
+   "basis": "复用源:q/236",
+   "baselineChords": 92,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 84,
+   "vjChords": 23,
+   "align": {
+    "mode": "global",
+    "coverage": 1.025
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 84,
+     "chords": 23,
+     "align": {
+      "mode": "global",
+      "coverage": 1.025
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 78,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/5_10": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "5_10",
+   "title": "接枝",
+   "tocNo": "17",
+   "pages": [
+    29
+   ],
+   "basis": "复用源:x/056",
+   "baselineChords": 52,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 145,
+   "vjChords": 22,
+   "align": {
+    "mode": "global",
+    "coverage": 1.046
+   },
+   "mappedChords": 44,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 145,
+     "chords": 22,
+     "align": {
+      "mode": "global",
+      "coverage": 1.046
+     },
+     "mapped": 44
+    },
+    {
+     "route": "vector",
+     "notes": 104,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/5_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "5_11",
+   "title": "极深奥秘, 莫测大爱",
+   "tocNo": "16",
+   "pages": [
+    28
+   ],
+   "basis": "复用源:q/194",
+   "baselineChords": 116,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 127,
+   "vjChords": 26,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 96,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 127,
+     "chords": 17,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 60
+    },
+    {
+     "route": "vector",
+     "notes": 127,
+     "chords": 3,
+     "align": {
+      "mode": "partial-global",
+      "coverage": 0.825
+     },
+     "mapped": 3
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_01": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_01",
+   "title": "新耶路撒冷 - 涌流之三一神的目的地",
+   "tocNo": "27",
+   "pages": [
+    39
+   ],
+   "basis": "复用源:x/142",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 147,
+   "vjChords": 35,
+   "align": {
+    "mode": "global",
+    "coverage": 1.024
+   },
+   "mappedChords": 71,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 147,
+     "chords": 33,
+     "align": {
+      "mode": "global",
+      "coverage": 1.024
+     },
+     "mapped": 67
+    },
+    {
+     "route": "vector",
+     "notes": 117,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-scan",
+    "status": "ok",
+    "notes": 147,
+    "chords": 35
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/6_01.json"
+  },
+  "xuanji/6_02": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_02",
+   "title": "荣耀! 此生奉献",
+   "tocNo": "21",
+   "pages": [
+    33
+   ],
+   "basis": "复用源:q/173",
+   "baselineChords": 63,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 79,
+   "vjChords": 28,
+   "align": {
+    "mode": "global",
+    "coverage": 1.013
+   },
+   "mappedChords": 48,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 79,
+     "chords": 23,
+     "align": {
+      "mode": "global",
+      "coverage": 1.013
+     },
+     "mapped": 33
+    },
+    {
+     "route": "vector",
+     "notes": 79,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_03": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_03",
+   "title": "有分终极行动",
+   "tocNo": "29",
+   "pages": [
+    41
+   ],
+   "basis": "复用源:q/198",
+   "baselineChords": 177,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 179,
+   "vjChords": 39,
+   "align": {
+    "mode": "global",
+    "coverage": 1.114
+   },
+   "mappedChords": 100,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 179,
+     "chords": 31,
+     "align": {
+      "mode": "global",
+      "coverage": 1.114
+     },
+     "mapped": 76
+    },
+    {
+     "route": "vector",
+     "notes": 124,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_04": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_04",
+   "title": "神的梦",
+   "tocNo": "43",
+   "pages": [
+    55
+   ],
+   "basis": "复用源:q/189",
+   "baselineChords": 99,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 75,
+   "vjChords": 21,
+   "align": {
+    "mode": "global",
+    "coverage": 1.027
+   },
+   "mappedChords": 23,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 75,
+     "chords": 21,
+     "align": {
+      "mode": "global",
+      "coverage": 1.027
+     },
+     "mapped": 2
+    },
+    {
+     "route": "vector",
+     "notes": 75,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_05",
+   "title": "永远的锡安山",
+   "tocNo": "34",
+   "pages": [
+    46
+   ],
+   "basis": "复用源:q/077",
+   "baselineChords": 54,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 97,
+   "vjChords": 19,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 12,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 97,
+     "chords": 20,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 9
+    },
+    {
+     "route": "vector",
+     "notes": 95,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_06",
+   "title": "过河的人",
+   "tocNo": "33",
+   "pages": [
+    45
+   ],
+   "basis": "复用源:q/200",
+   "baselineChords": 75,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 135,
+   "vjChords": 31,
+   "align": {
+    "mode": "global",
+    "coverage": 0.937
+   },
+   "mappedChords": 5,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 135,
+     "chords": 31,
+     "align": {
+      "mode": "global",
+      "coverage": 0.937
+     },
+     "mapped": 2
+    },
+    {
+     "route": "vector",
+     "notes": 122,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_07": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_07",
+   "title": "人生真盼望",
+   "tocNo": "35",
+   "pages": [
+    47
+   ],
+   "basis": "复用源:q/237",
+   "baselineChords": 80,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 79,
+   "vjChords": 16,
+   "align": {
+    "mode": "global",
+    "coverage": 1.041
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 79,
+     "chords": 15,
+     "align": {
+      "mode": "global",
+      "coverage": 1.041
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 71,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_09": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_09",
+   "title": "活力少年, 荣耀未来",
+   "tocNo": "25",
+   "pages": [
+    37
+   ],
+   "basis": "复用源:q/180",
+   "baselineChords": 50,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 147,
+   "vjChords": 57,
+   "align": {
+    "mode": "global",
+    "coverage": 0.993
+   },
+   "mappedChords": 6,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 147,
+     "chords": 56,
+     "align": {
+      "mode": "global",
+      "coverage": 0.993
+     },
+     "mapped": 5
+    },
+    {
+     "route": "vector",
+     "notes": 147,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/6_10": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_10",
+   "title": "欢迎你",
+   "tocNo": "37",
+   "pages": [
+    49
+   ],
+   "basis": "复用源:x/143",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 112,
+   "vjChords": 33,
+   "align": {
+    "mode": "global",
+    "coverage": 1.019
+   },
+   "mappedChords": 54,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 112,
+     "chords": 22,
+     "align": {
+      "mode": "global",
+      "coverage": 1.019
+     },
+     "mapped": 31
+    },
+    {
+     "route": "vector",
+     "notes": 112,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-scan",
+    "status": "ok",
+    "notes": 112,
+    "chords": 33
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/6_10.json"
+  },
+  "xuanji/6_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "6_11",
+   "title": "这里是活神的家",
+   "tocNo": "36",
+   "pages": [
+    48
+   ],
+   "basis": "复用源:q/244",
+   "baselineChords": 72,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 114,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 0.991
+   },
+   "mappedChords": 13,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 114,
+     "chords": 31,
+     "align": {
+      "mode": "global",
+      "coverage": 0.991
+     },
+     "mapped": 6
+    },
+    {
+     "route": "vector",
+     "notes": 121,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/7_01": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_01",
+   "title": "得胜呼召不敢或忘",
+   "tocNo": "42",
+   "pages": [
+    54
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 121,
+   "vjChords": 46,
+   "align": {
+    "mode": "global",
+    "coverage": 0.99
+   },
+   "mappedChords": 46,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 121,
+     "chords": 42,
+     "align": {
+      "mode": "global",
+      "coverage": 0.99
+     },
+     "mapped": 42
+    },
+    {
+     "route": "vector",
+     "notes": 102,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/7_01.json"
+  },
+  "xuanji/7_03": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_03",
+   "title": "要多久, 我的主？",
+   "tocNo": "44",
+   "pages": [
+    56
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 110,
+   "vjChords": 32,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 32,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 110,
+     "chords": 26,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 26
+    },
+    {
+     "route": "vector",
+     "notes": 104,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/7_03.json"
+  },
+  "xuanji/7_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_05",
+   "title": "与神同梦",
+   "tocNo": "50",
+   "pages": [
+    62
+   ],
+   "basis": "复用源:q/190",
+   "baselineChords": 204,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 139,
+   "vjChords": 50,
+   "align": {
+    "mode": "global",
+    "coverage": 1.047
+   },
+   "mappedChords": 160,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 139,
+     "chords": 45,
+     "align": {
+      "mode": "global",
+      "coverage": 1.047
+     },
+     "mapped": 136
+    },
+    {
+     "route": "vector",
+     "notes": 152,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/7_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_06",
+   "title": "感谢你所赐何等生活",
+   "tocNo": "39",
+   "pages": [
+    51
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 85,
+   "vjChords": 12,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 12,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 85,
+     "chords": 12,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 12
+    },
+    {
+     "route": "vector",
+     "notes": 38,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/7_06.json"
+  },
+  "xuanji/7_09": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_09",
+   "title": "祭司的国度",
+   "tocNo": "56",
+   "pages": [
+    68
+   ],
+   "basis": "复用源:q/259",
+   "baselineChords": 29,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 158,
+   "vjChords": 32,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 2,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 158,
+     "chords": 33,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 1
+    },
+    {
+     "route": "vector",
+     "notes": 158,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/7_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_11",
+   "title": "我已找到真归宿",
+   "tocNo": "46",
+   "pages": [
+    58
+   ],
+   "basis": "复用源:b/703",
+   "baselineChords": 56,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 72,
+   "vjChords": 18,
+   "align": {
+    "mode": "none",
+    "coverage": 0.486
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 72,
+     "chords": 18,
+     "align": {
+      "mode": "none",
+      "coverage": 0.486
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 72,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/7_12": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "7_12",
+   "title": "唱一首锡安之歌",
+   "tocNo": "51",
+   "pages": [
+    63
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 149,
+   "vjChords": 40,
+   "align": {
+    "mode": "global",
+    "coverage": 1.028
+   },
+   "mappedChords": 40,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 149,
+     "chords": 39,
+     "align": {
+      "mode": "global",
+      "coverage": 1.028
+     },
+     "mapped": 39
+    },
+    {
+     "route": "vector",
+     "notes": 149,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/7_12.json"
+  },
+  "xuanji/8_01": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_01",
+   "title": "天父的家",
+   "tocNo": "72",
+   "pages": [
+    84
+   ],
+   "basis": "复用源:x/022",
+   "baselineChords": 40,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 143,
+   "vjChords": 39,
+   "align": {
+    "mode": "none",
+    "coverage": 0.085
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 143,
+     "chords": 37,
+     "align": {
+      "mode": "none",
+      "coverage": 0.085
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 143,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/8_02": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_02",
+   "title": "日夜呼求",
+   "tocNo": "73",
+   "pages": [
+    85
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 70,
+   "vjChords": 15,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 15,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 70,
+     "chords": 11,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 11
+    },
+    {
+     "route": "vector",
+     "notes": 64,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_02.json"
+  },
+  "xuanji/8_03": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_03",
+   "title": "我的蒙召",
+   "tocNo": "60",
+   "pages": [
+    72
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 130,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 34,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 130,
+     "chords": 34,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 34
+    },
+    {
+     "route": "vector",
+     "notes": 130,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_03.json"
+  },
+  "xuanji/8_04": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_04",
+   "title": "我往那里去躲避你的灵",
+   "tocNo": "71",
+   "pages": [
+    83
+   ],
+   "basis": "复用源:q/239",
+   "baselineChords": 26,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 96,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 1.011
+   },
+   "mappedChords": 34,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 96,
+     "chords": 33,
+     "align": {
+      "mode": "global",
+      "coverage": 1.011
+     },
+     "mapped": 33
+    },
+    {
+     "route": "vector",
+     "notes": 96,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-scan",
+    "status": "ok",
+    "notes": 96,
+    "chords": 34
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_04.json"
+  },
+  "xuanji/8_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_05",
+   "title": "赞美神经纶中的基督",
+   "tocNo": "58",
+   "pages": [
+    70
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 88,
+   "vjChords": 24,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 24,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 88,
+     "chords": 23,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 23
+    },
+    {
+     "route": "vector",
+     "notes": 72,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_05.json"
+  },
+  "xuanji/8_06": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_06",
+   "title": "神需要得胜者",
+   "tocNo": "64",
+   "pages": [
+    76
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 169,
+   "vjChords": 27,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 27,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 169,
+     "chords": 27,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 27
+    },
+    {
+     "route": "vector",
+     "notes": 169,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_06.json"
+  },
+  "xuanji/8_07": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_07",
+   "title": "印记",
+   "tocNo": "57",
+   "pages": [
+    69
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 118,
+   "vjChords": 37,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 37,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 118,
+     "chords": 35,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 35
+    },
+    {
+     "route": "vector",
+     "notes": 116,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_07.json"
+  },
+  "xuanji/8_08": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_08",
+   "title": "职事训练的目的",
+   "tocNo": "59",
+   "pages": [
+    71
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 203,
+   "vjChords": 62,
+   "align": {
+    "mode": "global",
+    "coverage": 1.01
+   },
+   "mappedChords": 62,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 203,
+     "chords": 60,
+     "align": {
+      "mode": "global",
+      "coverage": 1.01
+     },
+     "mapped": 60
+    },
+    {
+     "route": "vector",
+     "notes": 202,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_08.json"
+  },
+  "xuanji/8_09": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_09",
+   "title": "爱中永联结",
+   "tocNo": "67",
+   "pages": [
+    79
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 166,
+   "vjChords": 52,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 52,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 166,
+     "chords": 43,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 43
+    },
+    {
+     "route": "vector",
+     "notes": 166,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_09.json"
+  },
+  "xuanji/8_10": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_10",
+   "title": "建造神家迎接主来",
+   "tocNo": "69",
+   "pages": [
+    81
+   ],
+   "basis": "复用源:q/217",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "scan",
+   "notes": 122,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 1.025
+   },
+   "mappedChords": 102,
+   "alt": [
+    {
+     "route": "text",
+     "notes": 122,
+     "chords": 33,
+     "align": {
+      "mode": "global",
+      "coverage": 1.025
+     },
+     "mapped": 99
+    },
+    {
+     "route": "vector",
+     "notes": 122,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-scan",
+    "status": "ok",
+    "notes": 122,
+    "chords": 34
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_10.json"
+  },
+  "xuanji/8_12": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "8_12",
+   "title": "选择作得胜者",
+   "tocNo": "66",
+   "pages": [
+    78
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 126,
+   "vjChords": 22,
+   "align": {
+    "mode": "global",
+    "coverage": 1.033
+   },
+   "mappedChords": 22,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 126,
+     "chords": 15,
+     "align": {
+      "mode": "global",
+      "coverage": 1.033
+     },
+     "mapped": 15
+    },
+    {
+     "route": "vector",
+     "notes": 126,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/8_12.json"
+  },
+  "xuanji/9_01": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_01",
+   "title": "建造的完成",
+   "tocNo": "84",
+   "pages": [
+    96
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 140,
+   "vjChords": 39,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 39,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 140,
+     "chords": 5,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 4
+    },
+    {
+     "route": "vector",
+     "notes": 140,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_01.json"
+  },
+  "xuanji/9_02": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_02",
+   "title": "毘努伊勒",
+   "tocNo": "87",
+   "pages": [
+    99
+   ],
+   "basis": "复用源:q/223",
+   "baselineChords": 38,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 169,
+   "vjChords": 33,
+   "align": {
+    "mode": "global",
+    "coverage": 1.006
+   },
+   "mappedChords": 11,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 169,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "scan",
+     "notes": 169,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": false,
+   "reason": "rejected_or_no_gain"
+  },
+  "xuanji/9_03": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_03",
+   "title": "属灵的殿与祭司体系",
+   "tocNo": "90",
+   "pages": [
+    102
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 125,
+   "vjChords": 22,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 22,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 125,
+     "chords": 3,
+     "align": {
+      "mode": "global",
+      "coverage": 1.0
+     },
+     "mapped": 3
+    },
+    {
+     "route": "vector",
+     "notes": 102,
+     "chords": 2,
+     "align": {
+      "mode": "global",
+      "coverage": 0.949
+     },
+     "mapped": 2
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_03.json"
+  },
+  "xuanji/9_04": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_04",
+   "title": "拣选",
+   "tocNo": "102",
+   "pages": [
+    114
+   ],
+   "basis": "复用源:x/028",
+   "baselineChords": 60,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 108,
+   "vjChords": 29,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 72,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 108,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "scan",
+     "notes": 108,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-text",
+    "status": "ok",
+    "notes": 108,
+    "chords": 29
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_04.json"
+  },
+  "xuanji/9_05": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_05",
+   "title": "新约职事成我印记",
+   "tocNo": "101",
+   "pages": [
+    113
+   ],
+   "basis": null,
+   "baselineChords": null,
+   "fullScoreOnly": true,
+   "route": "text",
+   "notes": 164,
+   "vjChords": 40,
+   "align": {
+    "mode": "none",
+    "coverage": 0.0
+   },
+   "mappedChords": 0,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 164,
+     "chords": 4,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 160,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "prev": {
+    "source": "csr-text-fullscore",
+    "status": "ok",
+    "notes": 164,
+    "chords": 40
+   },
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_05.json"
+  },
+  "xuanji/9_07": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_07",
+   "title": "成活祭为神旨意",
+   "tocNo": "92",
+   "pages": [
+    104
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 135,
+   "vjChords": 32,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 32,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 135,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 110,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_07.json"
+  },
+  "xuanji/9_08": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_08",
+   "title": "永远的记念",
+   "tocNo": "79",
+   "pages": [
+    91
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 92,
+   "vjChords": 26,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 26,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 92,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "scan",
+     "notes": 92,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_08.json"
+  },
+  "xuanji/9_09": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_09",
+   "title": "神的活话, 我的至宝",
+   "tocNo": "113",
+   "pages": [
+    126
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 81,
+   "vjChords": 34,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 34,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 81,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "scan",
+     "notes": 81,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_09.json"
+  },
+  "xuanji/9_10": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_10",
+   "title": "敬拜阿爸父神",
+   "tocNo": "104",
+   "pages": [
+    117
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 117,
+   "vjChords": 20,
+   "align": {
+    "mode": "global",
+    "coverage": 1.0
+   },
+   "mappedChords": 20,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 117,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 98,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_10.json"
+  },
+  "xuanji/9_11": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_11",
+   "title": "永作活祭",
+   "tocNo": "82",
+   "pages": [
+    94
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 136,
+   "vjChords": 38,
+   "align": {
+    "mode": "global",
+    "coverage": 1.007
+   },
+   "mappedChords": 38,
+   "alt": [
+    {
+     "route": "vector",
+     "notes": 136,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "scan",
+     "notes": 136,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_11.json"
+  },
+  "xuanji/9_12": {
+   "letter": "xuanji",
+   "book": "唱诗人选辑",
+   "stem": "9_12",
+   "title": "美地",
+   "tocNo": "112",
+   "pages": [
+    125
+   ],
+   "basis": "白版",
+   "baselineChords": 0,
+   "fullScoreOnly": false,
+   "route": "text",
+   "notes": 166,
+   "vjChords": 48,
+   "align": {
+    "mode": "global",
+    "coverage": 1.025
+   },
+   "mappedChords": 48,
+   "alt": [
+    {
+     "route": "scan",
+     "notes": 166,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    },
+    {
+     "route": "vector",
+     "notes": 163,
+     "chords": 0,
+     "align": {
+      "mode": "none",
+      "coverage": 0.0
+     },
+     "mapped": 0
+    }
+   ],
+   "written": true,
+   "reason": "",
+   "file": "resource/jianpu-json/白版-提取/唱诗人选辑/9_12.json"
+  }
+ }
+}
