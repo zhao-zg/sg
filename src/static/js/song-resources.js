@@ -92,6 +92,21 @@
     if (_dbPromise) return _dbPromise;
     _dbPromise = new Promise(function (resolve, reject) {
       if (!win.indexedDB) { reject(new Error('不支持 IndexedDB')); return; }
+      // iOS PWA 上 IndexedDB 可能被其它连接阻塞或挂起：加超时与 onblocked 兜底，
+      // 失败后清空 _dbPromise 允许下次重试，避免调用方（如搜索）永久等待。
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        _dbPromise = null;
+        reject(new Error('IndexedDB 打开超时'));
+      }, 3000);
+      function finish(fn, arg) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(arg);
+      }
       var req = win.indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = function (e) {
         var db = e.target.result;
@@ -105,8 +120,18 @@
           db.createObjectStore(STORE_TEMP);
         }
       };
-      req.onsuccess  = function (e) { resolve(e.target.result); };
-      req.onerror    = function (e) { _dbPromise = null; reject(e.target.error); }; // 允许重试
+      req.onsuccess  = function (e) {
+        var db = e.target.result;
+        if (settled) { try { db.close(); } catch (err) {} return; }
+        // 其它页面/标签页升级数据库时主动让出连接，避免阻塞新版本打开
+        db.onversionchange = function () {
+          try { db.close(); } catch (err) {}
+          _dbPromise = null;
+        };
+        finish(resolve, db);
+      };
+      req.onerror    = function (e) { _dbPromise = null; finish(reject, e.target.error); }; // 允许重试
+      req.onblocked  = function () { _dbPromise = null; finish(reject, new Error('IndexedDB 被其它连接占用')); };
     });
     return _dbPromise;
   }
@@ -114,10 +139,26 @@
   function idbGet(store, key) {
     return openDb().then(function (db) {
       return new Promise(function (resolve, reject) {
-        var tx  = db.transaction(store, 'readonly');
-        var req = tx.objectStore(store).get(key);
-        req.onsuccess = function () { resolve(req.result); };
-        req.onerror   = function () { reject(req.error); };
+        var done = false;
+        var timer = setTimeout(function () {
+          if (done) return;
+          done = true;
+          reject(new Error('IndexedDB 读取超时'));
+        }, 3000);
+        function finish(fn, arg) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          fn(arg);
+        }
+        try {
+          var tx  = db.transaction(store, 'readonly');
+          var req = tx.objectStore(store).get(key);
+          req.onsuccess = function () { finish(resolve, req.result); };
+          req.onerror   = function () { finish(reject, req.error); };
+        } catch (err) {
+          finish(reject, err);
+        }
       });
     });
   }
@@ -4764,7 +4805,7 @@ _buildExportZip(
     if (result.evicted > 0) {
       console.warn('[SongResources] 完整性校验：' + result.evicted + ' 个包数据已丢失，已重置状态');
     }
-  });
+  }).catch(function () {});
 
   // ── 清除全部远程资源（供「清除数据 → 远程资源」方向调用）───────────────────
   // 删除 sg-resources 数据库中所有 store 的数据（files/packs/download-temp），

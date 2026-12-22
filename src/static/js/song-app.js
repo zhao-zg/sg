@@ -598,6 +598,7 @@
   }
 
   function _clearSearchView() {
+    _searchToken++;
     if (_searchInputEl) { _searchInputEl.value = ''; _searchInputEl.blur(); }
     if (_searchResultsEl) _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）或歌词关键词</div>';
   }
@@ -727,16 +728,19 @@
     if (catCache[catMeta.name]) return Promise.resolve(catCache[catMeta.name]);
     // 优先从 IDB 读取（combined 包安装后存于此）
     if (window.SongResources && window.SongResources.resolveSongData) {
-      return window.SongResources.resolveSongData(catMeta.name).then(function (data) {
-        if (data) {
-          // resolveSongData 返回的是数组，需包装成 {songs:[...]} 供 renderCatList 使用
-          var cat = Array.isArray(data) ? { name: catMeta.name, songs: data } : data;
-          catCache[catMeta.name] = cat; return cat;
-        }
-        return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
-          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-          .then(function (d) { catCache[catMeta.name] = d; return d; });
-      });
+      // IDB 在 iOS PWA 上可能被其它连接阻塞/挂起，加超时兜底，超时后回退到网络
+      return _withTimeout(window.SongResources.resolveSongData(catMeta.name), 2500, '读取分类')
+        .catch(function () { return null; })
+        .then(function (data) {
+          if (data) {
+            // resolveSongData 返回的是数组，需包装成 {songs:[...]} 供 renderCatList 使用
+            var cat = Array.isArray(data) ? { name: catMeta.name, songs: data } : data;
+            catCache[catMeta.name] = cat; return cat;
+          }
+          return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+            .then(function (d) { catCache[catMeta.name] = d; return d; });
+        });
     }
     return fetch('songs/' + encodeURIComponent(catMeta.name) + '.json')
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -767,7 +771,8 @@
     if (!songsData) return Promise.resolve();
     var pending = songsData.categories.filter(function (c) { return !catCache[c.name]; });
     return Promise.all(pending.map(function (c) {
-      return loadCat(c).catch(function (e) {
+      // 单个分类加载加超时，避免某个分类挂起导致整次搜索永远不出结果
+      return _withTimeout(loadCat(c), 3000, '加载分类').catch(function (e) {
         console.warn('[SongApp] 分类加载失败（已跳过）:', c.name, e && e.message);
       });
     }));
@@ -4759,6 +4764,8 @@
 
     document.getElementById('sgSearchViewBack').addEventListener('click', closeSearchOverlay);
     _searchInputEl.addEventListener('input', function () { onSearchInput(_searchInputEl.value.trim()); });
+    // iOS Safari 原生清除按钮（×）可能只触发 search 事件，补一个监听兜底
+    _searchInputEl.addEventListener('search', function () { onSearchInput(_searchInputEl.value.trim()); });
     _searchInputEl.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSearchOverlay(); });
     // 软键盘弹出时确保搜索结果不被遮住（visualViewport 在键盘弹出时高度缩小）
     if (window.visualViewport) {
@@ -4833,6 +4840,11 @@
     _restoreCancelled = true; // 用户手动搜索，取消静默恢复
     var toc = document.getElementById('tocOverlay');
     if (!toc) return;
+    // 已在搜索视图时只聚焦输入框，避免重复入栈
+    if (toc.classList.contains('search-open')) {
+      if (_searchInputEl) _searchInputEl.focus();
+      return;
+    }
     // 确保 tocOverlay 已打开
     if (!toc.classList.contains('open')) openTocOverlay();
     // 若当前在 catView 层，先退出（不压 backStack，直接切换视图）
@@ -4842,7 +4854,15 @@
     if (_searchInputEl && !_searchInputEl.value.trim()) _renderSearchHistory();
     // iOS PWA 要求 focus() 必须在用户手势的同步上下文中调用，否则键盘不弹出
     // display 切换是同步的，无须延迟
-    if (_searchInputEl) _searchInputEl.focus();
+    if (_searchInputEl) {
+      _searchInputEl.focus();
+      // 某些 iOS 版本在 display 刚切换的同一帧内 focus 不生效，下一帧补一次（仅在未聚焦时）
+      setTimeout(function () {
+        if (_searchInputEl && document.activeElement !== _searchInputEl && toc.classList.contains('search-open')) {
+          _searchInputEl.focus();
+        }
+      }, 50);
+    }
     if (window.CX && window.CX.backStack) window.CX.backStack.push(closeSearchOverlay);
   }
 
@@ -4851,17 +4871,32 @@
     if (!toc || !toc.classList.contains('search-open')) return;
     toc.classList.remove('search-open');
     if (_searchResultsEl) _searchResultsEl.style.paddingBottom = '';
+    clearTimeout(_searchTimer);
+    _searchToken++;
     _clearSearchView();
     if (window.CX && window.CX.backStack) window.CX.backStack.pop();
   }
 
   var _searchTimer = null;
+  var _searchToken = 0;
   function onSearchInput(q) {
     clearTimeout(_searchTimer);
     if (!q) { _renderSearchHistory(); return; }
+    var token = ++_searchToken;
+    // 先用已缓存的分类立即出结果，避免等待全量加载时界面空白
+    var cached = searchSongs(q);
+    if (cached.length) {
+      renderSearchResults(cached, q);
+    } else if (_searchResultsEl) {
+      _searchResultsEl.innerHTML = '<div class="sg-search-hint">搜索中…</div>';
+    }
     _searchTimer = setTimeout(function () {
-      // 若有未加载的分类，先全量加载再搜
+      // 若有未加载的分类，先全量加载再搜（loadAllCats 内部已对每个分类加超时）
       loadAllCats().then(function () {
+        if (token !== _searchToken) return; // 已有新的输入，丢弃过期结果
+        renderSearchResults(searchSongs(q), q);
+      }).catch(function () {
+        if (token !== _searchToken) return;
         renderSearchResults(searchSongs(q), q);
       });
     }, 200);
