@@ -82,7 +82,7 @@ test('居中排版样式：页面可垂直居中，但谱面行始终左对齐�
   assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*overflow-x:auto/);
 });
 
-test('收尾短行居中：仅整首曲末系统单视觉行且内容 ≤ 行宽一半时加 jp-row-center；变窄/长末行不居中', () => {
+test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持左对齐；折行模式仅收尾短行居中', () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>',
     { runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window;
@@ -111,31 +111,39 @@ test('收尾短行居中：仅整首曲末系统单视觉行且内容 ≤ 行宽
 
   win.eval(fs.readFileSync(RENDERER, 'utf8'));
   const shortData = loadSong('e/1038');
+  // 默认原谱整行：每个系统独占一行，未超宽的行（标签槽 + 谱行）全部整体居中
   const h1 = win.CXJianpu.render(host, shortData, { chordMode: 'full' });
   const root = host.querySelector('.jp-score');
   const lines = Array.from(root.querySelectorAll('.jp-line'));
   assert.ok(lines.length >= 2);
-  const lastLine = lines[lines.length - 1];
-  const lastRow = lastLine.parentNode;
-  assert.ok(lastLine.children.length * CHILD_W <= 400 * 0.5, 'e/1038 末系统应为短行');
-  assert.ok(lastRow.classList.contains('jp-row-center'), '末系统短行应整体居中');
-  for (let i = 0; i < lines.length - 1; i++) {
-    assert.ok(!lines[i].parentNode.classList.contains('jp-row-center'), '非末系统谱行保持左对齐');
-  }
-  assert.ok(lastLine.children.length >= 1);
-  // 行宽变窄后内容不再算短：居中自动取消
+  lines.forEach((ln, i) => {
+    const contentW = ln.children.length * CHILD_W;
+    assert.ok(contentW <= lineW, `e/1038 第 ${i + 1} 行应未超宽`);
+    assert.ok(ln.parentNode.classList.contains('jp-row-center'), `原谱整行第 ${i + 1} 行应整体居中`);
+  });
+  // 行宽变窄后，只有内容不超过可用宽度的行仍居中，超宽行保持左对齐
   lineW = CHILD_W * 1.5;
   win.dispatchEvent(new win.Event('resize'));
-  assert.ok(!lastRow.classList.contains('jp-row-center'), '变窄后不再符合短行条件应取消居中');
+  lines.forEach((ln, i) => {
+    const fits = ln.children.length * CHILD_W <= lineW + 0.5;
+    assert.equal(ln.parentNode.classList.contains('jp-row-center'), fits,
+      `变窄后第 ${i + 1} 行居中状态应与是否超宽一致`);
+  });
   h1.destroy();
 
-  // 末系统本身很长：从不居中（d/608 末系统含多个小节）
+  // 自动折行模式：仅末系统单视觉行且内容 ≤ 行宽一半时居中；其余行保持左对齐
   lineW = 400;
-  const longData = loadSong('d/608');
-  const h2 = win.CXJianpu.render(host, longData, { chordMode: 'full' });
-  const longLine = Array.from(host.querySelectorAll('.jp-line')).pop();
-  assert.ok(longLine.children.length * CHILD_W > 400 * 0.5, 'd/608 末系统应超过行宽一半');
-  assert.equal(host.querySelectorAll('.jp-row-center').length, 0, '长末行不应居中');
+  const h2 = win.CXJianpu.render(host, shortData, { chordMode: 'full', layout: 'wrap' });
+  const wrapLines = Array.from(host.querySelectorAll('.jp-line'));
+  const lastLine = wrapLines[wrapLines.length - 1];
+  assert.ok(lastLine.parentNode.classList.contains('jp-row-center'), '折行模式末系统短行应居中');
+  for (let i = 0; i < wrapLines.length - 1; i++) {
+    assert.ok(!wrapLines[i].parentNode.classList.contains('jp-row-center'), '折行模式非末行保持左对齐');
+  }
+  // 行宽变窄后末行不再算短行：居中自动取消
+  lineW = CHILD_W * 1.5;
+  win.dispatchEvent(new win.Event('resize'));
+  assert.ok(!lastLine.parentNode.classList.contains('jp-row-center'), '短行条件不满足后应取消居中');
   h2.destroy();
 });
 

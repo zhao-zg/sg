@@ -202,3 +202,29 @@ test('简谱页面交互：页头胶囊打开显示面板（排列/和弦/字号
   assert.match(app, /_jpSkeletonHtml\(\)/);
   assert.match(app, /_jpBindSlotScroll\(slot\)/);
 });
+
+test('同一音符下的多字歌词：音符格按字数加宽并保留完整歌词（q/007、q/015）', () => {
+  const { doc } = renderSong(loadSong('q/007'));
+  const wide = Array.from(doc.querySelectorAll('.jp-n.jp-n-wide'));
+  assert.ok(wide.length > 0, 'q/007 应有多个歌词字落在同一音符上的音符格');
+  const zhu = wide.find((n) => {
+    const s = n.querySelector('.jp-syl');
+    return s && s.textContent === '主已';
+  });
+  assert.ok(zhu, '多字歌词须合并为一个不换行歌词居中显示，而不是重叠');
+  assert.equal(zhu.style.getPropertyValue('--jp-sn'), '2');
+  // b/122：多字格上方的和弦/高音点跟随加宽后的格子中心
+  const b122 = renderSong(loadSong('b/122'), { chordSource: 'print' }).doc;
+  const lai = Array.from(b122.querySelectorAll('.jp-n.jp-n-wide')).find((n) => {
+    const s = n.querySelector('.jp-syl');
+    return s && s.textContent === '是祂';
+  });
+  assert.ok(lai, 'b/122 应有「是祂」多字格');
+  assert.ok(lai.querySelector('.jp-ch'), '多字格上方的和弦仍应保留');
+  const css = fs.readFileSync(CSS_SRC, 'utf8');
+  assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(1\.45em \* var\(--jp-k,1\)\),calc\(1\.06em \* var\(--jp-sn,0\)\)\)/, '多字格按字数加宽最小宽度');
+  assert.match(css, /\.jp-n-wide \.jp-und\{width:calc\(1\.45em \* var\(--jp-k,1\)\)\}/, '多字格减时线仍只覆盖音符');
+  assert.match(css, /\.jp-n-wide \.jp-abv,\.jp-n-wide \.jp-oct-hi\{left:calc\(\.53em \* var\(--jp-sn,0\)\)\}/, '多字格的和弦/高音点居中到加宽后的格子');
+  assert.match(css, /\.jp-syl\{[^}]*width:auto[^}]*white-space:nowrap/, '歌词不再固定窄宽裁切/重叠');
+  assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*padding:1\.75em 10px \.4em;margin-top:-1\.75em/, '横滑行上方留出和弦批注带，避免和弦被 overflow 裁掉');
+});

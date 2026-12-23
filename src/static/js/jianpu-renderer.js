@@ -498,6 +498,15 @@
     var n = (note && typeof note.n === 'number') ? note.n : 0;
     var o = (note && note.o) || 0;
     var rest = n === 0;
+    // 同一音符下可能挤了多个歌词字（多节歌词合并/对位偏移）：格子按字数加宽，
+    // 上方和弦/高音点改到加宽后的格子中心（即数字正上方），避免字重叠
+    var baseN = 1 + ((note && note.hold) ? note.hold : 0);
+    var sylN = sylChars ? sylChars.length : 0;
+    var wide = sylN > baseN;
+    if (wide) {
+      wrap.className += ' jp-n-wide';
+      wrap.style.setProperty('--jp-sn', String(sylN));
+    }
 
     // 上方标注（和弦 / 停留号 / 房子号）——绝对定位，不参与行高
     var hasAbv = chord || (note && note.mk && note.mk.length);
@@ -1075,15 +1084,38 @@
       return rows;
     }
 
+    /** 谱行可用宽度：行宽减去左侧标签槽。已加 jp-row-center 的 .jp-line 会收缩到
+     *  内容宽度，不能用它自己的 clientWidth 判断是否超宽/是否短行，须统一用此值。 */
+    function rowAvailWidth(row, line) {
+      var rw = (row && row.clientWidth) || 0;
+      if (rw > 0) {
+        var lb = row.querySelector ? row.querySelector('.jp-line-label') : null;
+        var lw = lb ? (lb.offsetWidth || 0) : 0;
+        return lw > 0 ? Math.max(0, rw - lw) : rw;
+      }
+      return line ? (line.clientWidth || 0) : 0;
+    }
+
+    /** 谱行内容实际宽度（首子项左缘到末子项右缘） */
+    function lineContentWidth(line) {
+      var kids = line && line.children;
+      if (!kids || !kids.length) return 0;
+      var first = kids[0], last = kids[kids.length - 1];
+      if (!first.getBoundingClientRect || !last.getBoundingClientRect) return 0;
+      var fr = first.getBoundingClientRect(), lr = last.getBoundingClientRect();
+      return lr.right - fr.left;
+    }
+
     /** 原谱整行排列：一个系统固定一行（不折行），超宽时先收紧 --jp-k，
      *  再整行等比缩小字号（--jp-fs 写到 .jp-line 上，子元素 em 随之缩放）；
      *  目标字号低于 MIN_LINE_FS 时不再压字，改为该行横向可滑（.jp-line-scroll）。 */
     var MIN_LINE_FS = 12;
     function fitOriginal(lines) {
-      // 1) 批量读宽度，筛出超宽行
+      // 1) 批量读宽度，筛出超宽行（用行的可用宽度，居中收缩后也能正确判定）
       var over = [];
       for (var i = 0; i < lines.length; i++) {
-        var ln = lines[i], lw = ln.clientWidth;
+        var ln = lines[i];
+        var lw = ln.clientWidth ? (rowAvailWidth(ln.parentNode, ln) || ln.clientWidth) : 0;
         if (lw && ln.scrollWidth > lw + 0.5) over.push({ line: ln, w: lw });
       }
       if (!over.length) return false;
@@ -1189,7 +1221,7 @@
 
 /** 内容不足一屏（一页）时整页垂直居中：padding-top 补偿（同 PDF 视图的块级居中方案，
      *  避免 flex auto margin 在旧 Safari 滚动容器上的负边距问题）。
-     *  谱面行始终左对齐（折行时居中会参差），只按内容高度决定是否加 jp-page-center。 */
+     *  只按内容高度决定是否加 jp-page-center；水平居中由 syncRowCenter 按行处理。 */
     function syncPageCenter() {
       if (destroyed) return;
       var cw = container.clientWidth || 0;
@@ -1218,47 +1250,59 @@
       }
     }
 
-    /** 收尾短行：只针对整首曲最后一个系统。若它只占一个视觉行、未被转为横滑、
-     *  且内容宽度不超过行宽一半，则给它的 .jp-row 加 jp-row-center——
-     *  标签槽与谱行作为整体水平居中，像结束句落款；其余谱行一律左对齐。
+    /** 谱行居中：
+     *  - original（原谱整行，默认）：每个系统独占一行，内容未超宽（含整行缩放后）的非横滑行
+     *    一律给 .jp-row 加 jp-row-center——左侧标签槽与谱行作为整体水平居中，不再左对齐留大片空白；
+     *    超宽横滑行保持左对齐。
+     *  - wrap（自动折行）：仅整首曲末系统单视觉行且内容宽度 ≤ 行宽一半时居中（收尾短行落款），
+     *    其余行保持左对齐，避免折行参差。
      *  返回是否改动了布局（行位置变化后需重画覆盖层）。 */
     var TAIL_CENTER_MAX_RATIO = 0.5;
-    var tailCenterRow = null;
-    function syncTailCenter() {
+    var centeredRows = [];
+    function syncRowCenter() {
       if (destroyed) return false;
       var allLines = root.querySelectorAll('.jp-line');
-      var line = null;
-      for (var i = allLines.length - 1; i >= 0; i--) {
-        if (allLines[i].children && allLines[i].children.length) { line = allLines[i]; break; }
-      }
-      var row = (line && line.parentNode && line.parentNode.className &&
-                 (' ' + line.parentNode.className + ' ').indexOf(' jp-row ') >= 0) ? line.parentNode : null;
-      var want = false;
-      if (line && row && line.clientWidth > 0 && !line.classList.contains('jp-line-scroll')) {
-        if (lineRowsInfo(line).length <= 1) {
-          var kids = line.children;
-          var first = kids[0], last = kids[kids.length - 1];
-          var contentW = 0;
-          if (first && last && first.getBoundingClientRect && last.getBoundingClientRect) {
-            var fr = first.getBoundingClientRect(), lr = last.getBoundingClientRect();
-            contentW = lr.right - fr.left;
-          }
-          if (contentW > 0 && contentW <= line.clientWidth * TAIL_CENTER_MAX_RATIO) want = true;
+      var want = [];
+      if (layout === 'original') {
+        for (var i = 0; i < allLines.length; i++) {
+          var ln = allLines[i];
+          if (!ln.children || !ln.children.length) continue;
+          if (ln.classList && ln.classList.contains('jp-line-scroll')) continue;
+          var rw = ln.parentNode;
+          if (!rw || !rw.className || (' ' + rw.className + ' ').indexOf(' jp-row ') < 0) continue;
+          var aw = rowAvailWidth(rw, ln);
+          if (!aw) continue;
+          var cw = lineContentWidth(ln);
+          if (cw > 0 && cw <= aw + 0.5) want.push(rw);
+        }
+      } else {
+        var line = null;
+        for (var li = allLines.length - 1; li >= 0; li--) {
+          if (allLines[li].children && allLines[li].children.length) { line = allLines[li]; break; }
+        }
+        var row = (line && line.parentNode && line.parentNode.className &&
+                   (' ' + line.parentNode.className + ' ').indexOf(' jp-row ') >= 0) ? line.parentNode : null;
+        if (line && row && !line.classList.contains('jp-line-scroll') &&
+            lineRowsInfo(line).length <= 1) {
+          var aw2 = rowAvailWidth(row, line);
+          var cw2 = lineContentWidth(line);
+          if (aw2 > 0 && cw2 > 0 && cw2 <= aw2 * TAIL_CENTER_MAX_RATIO) want.push(row);
         }
       }
       var changed = false;
-      if (tailCenterRow && tailCenterRow !== (want ? row : null)) {
-        tailCenterRow.classList.remove('jp-row-center');
-        changed = true;
-        tailCenterRow = null;
-      }
-      if (want) {
-        if (!row.classList.contains('jp-row-center')) {
-          row.classList.add('jp-row-center');
+      for (var p = 0; p < centeredRows.length; p++) {
+        if (want.indexOf(centeredRows[p]) < 0) {
+          centeredRows[p].classList.remove('jp-row-center');
           changed = true;
         }
-        tailCenterRow = row;
       }
+      for (var w = 0; w < want.length; w++) {
+        if (!want[w].classList.contains('jp-row-center')) {
+          want[w].classList.add('jp-row-center');
+          changed = true;
+        }
+      }
+      centeredRows = want;
       return changed;
     }
 
@@ -1275,7 +1319,7 @@
     }
     function onResize() {
       var changed = fitAll(false);
-      if (syncTailCenter()) changed = true; // 末系统短行居中开关变化也会移动行内音符
+      if (syncRowCenter()) changed = true; // 谱行居中开关变化会移动行内音符，需重画覆盖层
       syncPageCenter();
       if (changed) scheduleDraw(); // 仅行宽/字号变化时覆盖层几何才变化；高度变化不用重画
     }
@@ -1288,13 +1332,13 @@
       win.addEventListener('resize', onResize);
     }
     fitAll(true);
-    syncTailCenter();
+    syncRowCenter();
     syncPageCenter();
     scheduleDraw();
 
     return {
       el: root,
-      refresh: function () { syncTailCenter(); syncPageCenter(); drawAll(); },
+      refresh: function () { syncRowCenter(); syncPageCenter(); drawAll(); },
       destroy: function () {
         if (destroyed) return;
         destroyed = true;
@@ -1332,3 +1376,4 @@
     buildCapoCtx: buildCapoCtx
   };
 })();
+
