@@ -63,6 +63,7 @@ sg/
 | Song index scan | `tools/scan-songs.js` | Reads PDFs in `resource/` |
 | Hymn metadata merge | `tools/merge-hymn-info.js` | Merges `resource/raw/*.txt` |
 | Resource pack creation | `tools/pack-resources.js` | Creates .zip packs in `cdn-dist/` |
+| Lyric-based same-song matching | `tools/match-lyrics.py` | 按歌词（不按歌名）跨本匹配同一首诗歌：缺失简谱曲 → 整份复用（`_reuse.json`）；无和弦曲 → 歌词 + 旋律音高对齐验证后借和弦（`_chord_ref.json`） |
 | Resource pack direct upload | `tools/upload-pages.js` | Uploads `resource/` to Cloudflare Pages |
 | R2 CDN upload | `tools/upload-r2.js` | AWS SDK S3-compat upload |
 | White PDF splitter | `tools/split_white_pdfs.py` | Splits `resource/white/*.pdf` → per-song PDFs |

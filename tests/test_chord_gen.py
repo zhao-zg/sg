@@ -422,7 +422,7 @@ class TestPackedData(unittest.TestCase):
         cls.all = list(CG._iter_songs(cls.packs))
 
     def test_all_songs_have_generated_chords_and_valid_fields(self):
-        self.assertEqual(len(self.all), 2425)
+        self.assertEqual(len(self.all), 2428)
         self.assertEqual(CG.check_all(self.packs), [])
         for L, stem, song in self.all:
             self.assertIsInstance(song.get('chordGen'), dict, L + '/' + stem)
@@ -444,8 +444,8 @@ class TestPackedData(unittest.TestCase):
         self.assertIn('scan', q139['chordInfo']['tags'])
         self.assertIn('partial', q139['chordInfo']['tags'])
         self.assertIn('sparse', q139['chordInfo']['suspect'])
-        # 无原谱和弦 → src=[] 且有生成事件
-        b1 = self.packs['biye']['001']
+        # 无原谱和弦 → src=[] 且有生成事件（q/191 未匹配到带和弦同曲，仍走生成兜底）
+        b1 = self.packs['q']['191']
         self.assertEqual(b1['chordInfo']['src'], [])
         self.assertEqual(b1['chordGen']['keySrc'], 'meta')
         self.assertGreater(sum(len(CG.parse_gen_events(x)) for x in b1['chordGen']['s']), 0)

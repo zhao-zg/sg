@@ -139,24 +139,24 @@ async function openCatAndSong(page, catName, pathSuffix) {
     if (await page.locator('#sgMoreClose').isVisible().catch(()=>false)) await page.locator('#sgMoreClose').click();
     await page.waitForTimeout(300);
 
-    // ── 3. biye/001 无原谱 → 生成保底 ──
-    await openCatAndSong(page, '毕业诗歌', '/001.pdf');
+    // ── 3. biye/059 无原谱 → 生成保底 ──
+    await openCatAndSong(page, '毕业诗歌', '/059.pdf');
     await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="gen"]', { timeout: 8000 });
     chip = (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim();
-    assert('biye/001 无原谱：自动生成 + 胶囊「生成和弦」', chip === '生成和弦', 'chip=' + chip);
-    assert('biye/001 生成和弦已渲染', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-ch').count()) > 0);
+    assert('biye/059 无原谱：自动生成 + 胶囊「生成和弦」', chip === '生成和弦', 'chip=' + chip);
+    assert('biye/059 生成和弦已渲染', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-ch').count()) > 0);
     await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').click();
     await page.waitForSelector('#sgJpChordSrcNote', { timeout: 5000 });
     note = await page.locator('#sgJpChordSrcNote').innerText();
-    assert('biye/001 面板说明含无原谱保底文案', note.includes('本曲原谱未印和弦') && note.includes('仅供参考'), note.slice(0, 100));
+    assert('biye/059 面板说明含无原谱保底文案', note.includes('本曲原谱未印和弦') && note.includes('仅供参考'), note.slice(0, 100));
     await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="print"]').click();
     await page.waitForTimeout(400);
-    assert('biye/001 强制原谱：无原谱时回退生成', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score').getAttribute('data-chord-src')) === 'gen');
+    assert('biye/059 强制原谱：无原谱时回退生成', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score').getAttribute('data-chord-src')) === 'gen');
     await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="auto"]').click();
     await page.waitForTimeout(300);
     await page.locator('#sgJpSetClose').click();
     await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(__dirname, '..', '.temp', 'ui_gen_biye001.png') });
+    await page.screenshot({ path: path.join(__dirname, '..', '.temp', 'ui_gen_biye059.png') });
 
     // ── 4. xuanji/12_05 可疑原谱 → 自动生成保底 + 可看原谱 ──
     await openCatAndSong(page, '唱诗人选辑', '/12_05.pdf');

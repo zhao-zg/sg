@@ -441,6 +441,18 @@ def reuse_map():
     return _REUSE_CACHE
 
 
+_CHORD_REF_CACHE = None
+def chord_ref_map():
+    """同曲借和弦表（按歌词匹配同曲 + 音高对齐验证）：
+    {'目标 letter/stem': '源 letter/stem'}（resource/jianpu-json/_chord_ref.json，
+    由 tools/match-lyrics.py --apply 生成；仅对无原谱和弦的曲目生效）。"""
+    global _CHORD_REF_CACHE
+    if _CHORD_REF_CACHE is None:
+        p = SRC / '_chord_ref.json'
+        _CHORD_REF_CACHE = load_json(p) if p.exists() else {}
+    return _CHORD_REF_CACHE
+
+
 def entry_stems(book):
     p = SONGS_DIR / (book + '.json')
     stems = []
@@ -1784,6 +1796,50 @@ def main():
             break
     for letter, tstem, ref in pending:
         print('  ⚠ 延迟复用源缺失：%s/%s <- %s' % (LETTER_MAP[letter], tstem, ref))
+
+    # 同曲借和弦（歌词匹配）：无原谱和弦的曲目按歌词匹配到同曲带和弦版本
+    # （_chord_ref.json，由 tools/match-lyrics.py 生成并经旋律音高流对齐验证），
+    # 借入其和弦；与「同调借和弦」共用 tune-ref 来源标签，并继承源曲来源集合。
+    n_chord_ref = 0
+    for tkey, ref in sorted(chord_ref_map().items()):
+        if '/' not in tkey or '/' not in (ref or ''):
+            continue
+        tl, ts = tkey.split('/', 1)
+        sl, ss = ref.split('/', 1)
+        tgt = BUILT_PACKS.get(tl, {}).get(ts)
+        src = BUILT_PACKS.get(sl, {}).get(ss)
+        if not tgt or not src:
+            continue
+        tsys = tgt.get('systems') or []
+        rsys = src.get('systems') or []
+        if not any(s.get('notes') for s in tsys) or not any(s.get('chords') for s in rsys):
+            continue
+        if any(s.get('chords') for s in tsys):
+            continue  # 已有原谱和弦：不覆盖
+        work = copy.deepcopy(tsys)
+        res = apply_vector_chords(work, rsys)
+        supplement_chords_from_white(work, rsys)
+        fill_empty_chord_systems(work)
+        cov = float(res.get('coverage') or 0.0)
+        mapped = sum(len(s.get('chords') or []) for s in work)
+        if cov < 0.85 or mapped < 4:
+            continue
+        tgt['systems'] = work
+        t_rec = PROVS.get((tl, ts))
+        if not t_rec:
+            t_rec = {'prov': ChordProv([], 'tune-ref'), 'low_voice': [], 'extra_src': set()}
+        t_rec['prov'].sync(work, 'tune-ref')
+        t_rec['prov'].fill_inherit(work)
+        src_trc = PROVS.get((sl, ss))
+        if src_trc:
+            if src_trc.get('prov'):
+                t_rec['extra_src'] |= set(src_trc['prov'].src_list())
+            t_rec['extra_src'] |= set(src_trc.get('extra_src') or set())
+            t_rec['extra_src'].discard('tune-ref')
+        PROVS[(tl, ts)] = t_rec
+        n_chord_ref += 1
+    if n_chord_ref:
+        print('        同曲借和弦（歌词匹配）%d 曲（来自 _chord_ref.json）' % n_chord_ref)
 
     # 后处理：脚本生成和弦 + 来源/标识/疑似信息（chord_gen.attach_all）
     sys.path.insert(0, str(ROOT / 'tools'))

@@ -49,13 +49,13 @@ test('和弦档位胶囊文案随档位变化；无原谱曲目自动显示生�
   assert.equal(renderSong(data, { chordMode: 'off' }).doc.querySelector('.jp-chord-note').textContent, '已隐藏和弦');
   const capo = renderSong(data, { chordMode: 'capo' }).doc.querySelector('.jp-chord-note');
   assert.match(capo.textContent, /^变调夹\d+品 · [CG]调指法$/);
-  // biye/001 原谱无和弦 → auto 走脚本生成和弦保底，胶囊显示「生成和弦」
-  const gen = renderSong(loadSong('biye/001'));
+  // biye/059 原谱无和弦（未匹配到带和弦同曲）→ auto 走脚本生成和弦保底，胶囊显示「生成和弦」
+  const gen = renderSong(loadSong('biye/059'));
   const genChip = gen.doc.querySelector('.jp-chord-note');
   assert.ok(genChip, '无原谱和弦曲目应显示生成和弦胶囊');
   assert.equal(genChip.textContent, '生成和弦');
   assert.equal(gen.doc.querySelector('.jp-score').getAttribute('data-chord-src'), 'gen');
-  assert.equal(renderSong(loadSong('biye/001'), { chordMode: 'off' }).doc.querySelector('.jp-chord-note').textContent, '已隐藏和弦');
+  assert.equal(renderSong(loadSong('biye/059'), { chordMode: 'off' }).doc.querySelector('.jp-chord-note').textContent, '已隐藏和弦');
   assert.ok(gen.doc.querySelectorAll('.jp-head-part').length >= 1);
 });
 

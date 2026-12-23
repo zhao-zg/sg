@@ -334,5 +334,40 @@ class TestTuneRefSongs(unittest.TestCase):
             self.assertTrue(all(s.get('chords') for s in ss), stem)
 
 
+class TestLyricMatch(unittest.TestCase):
+    """tools/match-lyrics.py 歌词匹配（不用歌名）产物与借和弦回归。"""
+
+    def test_复用映射包含歌词匹配补入曲目(self):
+        reuse = json.loads((PACK.SRC / '_reuse.json').read_text(encoding='utf-8'))
+        for stem in ('042', '059', '064'):
+            self.assertIn(stem, reuse['毕业诗歌'])
+            j = load_pack('biye', stem)
+            self.assertTrue([s for s in j.get('systems') or [] if s.get('notes')], stem)
+
+    def test_歌词匹配借和弦曲目(self):
+        ref_p = PACK.SRC / '_chord_ref.json'
+        if not ref_p.exists():
+            self.skipTest('无 _chord_ref.json')
+        refs = json.loads(ref_p.read_text(encoding='utf-8'))
+        self.assertGreater(len(refs), 0)
+        for tkey, ref in refs.items():
+            tl, ts = tkey.split('/', 1)
+            sl, ss = ref.split('/', 1)
+            self.assertIn(sl, PACK.LETTER_MAP)
+            j = load_pack(tl, ts)
+            src = load_pack(sl, ss)
+            ss_t = [s for s in j.get('systems') or [] if s.get('notes')]
+            self.assertTrue(any(s.get('chords') for s in ss_t), tkey)
+            self.assertTrue(any(s.get('chords') for s in src.get('systems') or []), ref)
+            self.assertIn('tune-ref', j['chordInfo']['src'], tkey)
+            self.assertEqual(j['chordInfo']['suspect'], [], tkey)
+
+    def test_同曲借和弦不覆盖已有和弦(self):
+        # q/003 已有原谱和弦（vj 来源），不在借和弦目标内
+        refs = json.loads((PACK.SRC / '_chord_ref.json').read_text(encoding='utf-8'))
+        self.assertNotIn('q/003', refs)
+        self.assertNotIn('d/001', refs)
+
+
 if __name__ == '__main__':
     unittest.main()

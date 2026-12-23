@@ -166,7 +166,7 @@ test('渲染：扫描页标识与无原谱保底', () => {
   assert.equal(sd.querySelector('.jp-score').getAttribute('data-chord-src'), 'print');
   assert.equal(sd.querySelector('.jp-chord-note').textContent, '原谱和弦 · 扫描页识别');
 
-  const np = loadSong('biye/001'); // 无原谱和弦
+  const np = loadSong('biye/059'); // 无原谱和弦
   assert.equal(J.printedHasChords(np), false);
   assert.equal(J.hasGenChords(np), true);
   const nd = renderSong(np).doc;
@@ -211,7 +211,7 @@ test('song-app 接入了和弦来源偏好、面板控件与渲染参数', () =>
 });
 
 test('渲染：生成和弦下 easy/capo/off 档位照常生效', () => {
-  const data = loadSong('biye/001');
+  const data = loadSong('biye/059');
   const easy = renderSong(data, { chordMode: 'easy' }).doc;
   assert.equal(easy.querySelector('.jp-chord-note').textContent, '生成·简化和弦');
   for (const t of chordTexts(easy)) assert.match(t, /^[A-G][#b]?m?$/);
