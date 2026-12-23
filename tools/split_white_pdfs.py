@@ -30,6 +30,9 @@ RAW_DIR   = ROOT / 'resource' / 'raw'
 WHITE_DIR = ROOT / 'resource' / 'white'
 SPLIT_DIR = WHITE_DIR / 'split'
 
+# 单首最多合并的页数（防止异常页码跨度把附录/空白页卷进来）
+MAX_PAGES = 6
+
 # 前缀 → 白版大 PDF 文件名（letter）
 PREFIX_MAP = {
     'D': 'd',
@@ -81,6 +84,17 @@ def parse_raw_files():
     return tasks
 
 
+def _is_blank_page(page):
+    """判断页面是否完全空白（无文字、无矢量、无图片）。"""
+    if page.get_text().strip():
+        return False
+    if page.get_drawings():
+        return False
+    if page.get_images(full=True):
+        return False
+    return True
+
+
 def main():
     # ── 1. 从 raw/*.txt 收集切割任务 ─────────────────────────────────────────
     tasks = parse_raw_files()
@@ -112,20 +126,52 @@ def main():
         page_count = doc.page_count
 
         done = skip = 0
-        for name, white_page in sorted(entries):
+        # 按白版页码排序，便于用下一首的起始页推断本首的续页范围
+        # 去重：同一首歌（含 148/148-2 这类同页附歌）解析出相同输出名与页码时只保留一条
+        seen = set()
+        uniq_entries = []
+        for name, wp in sorted(entries, key=lambda x: (x[1], x[0])):
+            if (name, wp) in seen:
+                continue
+            seen.add((name, wp))
+            uniq_entries.append((name, wp))
+        entries_sorted = uniq_entries
+        # 所有起始页，用于查找“严格大于当前页”的下一首起始页
+        page_starts = sorted({wp for _, wp in entries_sorted})
+        for idx, (name, white_page) in enumerate(entries_sorted):
             out_path = out_dir / f'{name}.pdf'
 
-            if out_path.exists():
-                skip += 1
+            # 本页范围：从 white_page 到下一个严格更大的起始页前一页；末首只取 1 页
+            later = [p for p in page_starts if p > white_page]
+            next_page = later[0] if later else white_page + 1
+            end_page = min(next_page - 1, white_page + MAX_PAGES - 1)
+
+            page_indices = []
+            for p in range(white_page - 1, end_page):
+                if p < 0 or p >= page_count:
+                    continue
+                if _is_blank_page(doc[p]):
+                    continue
+                page_indices.append(p)
+            if not page_indices:
+                print(f'  ⚠ 页码越界或空白：{letter}.pdf 第{white_page}页（共{page_count}页），跳过 name={name}')
                 continue
 
-            page_idx = white_page - 1  # 0-indexed
-            if page_idx < 0 or page_idx >= page_count:
-                print(f'  ⚠ 页码越界：{letter}.pdf 第{white_page}页（共{page_count}页），跳过 name={name}')
-                continue
+            # 已存在且页数一致则跳过；页数不足（旧版只切首页）则覆盖补齐续页
+            if out_path.exists():
+                try:
+                    old_doc = fitz.open(str(out_path))
+                    old_pages = old_doc.page_count
+                    old_doc.close()
+                except Exception:
+                    old_pages = -1
+                if old_pages == len(page_indices):
+                    skip += 1
+                    continue
 
             out_doc = fitz.open()
-            out_doc.insert_pdf(doc, from_page=page_idx, to_page=page_idx)
+            for p in page_indices:
+                out_doc.insert_pdf(doc, from_page=p, to_page=p)
             out_doc.save(str(out_path), deflate=True, garbage=4)
             out_doc.close()
             done += 1
@@ -140,4 +186,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

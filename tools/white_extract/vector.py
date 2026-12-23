@@ -548,10 +548,10 @@ def anchor_token_items(tokens, notes, unit_h):
     return out
 
 
-def extract_page(pdf_path):
+def extract_page(pdf_path, page_no=0):
     digit_ts, chord_ts = S.chord_templates(compressed=True)
     doc = pymupdf.open(str(pdf_path))
-    page = doc[0]
+    page = doc[page_no]
     subs = get_subpaths(page)
     comps = merge_glyphs(subs)
     systems = find_systems(page, find_bars(subs))

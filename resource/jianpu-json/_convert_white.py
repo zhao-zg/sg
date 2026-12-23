@@ -383,6 +383,8 @@ def parse_pdf(path):
         # 必须一条和弦行只归最近的那行，不能每行各自抢同一条。
         # 跳过无音符伪 band（如反复结尾号 1` 31 的 JianPu 行），否则和弦被
         # 挂到随后被丢弃的 band 上（x/044 第 7 行漏 C F C）。
+        # q/257 等曲目和弦行与谱行间距约 50pt，阈值放宽到 -60~+10（和弦行
+        # 间距远大于此，不会跨系统误挂）。
         matched_ch = {}
         for cy, chords in chord_parsed:
             best_i, best_d = None, None
@@ -390,7 +392,7 @@ def parse_pdf(path):
                 if si2 not in valid_set:
                     continue
                 dd = cy - ry2
-                if -45 < dd < 10 and (best_d is None or abs(dd) < best_d):
+                if -60 < dd < 10 and (best_d is None or abs(dd) < best_d):
                     best_d = abs(dd)
                     best_i = si2
             if best_i is not None:

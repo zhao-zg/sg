@@ -615,9 +615,9 @@ def extract_row_metrics(comps, notes, L, dh):
     return out_bars, notes
 
 
-def extract_page(pdf_path, target_w=TARGET_W):
+def extract_page(pdf_path, target_w=TARGET_W, page_no=0):
     digit_ts, chord_ts = templates()
-    rgb, scale = render_rgb(pdf_path, target_w=target_w)
+    rgb, scale = render_rgb(pdf_path, target_w=target_w, page_no=page_no)
     gray = (rgb[:, :, 0].astype(np.float32) * 0.299 + rgb[:, :, 1].astype(np.float32) * 0.587
             + rgb[:, :, 2].astype(np.float32) * 0.114).astype(np.uint8)
     page_h, page_w = gray.shape

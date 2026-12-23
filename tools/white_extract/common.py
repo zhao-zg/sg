@@ -70,10 +70,10 @@ def canon_stem(stem):
     return '-' + str(int(m.group(1))) if m else stem
 
 
-def page_kind(pdf_path):
+def page_kind(pdf_path, page_no=0):
     """页面分型（不互斥）：返回 dict(text/vector/raster/...)。"""
     doc = pymupdf.open(str(pdf_path))
-    pg = doc[0]
+    pg = doc[page_no]
     txt = pg.get_text().strip()
     ndraw = len(pg.get_drawings())
     imgs = pg.get_images(full=True)

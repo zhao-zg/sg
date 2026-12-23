@@ -244,10 +244,10 @@ def decode_page(page):
     return systems, warnings
 
 
-def extract_page(pdf_path):
+def extract_page(pdf_path, page_no=0):
     """解码单页文本白版 → 白版-提取 v2 同构 JSON。"""
     doc = pymupdf.open(str(pdf_path))
-    page = doc[0]
+    page = doc[page_no]
     try:
         systems, warnings = decode_page(page)
         tokens = T.extract_text_chords(page)

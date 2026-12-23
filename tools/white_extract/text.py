@@ -181,12 +181,12 @@ def anchor_tokens(tokens, notes, unit_h):
     return out
 
 
-def extract_page(pdf_path):
+def extract_page(pdf_path, page_no=0):
     """文字层和弦（精确） + 扫描音符骨架（近似）；无文字和弦时回退扫描结果。"""
     # 用扫描路径取音符行骨架（渲染层对文本 PDF 同样清晰）
-    base = scan.extract_page(pdf_path)
+    base = scan.extract_page(pdf_path, page_no=page_no)
     try:
-        page = pymupdf.open(str(pdf_path))[0]
+        page = pymupdf.open(str(pdf_path))[page_no]
         tokens = extract_text_chords(page)
     except Exception as e:
         tokens = []

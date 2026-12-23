@@ -45,34 +45,6 @@ def _extract_one(args):
                 return stem, old
         except Exception:
             pass
-    types = info['types']
-    results = []
-    errors = []
-    if scan_only:
-        try:
-            results.append(('scan', scan.extract_page(pdf)))
-        except Exception as e:
-            errors.append(f'scan:{type(e).__name__}: {e}')
-    if 'jianpu' in types and not scan_only:
-        try:
-            results.append(('textj', jianpu_text.extract_page(pdf)))
-        except Exception as e:
-            errors.append(f'textj:{type(e).__name__}: {e}')
-    if 'text' in types and not scan_only:
-        try:
-            results.append(('text', text.extract_page(pdf)))
-        except Exception as e:
-            errors.append(f'text:{type(e).__name__}: {e}')
-    if 'vector' in types and not scan_only:
-        try:
-            results.append(('vector', vector.extract_page(pdf)))
-        except Exception as e:
-            errors.append(f'vector:{type(e).__name__}: {e}')
-    if ('raster' in types or not results) and not scan_only:
-        try:
-            results.append(('scan', scan.extract_page(pdf)))
-        except Exception as e:
-            errors.append(f'scan:{type(e).__name__}: {e}')
     # 选择：ok 优先（JianPu 文本解码 > 文本 > 矢量 > 扫描）；否则 no_chord 中 systems/notes 多的；否则 failed 保留最完整
     def rank(item):
         src, r = item
@@ -81,18 +53,144 @@ def _extract_one(args):
         return ({'ok': 3, 'no_chord': 2, 'failed': 1}.get(st, 0),
                 sum(len(s.get('notes') or []) for s in (r.get('systems') or [])), order.get(src, 0))
 
-    if results:
-        results.sort(key=rank, reverse=True)
-        r = dict(results[0][1])
-        # 矢量无结果/无和弦但扫描渲染能识别时，回退扫描结果
-        if r.get('status') != 'ok':
-            for src, rr in results:
-                if src == 'scan' and rr.get('status') == 'ok':
-                    r = dict(rr)
-                    r.setdefault('warnings', []).append('scan_fallback_for_' + results[0][0])
-                    break
-    else:
+    def extract_page(page_no, types):
+        results = []
+        errors = []
+        if scan_only:
+            try:
+                results.append(('scan', scan.extract_page(pdf, page_no=page_no)))
+            except Exception as e:
+                errors.append(f'scan:{type(e).__name__}: {e}')
+        if 'jianpu' in types and not scan_only:
+            try:
+                results.append(('textj', jianpu_text.extract_page(pdf, page_no=page_no)))
+            except Exception as e:
+                errors.append(f'textj:{type(e).__name__}: {e}')
+        if 'text' in types and not scan_only:
+            try:
+                results.append(('text', text.extract_page(pdf, page_no=page_no)))
+            except Exception as e:
+                errors.append(f'text:{type(e).__name__}: {e}')
+        if 'vector' in types and not scan_only:
+            try:
+                results.append(('vector', vector.extract_page(pdf, page_no=page_no)))
+            except Exception as e:
+                errors.append(f'vector:{type(e).__name__}: {e}')
+        if ('raster' in types or not results) and not scan_only:
+            try:
+                results.append(('scan', scan.extract_page(pdf, page_no=page_no)))
+            except Exception as e:
+                errors.append(f'scan:{type(e).__name__}: {e}')
+        if results:
+            results.sort(key=rank, reverse=True)
+            r = dict(results[0][1])
+            # 矢量无结果/无和弦但扫描渲染能识别时，回退扫描结果
+            if r.get('status') != 'ok':
+                for src, rr in results:
+                    if src == 'scan' and rr.get('status') == 'ok':
+                        r = dict(rr)
+                        r.setdefault('warnings', []).append('scan_fallback_for_' + results[0][0])
+                        break
+        else:
+            r = {'status': 'failed', 'systems': [], 'warnings': []}
+        return r, errors
+
+    n_pages = info.get('pages') or 1
+    page_results = []
+    errors = []
+    all_types = []
+    for p in range(n_pages):
+        try:
+            pinfo = common.page_kind(pdf, page_no=p)
+        except Exception as e:
+            errors.append(f'page{p}:{type(e).__name__}: {e}')
+            continue
+        types = pinfo['types']
+        all_types.extend(types)
+        rp, errs = extract_page(p, types)
+        errors.extend(f'p{p}:{e}' for e in errs)
+        page_results.append((p, rp))
+
+    if not page_results:
         r = {'status': 'failed', 'systems': [], 'warnings': []}
+    else:
+        systems = []
+        warnings = []
+        statuses = []
+        sources = []
+        page_types = []
+        metas = []
+        headers = []
+        full_score = False
+        coord = None
+        raster = None
+        for p, rp in page_results:
+            statuses.append(rp.get('status'))
+            sources.append(rp.get('source'))
+            page_types.append(rp.get('pageType'))
+            if rp.get('fullScore'):
+                full_score = True
+            if rp.get('coord'):
+                coord = rp.get('coord')
+            if rp.get('raster') and raster is None:
+                raster = rp.get('raster')
+            if isinstance(rp.get('meta'), dict):
+                metas.append(rp['meta'])
+            if isinstance(rp.get('header'), dict):
+                headers.append(rp['header'])
+            for w in (rp.get('warnings') or []):
+                warnings.append(f'p{p}:{w}')
+            scale = (rp.get('raster') or {}).get('scale') or 1.0
+            is_pt = rp.get('coord') == 'pt'
+            for s in (rp.get('systems') or []):
+                s2 = dict(s)
+                if not is_pt and scale:
+                    s2['y'] = round(float(s.get('y', 0)) / scale, 2)
+                    notes = []
+                    for n in (s.get('notes') or []):
+                        n2 = dict(n)
+                        if 'cx' in n2:
+                            n2['cx'] = round(float(n2['cx']) / scale, 2)
+                        notes.append(n2)
+                    s2['notes'] = notes
+                    chords = []
+                    for c in (s.get('chords') or []):
+                        c2 = dict(c)
+                        if 'x' in c2:
+                            c2['x'] = round(float(c2['x']) / scale, 2)
+                        chords.append(c2)
+                    s2['chords'] = chords
+                # 多页系统按页偏移 y，保持顺序；pack-jianpu 不依赖 y
+                s2['y'] = round(float(s2.get('y', 0)) + p * 10000.0, 2)
+                systems.append(s2)
+        if 'ok' in statuses:
+            status = 'ok'
+        elif 'no_chord' in statuses:
+            status = 'no_chord'
+        else:
+            status = 'failed'
+        meta = {}
+        for m in metas:
+            for k, v in m.items():
+                if k not in meta and v:
+                    meta[k] = v
+        r = {
+            'v': 2,
+            'source': sources[0] if sources else None,
+            'pageType': page_types[0] if page_types else None,
+            'fullScore': full_score,
+            'status': status,
+            'systems': systems,
+            'warnings': warnings[:20],
+        }
+        if meta:
+            r['meta'] = meta
+        if headers:
+            r['header'] = headers[0]
+        if coord:
+            r['coord'] = coord
+        if raster:
+            r['raster'] = raster
     r['stem'] = common.resolve_song_stem(stem, letter)
     r['book'] = book
     r['pdfMd5'] = info['md5']
@@ -100,7 +198,11 @@ def _extract_one(args):
     r.setdefault('warnings', [])
     if errors:
         r['warnings'] = (r.get('warnings') or []) + ['extract_error:' + e[:120] for e in errors]
-    r['pageKinds'] = types
+    seen_types = []
+    for t in all_types:
+        if t not in seen_types:
+            seen_types.append(t)
+    r['pageKinds'] = seen_types
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(r, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
