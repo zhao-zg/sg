@@ -490,6 +490,25 @@
     return s;
   }
 
+  /** 音符格基准宽（em，未乘 --jp-k）：1 拍 = 1.45em，不足一拍按比例变窄（下限 0.62em）；
+   *  长音封顶：2 拍 2.2em → 4 拍 2.6em，再长不再加宽（时值由增时线表达）。 */
+  function beatWidthEm(d) {
+    if (!(d > 0)) return 1.45;
+    if (d <= 1) return Math.max(0.62, 1.45 * d);
+    if (d <= 2) return 1.45 + 0.75 * (d - 1);
+    if (d <= 4) return 2.2 + 0.2 * (d - 2);
+    return 2.6;
+  }
+  function emStr(v) { return String(Math.round(v * 1000) / 1000); }
+  /** 歌词字号系数：不足一拍格宽变窄时同步缩字（下限 .5em，上限 .94em） */
+  function lyricFontScale(wEm, sn) {
+    if (!(sn > 0)) return 0.94;
+    var sf = (wEm * 0.8 / sn) / 1.08;
+    if (sf < 0.5) sf = 0.5;
+    if (sf > 0.94) sf = 0.94;
+    return sf;
+  }
+
   /** 音符格：.jp-n 列 = [上方标注(绝对定位)] [高音点(绝对定位)]
    *  .jp-body 固定高度 = 行=acc+数字+附点+增时线 → 减时线 → 低音点
    *  （以带低音点+减时线的标准预留固定高度，保证歌词都落在同一水平线）→ .jp-syl */
@@ -499,14 +518,23 @@
     var o = (note && note.o) || 0;
     var rest = n === 0;
     // 同一音符下可能挤了多个歌词字（多节歌词合并/对位偏移）：格子按字数加宽，
-    // 上方和弦/高音点改到加宽后的格子中心（即数字正上方），避免字重叠
+    // 上方和弦/高音点锚定格心（即数字正上方），避免字重叠
     var baseN = 1 + ((note && note.hold) ? note.hold : 0);
-    var sylN = sylChars ? sylChars.length : 0;
-    var wide = sylN > baseN;
-    if (wide) {
-      wrap.className += ' jp-n-wide';
-      wrap.style.setProperty('--jp-sn', String(sylN));
+    var dRaw = (note && typeof note.d === 'number' && note.d > 0) ? note.d : 0;
+    var dBeats = dRaw > 0 ? dRaw : baseN;
+    var wEm = beatWidthEm(dBeats);
+    wrap.style.setProperty('--jp-w', emStr(wEm));
+    if (note && note.hold) {
+      wrap.className += ' jp-n-hold';
+      wrap.style.setProperty('--jp-seg', emStr(wEm / dBeats));
     }
+    var sylN = sylChars ? sylChars.length : 0;
+    if (sylN > 0) {
+      wrap.style.setProperty('--jp-sn', String(sylN));
+      wrap.style.setProperty('--jp-sf', emStr(lyricFontScale(wEm, sylN)));
+    }
+    var wide = sylN > baseN;
+    if (wide) wrap.className += ' jp-n-wide';
 
     // 上方标注（和弦 / 停留号 / 房子号）——绝对定位，不参与行高
     var hasAbv = chord || (note && note.mk && note.mk.length);

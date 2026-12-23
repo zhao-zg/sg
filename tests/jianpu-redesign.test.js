@@ -148,7 +148,7 @@ test('折行布局契约：渲染器不再写行内 font-size，支持横滑行�
   assert.match(css, /\[data-jp-density="compact"\] \.jp-line/);
   assert.match(css, /\.jp-layout-original \.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.match(css, /\.jp-ch\{font-size:\.72em;font-weight:650;color:var\(--jp-chord\)/);
-  assert.match(css, /\.jp-syl\{font-size:\.94em;[^}]*margin-top:\.4em/);
+  assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,\.94\) \* 1em\);[^}]*margin-top:\.4em/);
   assert.match(css, /\.jp-vts\.open \.jp-vts-body\{display:block\}/);
 });
 
@@ -222,9 +222,26 @@ test('同一音符下的多字歌词：音符格按字数加宽并保留完整�
   assert.ok(lai, 'b/122 应有「是祂」多字格');
   assert.ok(lai.querySelector('.jp-ch'), '多字格上方的和弦仍应保留');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
-  assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(1\.45em \* var\(--jp-k,1\)\),calc\(1\.06em \* var\(--jp-sn,0\)\)\)/, '多字格按字数加宽最小宽度');
-  assert.match(css, /\.jp-n-wide \.jp-und\{width:calc\(1\.45em \* var\(--jp-k,1\)\)\}/, '多字格减时线仍只覆盖音符');
-  assert.match(css, /\.jp-n-wide \.jp-abv,\.jp-n-wide \.jp-oct-hi\{left:calc\(\.53em \* var\(--jp-sn,0\)\)\}/, '多字格的和弦/高音点居中到加宽后的格子');
+  assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\),calc\(var\(--jp-sn,0\) \* var\(--jp-sf,\.94\) \* 1\.08em\)\)/, '音符格按拍宽定宽，歌词按字数/字号兑底');
+  assert.match(css, /\.jp-n-wide \.jp-und\{width:calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\)\}/, '多字格减时线仍只覆盖音符');
+  assert.match(css, /\.jp-n-hold \.jp-abv,\.jp-n-hold \.jp-oct-hi\{left:calc\(50% - \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\) \* \.5em \* var\(--jp-k,1\)\)\}/, '增时线音符的和弦/高音点锚定数字中心');
   assert.match(css, /\.jp-syl\{[^}]*width:auto[^}]*white-space:nowrap/, '歌词不再固定窄宽裁切/重叠');
   assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*padding:1\.75em 10px \.4em;margin-top:-1\.75em/, '横滑行上方留出和弦批注带，避免和弦被 overflow 裁掉');
+});
+
+test('按拍子定宽：不足一拍格宽变窄并同步缩歌词，长音封顶', () => {
+  const { doc } = renderSong(loadSong('q/007'));
+  const notes = Array.from(doc.querySelectorAll('.jp-n'));
+  const wOf = (n) => n.style.getPropertyValue('--jp-w');
+  const half = notes.find((n) => wOf(n) === '0.725');
+  assert.ok(half, '0.5 拍音符格宽应为 0.725em（1 拍 1.45em 的一半）');
+  assert.ok(notes.some((n) => wOf(n) === '1.45'), '1 拍音符格宽应保持 1.45em');
+  const sfHalf = half.style.getPropertyValue('--jp-sf');
+  assert.ok(sfHalf && parseFloat(sfHalf) < 0.94 && parseFloat(sfHalf) >= 0.5, '不足一拍的单字歌词应按格宽缩字（仍在可读下限内）');
+  const held = notes.find((n) => n.classList.contains('jp-n-hold') && wOf(n) === '2.4');
+  assert.ok(held, '3 拍增时线音符格宽应为 2.4em');
+  assert.equal(held.style.getPropertyValue('--jp-seg'), '0.8', '3 拍音符每拍份宽应为总宽/拍数');
+  const cap4 = notes.find((n) => n.classList.contains('jp-n-hold') && wOf(n) === '2.6');
+  assert.ok(cap4, '4 拍及以上的长音封顶在 2.6em');
+  assert.ok(notes.some((n) => n.classList.contains('jp-n-wide')), '多字歌词格仍按字数加宽');
 });
