@@ -196,13 +196,13 @@ test('song-app 接入了和弦来源偏好、面板控件与渲染参数', () =>
   assert.match(src, /data-chord-src-pref/);
   assert.match(src, /chordSource: _chordSrc/);
   assert.match(src, /sgJpChordSrcSeg/);
-  assert.match(src, /sgMoreChordSrcSeg/);
-  assert.match(src, /sgMoreChordSrcNote/);
+  // 「更多」面板只保留「简谱显示」入口，不再内联重复来源/档位控件
+  assert.doesNotMatch(src, /sgMoreChordSrc(Seg|Note)/);
+  assert.match(src, /sgMoreJpDisplay/);
   assert.match(src, /A 小调/);
   assert.match(src, /_refreshChordSrcUi/);
-  // 两个面板的说明节点 id 不得重复
+  // 面板说明节点 id 唯一
   assert.equal((src.match(/id="sgJpChordSrcNote"/g) || []).length, 1);
-  assert.equal((src.match(/id="sgMoreChordSrcNote"/g) || []).length, 1);
   assert.match(src, /_jpChordNoteText/);
   assert.match(src, /完整和弦/);
   // 来源控件属性与档位属性分开，避免 _syncSegOn / data-chord-mode 点击冲突

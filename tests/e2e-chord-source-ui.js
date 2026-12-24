@@ -109,33 +109,36 @@ async function openCatAndSong(page, catName, pathSuffix) {
     chip = (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim();
     assert('切回自动：恢复原谱与矢量标识', chip === '原谱和弦 · 矢量页识别', 'chip=' + chip);
     assert('切回自动：说明恢复矢量来源提示', (await page.locator('#sgJpChordSrcNote').innerText()).includes('矢量页识别'));
-    // 档位切换仍正常：easy 关闭面板
+    // 档位切换：easy 生效且面板不关闭（与来源一致，就地刷新选中态）
     await page.locator('#sgJpChordSeg [data-chord-mode="easy"]').click();
     await page.waitForTimeout(400);
     chip = (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim();
-    assert('面板档位 easy 生效并关闭面板', chip === '简化和弦' && !(await page.locator('#sgJpChordSrcSeg').isVisible().catch(()=>false)), 'chip=' + chip);
+    assert('面板档位 easy 生效且面板未关闭', chip === '简化和弦' && !!(await page.locator('#sgJpChordSrcSeg').isVisible().catch(()=>false)), 'chip=' + chip);
     assert('简化和弦渲染无七和弦', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-ch').allInnerTexts()).every(t => /^[A-G][#b]?m?$/.test(t)));
-    // 恢复 full
-    await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').click();
-    await page.waitForSelector('#sgJpChordSeg', { timeout: 5000 });
-    await page.waitForTimeout(300);
+    // 恢复 full（面板未关，直接再点）
     await page.locator('#sgJpChordSeg [data-chord-mode="full"]').click();
     await page.waitForTimeout(500);
+    // 关闭「简谱显示」面板（档位点击不再关面板）
+    await page.locator('#sgJpSetClose').click();
+    await page.waitForTimeout(300);
 
-    // ── 2. 更多面板来源切换 ──
+    // ── 2. 「更多」面板：仅「简谱显示」入口，不再内联和弦控件 ──
     await page.locator('#sgBtnMore').click();
-    await page.waitForSelector('#sgMoreChordSrcSeg', { timeout: 5000 });
-    const moreNote = await page.locator('#sgMoreChordSrcNote').innerText();
-    assert('更多面板：来源说明与当前曲一致', moreNote.includes('矢量页识别'));
-    await page.locator('#sgMoreChordSrcSeg [data-chord-src-pref="gen"]').click();
+    await page.waitForSelector('#sgMoreJpDisplay', { timeout: 5000 });
+    assert('更多面板无内联来源/档位控件（只归属简谱显示面板）',
+      (await page.locator('#sgMoreChordSrcSeg').count()) === 0 && (await page.locator('#sgMoreChordSeg').count()) === 0);
+    await page.locator('#sgMoreJpDisplay').click();
+    await page.waitForSelector('#sgJpChordSrcSeg', { timeout: 5000 });
+    note = await page.locator('#sgJpChordSrcNote').innerText();
+    assert('更多入口进面板：来源说明与当前曲一致', note.includes('矢量页识别'));
+    await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="gen"]').click();
     await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="gen"]', { timeout: 5000 });
     chip = (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim();
-    assert('更多面板切生成：胶囊更新且面板未关闭', chip === '生成和弦' && await page.locator('#sgMoreChordSrcSeg').isVisible(), 'chip=' + chip);
-    await page.locator('#sgMoreChordSrcSeg [data-chord-src-pref="auto"]').click();
+    assert('面板切生成：胶囊更新且面板未关闭', chip === '生成和弦' && !!(await page.locator('#sgJpChordSrcSeg').isVisible()), 'chip=' + chip);
+    await page.locator('#sgJpChordSrcSeg [data-chord-src-pref="auto"]').click();
     await page.waitForSelector('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-score[data-chord-src="print"]', { timeout: 5000 });
-    assert('更多面板切回自动', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim() === '原谱和弦 · 矢量页识别');
-    // 关闭更多面板（若未自动关闭）
-    if (await page.locator('#sgMoreClose').isVisible().catch(()=>false)) await page.locator('#sgMoreClose').click();
+    assert('面板切回自动', (await page.locator('#sgJianpuWrap .jp-slot[data-slot="center"] .jp-chord-note').innerText()).trim() === '原谱和弦 · 矢量页识别');
+    await page.locator('#sgJpSetClose').click();
     await page.waitForTimeout(300);
 
     // ── 3. biye/059 无原谱 → 生成保底 ──

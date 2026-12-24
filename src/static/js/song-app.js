@@ -1687,10 +1687,10 @@
   function _refreshChordSrcUi(root) {
     if (!root) return;
     var st = _jpChordStateNow();
-    var notes = root.querySelectorAll('#sgJpChordSrcNote, #sgMoreChordSrcNote');
+    var notes = root.querySelectorAll('#sgJpChordSrcNote');
     var noteText = _jpChordNoteText(st);
     for (var ni = 0; ni < notes.length; ni++) notes[ni].textContent = noteText;
-    var segs = root.querySelectorAll('#sgJpChordSrcSeg, #sgMoreChordSrcSeg');
+    var segs = root.querySelectorAll('#sgJpChordSrcSeg');
     for (var i = 0; i < segs.length; i++) {
       var kids = segs[i].children;
       for (var j = 0; j < kids.length; j++) {
@@ -1743,7 +1743,7 @@
       var on;
       if (sel === '#sgJpFontSeg') on = parseInt(b.getAttribute('data-jp-font'), 10) === _jpFontSize;
       else if (sel === '#sgJpDensitySeg') on = b.getAttribute('data-jp-density') === _jpDensity;
-      else if (sel === '#sgJpChordSrcSeg' || sel === '#sgMoreChordSrcSeg') on = b.getAttribute('data-chord-src-pref') === _chordSrc;
+      else if (sel === '#sgJpChordSrcSeg') on = b.getAttribute('data-chord-src-pref') === _chordSrc;
       else on = b.getAttribute('data-chord-mode') === _chordMode;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -1751,7 +1751,8 @@
   }
 
   /** 「简谱显示」面板：和弦来源 + 和弦档位 + 谱面字号三档 + 行距（舒适 / 紧凑）。
-   *  入口：页头和弦档位胶囊 / 「更多」面板的和弦分区。 */
+   *  和弦设置的唯一归属地；入口：页头和弦档位胶囊 / 「更多」面板的「简谱显示」入口。
+   *  来源于档位点击均不关面板，就地刷新选中态。 */
   function _openJianpuSettingsSheet() {
     var chordOk = _jpHasChordsNow();
     var fontHtml = _JP_FONT_ITEMS.map(function (it) {
@@ -1800,7 +1801,7 @@
       var cs = t.closest('[data-chord-src-pref]');
       if (cs && !cs.disabled) { _chooseChordSrc(cs.getAttribute('data-chord-src-pref')); _refreshChordSrcUi(dlg.mask); return; }
       var cm = t.closest('[data-chord-mode]');
-      if (cm && !cm.disabled) { dlg.close(); _chooseChordMode(cm.getAttribute('data-chord-mode')); return; }
+      if (cm && !cm.disabled) { _chooseChordMode(cm.getAttribute('data-chord-mode')); _syncSegOn(dlg.mask, '#sgJpChordSeg'); return; }
       var fb = t.closest('[data-jp-font]');
       if (fb) { _setJpReadingPref('font', fb.getAttribute('data-jp-font')); _syncSegOn(dlg.mask, '#sgJpFontSeg'); return; }
       var db = t.closest('[data-jp-density]');
@@ -2180,27 +2181,17 @@
               '</button>',
             '</div>',
           '</div>',
-          (isJianpuMode ? (function () {
-            var chordOk = _jpHasChordsNow();
-            return [
-              '<div class="sg-more-section">',
-                '<div class="sg-more-section-title">和弦来源</div>',
-                '<div class="jp-seg" id="sgMoreChordSrcSeg">' + _jpChordSrcSegHtml() + '</div>',
-                '<div class="jp-set-note" id="sgMoreChordSrcNote">' + _jpChordNoteText() + '</div>',
-              '</div>',
-              '<div class="sg-more-section">',
-                '<div class="sg-more-section-title">和弦</div>',
-                '<div class="jp-seg" id="sgMoreChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>',
-                '<div class="jp-set-note">完整和弦 / 简化和弦 / 简单指法（转 C/G 调并提示变调夹）/ 隐藏和弦</div>',
-                '<div class="sg-more-grid" style="grid-template-columns:1fr;margin-top:10px">',
-                  '<button class="sg-more-item" id="sgMoreJpDisplay">',
-                    '<span class="sg-more-item-icon">Aa</span>',
-                    '<span class="sg-more-item-label">谱面字号 / 行距…</span>',
-                  '</button>',
-                '</div>',
-              '</div>'
-            ].join('');
-          })() : ''),
+          (isJianpuMode ?
+            '<div class="sg-more-section">' +
+              '<div class="sg-more-section-title">简谱显示</div>' +
+              '<div class="sg-more-grid" style="grid-template-columns:1fr">' +
+                '<button class="sg-more-item" id="sgMoreJpDisplay">' +
+                  '<span class="sg-more-item-icon">♬</span>' +
+                  '<span class="sg-more-item-label">和弦 / 字号 / 行距…</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>'
+          : ''),
           '<div class="sg-more-section">',
             '<div class="sg-more-section-title">分享</div>',
             '<div class="sg-more-grid">',
@@ -2219,21 +2210,6 @@
     });
     if (!dlg) return;
     document.getElementById('sgMoreClose').addEventListener('click', function() { dlg.close(); });
-    var _srcBtns = dlg.mask.querySelectorAll('[data-chord-src-pref]');
-    for (var _sbi = 0; _sbi < _srcBtns.length; _sbi++) {
-      _srcBtns[_sbi].addEventListener('click', function() {
-        var k = this.getAttribute('data-chord-src-pref');
-        if (k) { _chooseChordSrc(k); _refreshChordSrcUi(dlg.mask); }
-      });
-    }
-    var _chordBtns = dlg.mask.querySelectorAll('[data-chord-mode]');
-    for (var _cbi = 0; _cbi < _chordBtns.length; _cbi++) {
-      _chordBtns[_cbi].addEventListener('click', function() {
-        var m = this.getAttribute('data-chord-mode');
-        dlg.close();
-        if (m) _chooseChordMode(m);
-      });
-    }
     var _jpDisplayBtn = document.getElementById('sgMoreJpDisplay');
     if (_jpDisplayBtn) {
       _jpDisplayBtn.addEventListener('click', function() {
@@ -2268,36 +2244,6 @@
       window.SongResources.resolveAudio(mp3Path).then(function(url) {
         _shareSongFile(url, mp3Filename, 'audio/mpeg');
       });
-    });
-  }
-
-  function openFootprintMenu() {
-    var hasSong = !!currentSong;
-    var dlg = window.CX.openDialog({
-      id: 'sgFootprintMenuMask',
-      className: 'cx-dialog-mask sg-fp-bottom-mask',
-      html: [
-        '<div class="sg-fp-menu">',
-          '<div class="sg-fp-menu-title">标记</div>',
-          '<button class="sg-fp-menu-item" id="sgFpAdd"' + (hasSong ? '' : ' disabled') + '>',
-            '<span class="sg-fp-menu-icon">＋</span><span>添加标记</span>',
-          '</button>',
-          '<button class="sg-fp-menu-item" id="sgFpView">',
-            '<span class="sg-fp-menu-icon">📋</span><span>查看标记</span>',
-          '</button>',
-        '</div>'
-      ].join('')
-    });
-    if (!dlg) return;
-    document.getElementById('sgFpAdd').addEventListener('click', function() {
-      if (_addFootprint()) {
-        dlg.close();
-        _showFpToast('已添加标记');
-      }
-    });
-    document.getElementById('sgFpView').addEventListener('click', function() {
-      dlg.close();
-      setTimeout(openFootprintList, 80);
     });
   }
 
