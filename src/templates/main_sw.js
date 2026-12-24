@@ -133,6 +133,10 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   const request = event.request;
+  // PWA 引导壳部署在 /app/（引导 SW scope），业务 SW 不得拦截
+  try {
+    if (/(^|\/)app(\/|$)/.test(new URL(request.url).pathname)) return;
+  } catch (e) {}
 
   // Capacitor 本地文件服务请求（App 内备份恢复经 https://localhost/_capacitor_file_/
   // 直接读取 /storage/... 下的备份 ZIP，可达数 GB）不拦截、不缓存：
