@@ -130,12 +130,11 @@ test('歌词噪声防御：渲染器跳过旧数据里的调号/括号/空行条
   assert.deepEqual(texts, ['第一行歌词']);
 });
 
-test('折行布局契约：渲染器不再写行内 font-size，支持横滑行与寡行兜底', () => {
+test('原谱整行布局契约：渲染器不再写行内 font-size，支持横滑行', () => {
   const src = fs.readFileSync(RENDERER, 'utf8');
   assert.doesNotMatch(src, /\.style\.fontSize\s*=\s*[0-9a-zA-Z_]+/, '不得再逐行写 font-size 数值');
-  assert.match(src, /function lineRowsInfo\(/);
+  assert.doesNotMatch(src, /lineRowsInfo|寡行兜底|jp-layout-wrap/, '自动折行相关代码应已移除');
   assert.match(src, /jp-line-scroll/);
-  assert.match(src, /寡行兜底/);
   assert.match(src, /var MIN_LINE_FS = 9\.5/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
   assert.match(src, /if \(it\.fs < MIN_LINE_FS\)/, '低于下限的原谱整行应改用横滑');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
@@ -146,46 +145,40 @@ test('折行布局契约：渲染器不再写行内 font-size，支持横滑行�
   assert.match(css, /--jp-lyric:#62574d/);
   assert.match(css, /--jp-lyric:#b8bfcc/);
   assert.match(css, /\[data-jp-density="compact"\] \.jp-line/);
-  assert.match(css, /\.jp-layout-original \.jp-line\{[^}]*flex-wrap:nowrap/);
+  assert.match(css, /\.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.match(css, /\.jp-ch\{font-size:\.72em;font-weight:650;color:var\(--jp-chord\)/);
   assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,1\.05\) \* 1em\);[^}]*margin-top:\.4em/);
   assert.match(css, /\.jp-vts\.open \.jp-vts-body\{display:block\}/);
 });
 
-test('谱行排列：默认原谱整行（一个系统一行），可切自动折行', () => {
+test('谱行排列固定为原谱整行，不再提供自动折行设置', () => {
   const def = renderSong(loadSong('q/040'));
-  assert.ok(def.handle.el.classList.contains('jp-layout-original'), '默认应为原谱整行');
+  assert.ok(def.handle.el.classList.contains('jp-layout-original'), '应始终为原谱整行');
   assert.ok(!def.handle.el.classList.contains('jp-layout-wrap'));
-  const wrap = renderSong(loadSong('q/040'), { layout: 'wrap' });
-  assert.ok(wrap.handle.el.classList.contains('jp-layout-wrap'), 'opts.layout=wrap 应切自动折行');
+  const forced = renderSong(loadSong('q/040'), { layout: 'wrap' });
+  assert.ok(forced.handle.el.classList.contains('jp-layout-original'), 'renderer 不再接受自动折行');
   const app = fs.readFileSync(APP_SRC, 'utf8');
-  assert.match(app, /_jpLayout\s*=\s*'original'/);
-  assert.match(app, /data-jp-layout/);
-  assert.match(app, /原谱整行/);
-  assert.match(app, /自动折行/);
-  assert.match(app, /layout: _jpLayout/);
+  assert.doesNotMatch(app, /_jpLayout|_JP_LAYOUT|_setJpLayout|data-jp-layout|sg_jp_layout|sgJpLayoutSeg|自动折行/);
 });
 
-test('简谱页面交互：页头胶囊打开显示面板（排列/和弦/字号/行距）、纸面、进度轨、回顶、骨架', () => {
+test('简谱页面交互：页头胶囊打开显示面板（和弦/字号/行距）、纸面、进度轨、回顶、骨架', () => {
   const app = fs.readFileSync(APP_SRC, 'utf8');
   const html = fs.readFileSync(HTML_SRC, 'utf8');
-  for (const fn of ['_openJianpuSettingsSheet', '_setJpLayout', '_setJpReadingPref', '_applyJpReadingPrefs',
+  for (const fn of ['_openJianpuSettingsSheet', '_setJpReadingPref', '_applyJpReadingPrefs',
     '_jpChordSegHtml', '_jpSyncReadingAids', '_bindJpScoreExtras',
     '_jpWrapInnerHtml', '_jpSkeletonHtml', '_rerenderJianpuKeepScroll']) {
     assert.match(app, new RegExp('function ' + fn + '\\('), 'song-app 应包含 ' + fn);
   }
   assert.match(app, /chip\.addEventListener\('click'/);
-  assert.match(app, /data-jp-layout/);
   assert.match(app, /data-jp-font/);
   assert.match(app, /data-jp-density/);
-  assert.match(app, /sg_jp_layout/);
   assert.match(app, /sg_jp_font_size/);
   assert.match(app, /sg_jp_density/);
-  assert.match(app, /id="sgJpLayoutSeg"/);
   assert.match(app, /id="sgJpChordSeg"/);
   assert.match(app, /id="sgJpFontSeg"/);
   assert.match(app, /id="sgJpDensitySeg"/);
-  // 只加入「原谱整行」排列；不引入字体自定义 / 旧三项移除
+  assert.doesNotMatch(app, /data-jp-layout|sg_jp_layout|sgJpLayoutSeg|_setJpLayout/);
+  // 不引入字体自定义 / 旧三项移除
   assert.doesNotMatch(app, /data-jp-font-family|sg_jp_font_family|_setJpFontFamily/);
   assert.match(app, /id="sgJpProgressBar"/);
   assert.match(app, /id="sgJpTopBtn"/);

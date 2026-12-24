@@ -11,8 +11,7 @@
      opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
      opts.chordMode 和弦档位：'full'（默认，原谱）| 'easy'（简化三和弦）|
                     'capo'（自动转 C/G 好按指法 + 变调夹提示）| 'off'（隐藏和弦）
-     opts.layout 谱行排列：'original'（默认，原谱整行：一个系统一行，超宽时整行等比缩小）|
-                 'wrap'（自动折行：按小节折行、全曲恒定字号）
+     谱行排列固定为原谱整行：一个系统一行，放不下时收紧间距并整行等比缩小字号。
     数据契约（见 tools/pack-jianpu.py）：
      meta{key,mode,time,timeInferred,title,ref}
      systems[]{verse,repeatOf,openEnd,notes,bars,syls,slurs,marks,chords}
@@ -21,8 +20,7 @@
        syls[]{c,i}  slurs[]{f,t,dir:up|down}  chords[{c,i}]（白版）
        marks[]{g,i}（蓝版三连音 g='three'，i = 三连音中间音符索引；其余结构残迹不渲染）
    渲染策略：按识别排版直出——一个系统（识别出的一行）渲染为一行 .jp-line；
-   layout='original'（默认）保持原谱整行、不折行，放不下时收紧间距并整行等比缩小字号；
-   layout='wrap' 时由 flex-wrap 按 .jp-m 小节折行、字号恒定。
+   原谱整行、不折行，放不下时收紧间距并整行等比缩小字号。
    openEnd 连段仍组成同段落（跨行弧线/三连音覆盖层用段内 SVG，按 offsetLeft/Top 计算几何）。
    ============================================================ */
 (function () {
@@ -834,8 +832,7 @@
       ed = edCopy;
     }
 
-    var layout = opts.layout === 'wrap' ? 'wrap' : 'original';
-    var rootBaseClass = 'jp-score ' + (layout === 'original' ? 'jp-layout-original' : 'jp-layout-wrap');
+    var rootBaseClass = 'jp-score jp-layout-original';
     var root = el('div', rootBaseClass);
     root.setAttribute('data-chord-src', activeChordSrc);
     if (chordRes.tags.length) root.setAttribute('data-chord-tags', chordRes.tags.join(' '));
@@ -1086,21 +1083,6 @@
     var basePadBottom = null;   // .jp-score 初始 padding-bottom
     var curPadTop = 0;          // 当前生效 padding-top（基线或居中补偿值，避免反复读样式）
 
-    /** 折行后的谱行行分组：返回 [{top, measures}]（measures = 该行内完整小节数）。
-     *  以直接子项（.jp-m / 小节线）的 offsetTop 聚成视觉行，用于寡行判定。 */
-    function lineRowsInfo(line) {
-      var map = {}, rows = [];
-      var kids = line.children || [];
-      for (var i = 0; i < kids.length; i++) {
-        var c = kids[i];
-        var t = Math.round(c.offsetTop);
-        if (!map[t]) { map[t] = { top: t, measures: 0 }; rows.push(map[t]); }
-        if (c.classList && c.classList.contains('jp-m')) map[t].measures++;
-      }
-      rows.sort(function (a, b) { return a.top - b.top; });
-      return rows;
-    }
-
     /** 谱行可用宽度：行宽减去左右留白与左侧标签槽。已加 jp-row-center 的 .jp-line 会收缩到
      *  内容宽度，不能用它自己的 clientWidth 判断是否超宽/是否短行，须统一用此值。 */
     function rowAvailWidth(row, line) {
@@ -1181,9 +1163,7 @@
       return true;
     }
 
-    /** 谱行布局：按 layout 分派到「原谱整行（整行缩放）」或「自动折行 + 恒定字号」。
-     *  wrap 模式：1) 复位 --jp-k / 横滑标记；2) 单个小节超宽 → .jp-line-scroll 横滑；
-     *  3) 寡行兜底：折行后末行只剩 1 小节时按 .66 → .6 → .56 收紧 --jp-k 尝试收回一行。
+    /** 谱行布局：复位上一轮的收紧/缩放/横滑状态后按原谱整行重新适配（收紧间距、整行缩放、超下限转横滑）。
      *  返回是否改动了布局（调用方据此重画延音弧/三连音覆盖层）。 */
     function fitAll(force) {
       var w0 = root.clientWidth;
@@ -1204,41 +1184,8 @@
         if (ln.style.fontSize) ln.style.fontSize = '';
         ln.classList.remove('jp-line-scroll');
       }
-      if (layout === 'original') return fitOriginal(lines);
-      var changed = false;
-      // 2) 单个小节超宽 → 该行横向可滑
-      for (var a = 0; a < lines.length; a++) {
-        var l2 = lines[a];
-        var lw = l2.clientWidth;
-        if (!lw) continue;
-        var kids = l2.children || [];
-        for (var m = 0; m < kids.length; m++) {
-          var ch = kids[m];
-          if (ch.classList && ch.classList.contains('jp-m') && ch.offsetWidth > lw + 0.5) {
-            l2.classList.add('jp-line-scroll');
-            changed = true;
-            break;
-          }
-        }
-      }
-      // 3) 寡行兜底（折行后末行只剩 1 小节 → 收紧间距收回一行）
-      var steps = ['.66', '.6', '.56'];
-      for (var b = 0; b < lines.length; b++) {
-        var l3 = lines[b];
-        if (l3.classList.contains('jp-line-scroll')) continue;
-        var rows = lineRowsInfo(l3);
-        if (rows.length < 2) continue;
-        if (rows[rows.length - 1].measures >= 2) continue;
-        var settled = false;
-        for (var st = 0; st < steps.length; st++) {
-          l3.style.setProperty('--jp-k', steps[st]);
-          var rows2 = lineRowsInfo(l3);
-          if (rows2.length === 1 || rows2[rows2.length - 1].measures >= 2) { settled = true; break; }
-        }
-        if (settled) changed = true;
-        else l3.style.removeProperty('--jp-k');
-      }
-      return changed;
+      // 2) 原谱整行适配（先收紧间距，再整行缩放，超下限转横滑）
+      return fitOriginal(lines);
     }
 
 /** 内容不足一屏（一页）时整页垂直居中：padding-top 补偿（同 PDF 视图的块级居中方案，
@@ -1272,44 +1219,25 @@
       }
     }
 
-    /** 谱行居中：
-     *  - original（原谱整行，默认）：每个系统独占一行，内容未超宽（含整行缩放后）的非横滑行
-     *    一律给 .jp-row 加 jp-row-center——左侧标签槽与谱行作为整体水平居中，不再左对齐留大片空白；
-     *    超宽横滑行保持左对齐。
-     *  - wrap（自动折行）：仅整首曲末系统单视觉行且内容宽度 ≤ 行宽一半时居中（收尾短行落款），
-     *    其余行保持左对齐，避免折行参差。
+    /** 谱行居中：每个系统独占一行，内容未超宽（含整行缩放后）的非横滑行
+     *  一律给 .jp-row 加 jp-row-center——左侧标签槽与谱行作为整体水平居中，不再左对齐留大片空白；
+     *  超宽横滑行保持左对齐。
      *  返回是否改动了布局（行位置变化后需重画覆盖层）。 */
-    var TAIL_CENTER_MAX_RATIO = 0.5;
     var centeredRows = [];
     function syncRowCenter() {
       if (destroyed) return false;
       var allLines = root.querySelectorAll('.jp-line');
       var want = [];
-      if (layout === 'original') {
-        for (var i = 0; i < allLines.length; i++) {
-          var ln = allLines[i];
-          if (!ln.children || !ln.children.length) continue;
-          if (ln.classList && ln.classList.contains('jp-line-scroll')) continue;
-          var rw = ln.parentNode;
-          if (!rw || !rw.className || (' ' + rw.className + ' ').indexOf(' jp-row ') < 0) continue;
-          var aw = rowAvailWidth(rw, ln);
-          if (!aw) continue;
-          var cw = lineContentWidth(ln);
-          if (cw > 0 && cw <= aw + 0.5) want.push(rw);
-        }
-      } else {
-        var line = null;
-        for (var li = allLines.length - 1; li >= 0; li--) {
-          if (allLines[li].children && allLines[li].children.length) { line = allLines[li]; break; }
-        }
-        var row = (line && line.parentNode && line.parentNode.className &&
-                   (' ' + line.parentNode.className + ' ').indexOf(' jp-row ') >= 0) ? line.parentNode : null;
-        if (line && row && !line.classList.contains('jp-line-scroll') &&
-            lineRowsInfo(line).length <= 1) {
-          var aw2 = rowAvailWidth(row, line);
-          var cw2 = lineContentWidth(line);
-          if (aw2 > 0 && cw2 > 0 && cw2 <= aw2 * TAIL_CENTER_MAX_RATIO) want.push(row);
-        }
+      for (var i = 0; i < allLines.length; i++) {
+        var ln = allLines[i];
+        if (!ln.children || !ln.children.length) continue;
+        if (ln.classList && ln.classList.contains('jp-line-scroll')) continue;
+        var rw = ln.parentNode;
+        if (!rw || !rw.className || (' ' + rw.className + ' ').indexOf(' jp-row ') < 0) continue;
+        var aw = rowAvailWidth(rw, ln);
+        if (!aw) continue;
+        var cw = lineContentWidth(ln);
+        if (cw > 0 && cw <= aw + 0.5) want.push(rw);
       }
       var changed = false;
       for (var p = 0; p < centeredRows.length; p++) {

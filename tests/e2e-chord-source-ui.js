@@ -58,7 +58,6 @@ async function openCatAndSong(page, catName, pathSuffix) {
       localStorage.setItem('sg_jianpu_view', '1');
       localStorage.setItem('sg_chord_mode', 'full');
       if (localStorage.getItem('sg_chord_src') == null) localStorage.setItem('sg_chord_src', 'auto');
-      localStorage.setItem('sg_jp_layout', 'original');
     } catch (e) {}
   });
   const page = await context.newPage();

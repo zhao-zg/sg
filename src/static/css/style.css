@@ -790,9 +790,8 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
    设计语言「谱纸 · 校样」：谱面是正文，歌词是注解，和弦是批注，旁注退到页边。
    取色全部走主题 tokens（--text / --text-soft / --jp-*），三主题自动适配；
    尺寸一律 em：随 .jp-score 基准字号（--jp-base-fs，默认 18px，设置里 16/18/20）。
-   排版策略：默认「原谱整行」——一个系统固定一行（.jp-layout-original），超宽时收紧间距并整行等比缩小字号；
-   可选「自动折行」（.jp-layout-wrap）——一行装不下时以小节（.jp-m）为单位折行（flex-wrap），
-   只在单个小节超宽时横向可滑（.jp-line-scroll）。
+   排版策略：原谱整行——一个系统固定一行（.jp-layout-original），超宽时收紧间距并整行等比缩小字号，
+   低于下限时该行横向可滑（.jp-line-scroll）。
    结构：.jp-score > .jp-title + .jp-head + .jp-sys(段落,内含 SVG 覆盖层) > .jp-row > .jp-line > .jp-m(小节) > .jp-n(音符格) */
 .jp-score{--jp-dot:.18em;--jp-gutter:1.45em;max-width:42em;margin:0 auto;padding:.9em .45em 1.5em;font-size:var(--jp-base-fs,18px);color:var(--text);-webkit-user-select:text;user-select:text}
 @media(min-width:900px){.jp-score{max-width:52em}}
@@ -827,18 +826,17 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-sys.jp-has-gutter .jp-line-label{width:var(--jp-gutter);overflow:visible}
 .jp-line-label-num{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--surface-alt);border:1px solid var(--border);color:var(--text-muted);font-size:.72em;font-weight:600;letter-spacing:0;line-height:1;font-variant-numeric:tabular-nums}
 .jp-label-fu{display:inline-flex;align-items:center;justify-content:center;width:1.9em;height:1.9em;border-radius:999px;background:var(--interactive-soft-bg);border:1px solid var(--interactive-soft-border);color:var(--brand);font-size:.72em;font-weight:700;letter-spacing:0;line-height:1}
-/* 谱行：自动折行模式下小节级折行、字号恒定（原谱整行模式由 .jp-layout-original 覆盖为不折行 + --jp-fs 整行缩放）；--jp-k 为音符格/间距收紧缩放系数（默认 .8，超宽行收紧时可降到 .66 / 寡行兜底 .56） */
-.jp-line{--jp-k:.8;flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.34em * var(--jp-k,1));row-gap:2.05em}
+/* 谱行：原谱整行不折行，字号随整行缩放；--jp-k 为音符格/间距收紧缩放系数（默认 .8，超宽行收紧时降到 .66） */
+.jp-line{--jp-k:.8;flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.34em * var(--jp-k,1));row-gap:2.05em}
 .jp-line > *{flex-shrink:0}
-/* 原谱整行（默认）：不折行，一个系统固定一行；--jp-fs 为 fitAll 为超宽行算出的整行缩放字号 */
+/* 原谱整行：不折行，一个系统固定一行；--jp-fs 为 fitOriginal 为超宽行算出的整行缩放字号 */
 .jp-layout-original .jp-line{flex-wrap:nowrap;font-size:var(--jp-fs,1em)}
 .jp-line > .jp-bar,.jp-line > .jp-rd{margin-left:0;margin-right:0}
 /* 非居中态谱面行保持左对齐；整页内容不足一屏时垂直居中（jp-page-center） */
 .jp-score.jp-page-center .jp-line{justify-content:flex-start}
 /* 谱行居中：JS 给 .jp-row 加 jp-row-center，只以正文内容（谱面+歌词）为轴心居中，
    左侧序号/副标签留在行首、不计入居中内容（右侧补等宽留白抵消其占位）。
-   原谱整行模式：不超宽（含整行缩放后）且非横滑的谱行全部居中，超宽横滑行保持左对齐；
-   自动折行模式：仅收尾短行（末系统单视觉行且内容 ≤ 行宽一半）居中，避免折行参差 */
+   原谱整行：不超宽（含整行缩放后）且非横滑的谱行全部居中，超宽横滑行保持左对齐 */
 .jp-score .jp-row.jp-row-center{justify-content:center}
 .jp-score .jp-row.jp-row-center .jp-line{flex:0 1 auto;justify-content:center}
 .jp-layout-original .jp-sys.jp-has-gutter .jp-row{padding-right:calc(var(--jp-gutter) * .9)}

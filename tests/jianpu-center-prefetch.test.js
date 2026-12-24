@@ -79,12 +79,12 @@ test('居中排版样式：谱行只以正文内容居中，序号/副标签留�
   assert.match(css, /\.jp-score \.jp-row\.jp-row-center \.jp-line\{flex:0 1 auto;justify-content:center\}/);
   assert.match(css, /\.jp-layout-original \.jp-sys\.jp-has-gutter \.jp-row\{padding-right:calc\(var\(--jp-gutter\) \* \.9\)\}/);
   assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-row\.jp-row-center\{padding-right:calc\(var\(--jp-gutter\) \* \.9\)\}/);
-  // 谱行按小节折行 + 恒定字号（不再逐行写 font-size）；单小节超宽行横向可滑
-  assert.match(css, /\.jp-line\{[^}]*flex-wrap:wrap/);
+  // 谱行固定原谱整行（不折行）；低于字号下限的行横向可滑
+  assert.match(css, /\.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*overflow-x:auto/);
 });
 
-test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持左对齐；折行模式仅收尾短行居中', () => {
+test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持左对齐', () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>',
     { runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window;
@@ -132,21 +132,6 @@ test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持�
       `变窄后第 ${i + 1} 行居中状态应与是否超宽一致`);
   });
   h1.destroy();
-
-  // 自动折行模式：仅末系统单视觉行且内容 ≤ 行宽一半时居中；其余行保持左对齐
-  lineW = 400;
-  const h2 = win.CXJianpu.render(host, shortData, { chordMode: 'full', layout: 'wrap' });
-  const wrapLines = Array.from(host.querySelectorAll('.jp-line'));
-  const lastLine = wrapLines[wrapLines.length - 1];
-  assert.ok(lastLine.parentNode.classList.contains('jp-row-center'), '折行模式末系统短行应居中');
-  for (let i = 0; i < wrapLines.length - 1; i++) {
-    assert.ok(!wrapLines[i].parentNode.classList.contains('jp-row-center'), '折行模式非末行保持左对齐');
-  }
-  // 行宽变窄后末行不再算短行：居中自动取消
-  lineW = CHILD_W * 1.5;
-  win.dispatchEvent(new win.Event('resize'));
-  assert.ok(!lastLine.parentNode.classList.contains('jp-row-center'), '短行条件不满足后应取消居中');
-  h2.destroy();
 });
 
 test('简版切换有淡入淡出动画，简谱视图三槽轮播支持横向滑动', () => {
