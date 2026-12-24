@@ -7,6 +7,8 @@ on:
     paths:
       - 'src/static/**'
       - 'src/templates/**'
+      - 'src/boot/**'
+      - 'scripts/**'
       - 'main.py'
       - 'generate_version.py'
       - 'sponsor_schedule.py'

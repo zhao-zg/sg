@@ -270,6 +270,7 @@ def copy_templates():
     """复制 src/templates/ 的模板到 output/"""
     sw_src = TEMPLATES / 'main_sw.js'
     manifest_src = TEMPLATES / 'main_manifest.json'
+    headers_src = TEMPLATES / '_headers'
 
     if sw_src.exists():
         sw_content = sw_src.read_text('utf-8')
@@ -284,6 +285,10 @@ def copy_templates():
         print('✓ manifest.json 已生成')
     else:
         print('⚠ src/templates/main_manifest.json 不存在')
+
+    if headers_src.exists():
+        shutil.copy2(headers_src, OUTPUT / '_headers')
+        print('✓ _headers 已生成')
 
 
 def scan_songs(rescan=False):
@@ -506,6 +511,16 @@ def obfuscate_js():
             print(f'⚠ {fname} 混淆失败: {res.stderr[:300]}')
 
 
+def build_boot_shell_output():
+    """生成最小启动壳 output-boot/（APK webDir）与 PWA 引导根 output/app/。"""
+    from scripts.build_boot_shell import build_boot_shell
+    result = build_boot_shell(
+        str(ROOT), 'sg', str(ROOT / 'output-boot'),
+        root=str(OUTPUT), web_out=str(OUTPUT / 'app'),
+    )
+    print(f"✓ 启动壳已生成: shell={result['shellVersion']} data={result['dataVersion']}")
+
+
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description='诗歌 App 构建脚本')
@@ -548,4 +563,5 @@ if __name__ == '__main__':
     inject_servers(usage_stats=usage_stats)
     inject_app_version()
     obfuscate_js()
+    build_boot_shell_output()
     print('\n✅ 构建完成')

@@ -60,6 +60,7 @@ resource/综合包/
 resource/历史合辑/97-25-特会合辑.txt
 # Output
 output/
+output-boot/
 
 # Temporary downloads
 tmp_downloads/
