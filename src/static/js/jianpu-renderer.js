@@ -1109,8 +1109,8 @@
     }
 
     /** 原谱整行排列：一个系统固定一行（不折行），超宽时先收紧 --jp-k，
-     *  再整行等比缩小字号（--jp-fs 写到 .jp-line 上，子元素 em 随之缩放）；
-     *  目标字号低于 MIN_LINE_FS 时不再压字，改为该行横向可滑（.jp-line-scroll）。 */
+     *  再取全曲最小所需字号统一写到所有行（含未超宽行——保证整曲字号/歌词全局统一，
+     *  末行不独自变大变小），仍超宽且低于下限的行改横滑（.jp-line-scroll）。 */
     // 最低缩放字号：优先保证整行完整显示（歌词 1.05em 后行宽略增，12px 下限会让
     // 六拍多小节类谱行直接转横滑、右侧被裁），低于 9.5px 才改为横向滑动
     var MIN_LINE_FS = 9.5;
@@ -1125,40 +1125,32 @@
       if (!over.length) return false;
       // 2) 先收紧行内间距（只写）
       for (var a = 0; a < over.length; a++) over[a].line.style.setProperty('--jp-k', '0.66');
-      // 3) 收紧后仍超宽的行计算目标字号（批量读 → 批量写）
+      // 3) 全曲统一字号：取各超宽行（收紧后）所需字号的最小值，统一写到所有行——
+      //    未超宽的短行同步缩小，整曲字号/歌词全局统一，末行不再独自保持基准大字
       var baseFs = parseFloat(win.getComputedStyle(root).fontSize) || 18;
-      var need = [];
+      var uni = baseFs;
       for (var b = 0; b < over.length; b++) {
         var o = over[b], cw = o.line.scrollWidth;
-        if (cw > o.w + 0.5) need.push({ line: o.line, w: o.w, fs: baseFs * (o.w / cw) });
+        if (cw > o.w + 0.5) uni = Math.min(uni, baseFs * (o.w / cw));
       }
-      for (var w1 = 0; w1 < need.length; w1++) {
-        var it = need[w1];
-        if (it.fs < MIN_LINE_FS) {
-          it.line.style.setProperty('--jp-fs', MIN_LINE_FS + 'px');
-          it.line.classList.add('jp-line-scroll');
-        } else {
-          it.line.style.setProperty('--jp-fs', it.fs + 'px');
-        }
+      if (uni < baseFs) {
+        if (uni < MIN_LINE_FS) uni = MIN_LINE_FS;
+        for (var u = 0; u < lines.length; u++) lines[u].style.setProperty('--jp-fs', uni + 'px');
       }
-      // 4) 最多校验 2 轮（同样先读完再统一写）；低于下限的行转横滑并保留下限字号
-      for (var pass = 0; pass < 2 && need.length; pass++) {
-        var next = [];
-        for (var r = 0; r < need.length; r++) {
-          var n = need[r], cw2 = n.line.scrollWidth;
+      // 4) 校验最多 2 轮：仍超宽的行要么继续全曲统一收紧，要么低于下限转横滑（保持统一字号）
+      for (var pass = 0; pass < 2; pass++) {
+        var redo = false;
+        for (var r = 0; r < over.length; r++) {
+          var n = over[r], cw2 = n.line.scrollWidth;
           if (cw2 > n.w + 0.5) {
-            n.fs = n.fs * (n.w / cw2);
-            if (n.fs < MIN_LINE_FS) {
-              n.line.style.setProperty('--jp-fs', MIN_LINE_FS + 'px');
-              n.line.classList.add('jp-line-scroll');
-              continue;
-            }
-            next.push(n);
+            var f2 = uni * (n.w / cw2);
+            if (f2 < MIN_LINE_FS) { n.line.classList.add('jp-line-scroll'); continue; }
+            uni = f2;
+            redo = true;
           }
         }
-        if (!next.length) break;
-        for (var w2 = 0; w2 < next.length; w2++) next[w2].line.style.setProperty('--jp-fs', next[w2].fs + 'px');
-        need = next;
+        if (!redo) break;
+        for (var w2 = 0; w2 < lines.length; w2++) lines[w2].style.setProperty('--jp-fs', uni + 'px');
       }
       return true;
     }
@@ -1184,8 +1176,20 @@
         if (ln.style.fontSize) ln.style.fontSize = '';
         ln.classList.remove('jp-line-scroll');
       }
-      // 2) 原谱整行适配（先收紧间距，再整行缩放，超下限转横滑）
-      return fitOriginal(lines);
+      // 2) 原谱整行适配：先收紧间距，再全曲统一缩放，超下限转横滑
+      var changed = fitOriginal(lines);
+      // 3) 联号/副字药丸与歌词行对齐：按每行生效字号计算左侧标签的 padding-top
+      //    （药丸尺寸不变：半高 ≈ .551 × 基准字号；歌词行中心 ≈ 行字号 × 2.94em），
+      //    谱行缩放后药丸仍落在歌词同一水平线
+      var baseFsL = parseFloat(win.getComputedStyle(root).fontSize) || 18;
+      for (var L = 0; L < lines.length; L++) {
+        var lnL = lines[L], rowL = lnL.parentNode;
+        if (!rowL || !rowL.querySelector || !rowL.querySelector('.jp-line-label')) continue;
+        var fsNow = parseFloat(win.getComputedStyle(lnL).fontSize);
+        if (!fsNow) continue;
+        rowL.style.setProperty('--jp-lab-pt', (fsNow * 2.94 - baseFsL * 0.551).toFixed(2) + 'px');
+      }
+      return changed;
     }
 
 /** 内容不足一屏（一页）时整页垂直居中：padding-top 补偿（同 PDF 视图的块级居中方案，

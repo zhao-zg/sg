@@ -136,8 +136,15 @@ test('原谱整行布局契约：渲染器不再写行内 font-size，支持横�
   assert.doesNotMatch(src, /lineRowsInfo|寡行兜底|jp-layout-wrap/, '自动折行相关代码应已移除');
   assert.match(src, /jp-line-scroll/);
   assert.match(src, /var MIN_LINE_FS = 9\.5/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
-  assert.match(src, /if \(it\.fs < MIN_LINE_FS\)/, '低于下限的原谱整行应改用横滑');
+  assert.match(src, /if \(f2 < MIN_LINE_FS\)/, '低于下限的原谱整行应改用横滑');
+  assert.match(src, /全曲统一字号/, '超宽缩放应全曲统一字号');
+  assert.match(src, /for \(var u = 0; u < lines\.length; u\+\+\) lines\[u\]\.style\.setProperty\('--jp-fs'/, '统一字号应写到所有行（含未超宽短行），末行不独自保持大字');
+  assert.match(src, /--jp-lab-pt/, '联号/副字药丸应按谱行生效字号对齐歌词行');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
+  assert.match(css, /\.jp-line-label\{[^}]*padding-top:var\(--jp-lab-pt,2\.65em\)/, '标签列 padding-top 走 JS 计算变量');
+  assert.match(css, /\.jp-sys\.jp-has-gutter\{--jp-gutter:1\.2em\}/, '联/副标签槽收窄，给正文留更多宽度');
+  assert.match(css, /\.jp-line-label-num\{[^}]*width:1\.75em;[^}]*font-size:\.7em/, '联号药丸略缩');
+  assert.match(css, /\.jp-label-fu\{[^}]*width:1\.75em;[^}]*font-size:\.7em/, '副字药丸略缩');
   assert.match(css, /--jp-chord:#4a55bb/);
   assert.match(css, /--jp-chord:#8a5a1f/);
   assert.match(css, /--jp-chord:#e2b46f/);
