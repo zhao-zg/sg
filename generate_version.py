@@ -8,8 +8,13 @@ import os
 from datetime import datetime
 
 def generate_version_file(output_dir='output', app_version=None, apk_file=None, apk_size=None,
-                          sponsor_enabled=True, sponsor_schedule=None, usage_stats=None):
-    """生成 version.json 文件"""
+                          sponsor_enabled=True, sponsor_schedule=None, usage_stats=None,
+                          data_version=None):
+    """生成 version.json 文件
+
+    data_version: 内容数据（歌曲/简谱 JSON + 核心资源清单）的确定性短哈希。
+    版本号未变但数据有改动时，PWA 检查更新据此判断需要重新拉取资源列表。
+    """
     
     # 从 package.json 读取版本号（唯一真实来源）
     if app_version is None:
@@ -41,6 +46,10 @@ def generate_version_file(output_dir='output', app_version=None, apk_file=None, 
     # 添加APK大小（如果提供）
     if apk_size is not None:
         version_info['apk_size'] = apk_size
+
+    # 内容数据版本（同版本号重新部署数据时用于触发 PWA 重新缓存资源）
+    if data_version:
+        version_info['data_version'] = data_version
     
     # 赞助开关：前端检查更新时据此动态隐藏/显示顾念微工入口
     version_info['sponsor_enabled'] = sponsor_enabled

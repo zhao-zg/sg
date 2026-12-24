@@ -1398,7 +1398,13 @@ var blob, downloadUrl;
         if (!statusEl || !btnEl) return;
 
         var currentVersion = '';
+        var currentDataVersion = '';
         try { currentVersion = localStorage.getItem('cx_pwa_version') || ''; } catch(e) {}
+        try {
+            currentDataVersion = (window.CX && window.CX.pwaCache && window.CX.pwaCache.getLocalDataVersion)
+                ? window.CX.pwaCache.getLocalDataVersion()
+                : (localStorage.getItem('cx_pwa_data_version') || '');
+        } catch(e) {}
 
         statusEl.innerHTML = (currentVersion ? '当前版本: v' + currentVersion + '<br>' : '') + '正在检查远程版本...';
 
@@ -1411,11 +1417,15 @@ var blob, downloadUrl;
                 // 检查更新顺带维护远程赞助开关（version.json → 顾念微工显隐）
                 if (window.CX && window.CX.applySponsorState) window.CX.applySponsorState(v);
                 var remoteVersion = v.version || v.apk_version || '';
+                var remoteDataVersion = v.data_version || '';
                 var comparison = currentVersion
                     ? AppUpdate.compareVersion(remoteVersion, currentVersion)
                     : 1; // 无本地版本 = 视为有更新
+                // 版本号未变但内容数据（资源列表）有变化 → 也要更新
+                var dataChanged = !!remoteDataVersion && remoteDataVersion !== currentDataVersion;
+                var hasUpdate = comparison > 0 || dataChanged;
 
-                if (comparison <= 0 && currentVersion) {
+                if (!hasUpdate && currentVersion) {
                     // 已是最新
                     statusEl.innerHTML = '✅ 已是最新版本<br>版本: v' + remoteVersion;
                     if (extStatusEl) { extStatusEl.textContent = '✓ 已是最新版本 v' + remoteVersion; extStatusEl.className = 'cache-status success'; }
@@ -1424,12 +1434,12 @@ var blob, downloadUrl;
                     btnEl.onclick = function() {
                         closeDialog();
                         if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
-                            window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
+                            window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion, remoteDataVersion);
                         } else if (window.CX && window.CX.pwaCache) {
                             // 兜底路径（无进度框）：重写数据桶后清壳层桶，否则同版本
                             // 重新部署拿不到新 JS/CSS（SW 缓存优先，旧桶一直在）
                             var pc = window.CX.pwaCache;
-                            pc.install('update', null, remoteVersion).then(function() {
+                            pc.install('update', null, remoteVersion, remoteDataVersion).then(function() {
                                 return pc.clearShellCaches ? pc.clearShellCaches() : null;
                             }).then(function() { window.location.reload(); });
                         } else {
@@ -1437,29 +1447,31 @@ var blob, downloadUrl;
                         }
                     };
                 } else {
-                    // 有新版本
+                    // 有新版本（或同版本数据更新）
                     var currentClean = (currentVersion || '').replace('v', '');
                     var remoteClean  = remoteVersion.replace('v', '');
-                    statusEl.innerHTML = '✅ 发现新版本<br>' +
+                    var dataOnly = comparison <= 0 && !!currentVersion;
+                    statusEl.innerHTML = '✅ 发现' + (dataOnly ? '资源更新' : '新版本') + '<br>' +
                         (currentClean ? '当前: v' + currentClean + '<br>' : '') +
-                        '最新: v' + remoteClean;
-                    if (extStatusEl) { extStatusEl.textContent = '发现新版本 v' + remoteVersion; extStatusEl.className = 'cache-status'; }
+                        '最新: v' + remoteClean +
+                        (dataOnly ? '<br><span style="color:#999;font-size:12px">资源数据有更新，版本号未变</span>' : '');
+                    if (extStatusEl) { extStatusEl.textContent = '发现' + (dataOnly ? '资源更新' : '新版本') + ' v' + remoteVersion; extStatusEl.className = 'cache-status'; }
 
-                    // 预显示 changelog 加载占位
+                    // 预显示 changelog 加载占位（仅版本升级时）
                     var clInline = document.getElementById('pwaUpdateDialog-cl-inline');
-                    if (clInline) {
+                    if (clInline && !dataOnly) {
                         clInline.style.display = 'block';
                         clInline.innerHTML = '<div style="color:#999;font-size:13px;text-align:center;padding:4px 0;">📋 正在加载更新内容...</div>';
                     }
 
                     btnEl.style.display = 'block';
-                    btnEl.textContent = '立即更新';
+                    btnEl.textContent = dataOnly ? '立即更新资源' : '立即更新';
                     btnEl.onclick = function() {
                         closeDialog();
                         if (window.CX && window.CX.pwaCache && window.CX.pwaCache.showUpdateProgress) {
-                            window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion);
+                            window.CX.pwaCache.showUpdateProgress('update', remoteVersion, currentVersion, remoteDataVersion);
                         } else if (window.CX && window.CX.pwaCache) {
-                            window.CX.pwaCache.install('update', null, remoteVersion).then(function() { window.location.reload(); });
+                            window.CX.pwaCache.install('update', null, remoteVersion, remoteDataVersion).then(function() { window.location.reload(); });
                         } else {
                             try { localStorage.setItem('cx_pwa_version', remoteVersion); } catch(ex) {}
                             window.location.replace(root + 'index.html');
@@ -1467,7 +1479,7 @@ var blob, downloadUrl;
                     };
                 }
 
-                // 异步填充 changelog，不阻塞主流程
+                // 异步填充 changelog，不阻塞主流程（同版本数据更新 comparison<=0，不显示版本说明）
                 fetchChangelog(root).then(function(changelog) {
                     if (changelog) fillChangelogPanel('pwaUpdateDialog', changelog, currentVersion || '0', remoteVersion, comparison);
                 });
@@ -1547,28 +1559,34 @@ var blob, downloadUrl;
             var currentPwa = window.CX && window.CX.pwaCache
                 ? window.CX.pwaCache.getLocalVersion()
                 : (function(){ try{ return localStorage.getItem('cx_pwa_version')||''; }catch(e){ return ''; } })();
-            var fetchFn = window.CX && window.CX.getVersionJson
-                ? window.CX.getVersionJson().then(function(d){ return d ? (d.version || d.apk_version || '') : ''; })
-                : window.CX && window.CX.pwaCache
-                    ? window.CX.pwaCache.fetchRemoteVersion()
+            var currentPwaData = (window.CX && window.CX.pwaCache && window.CX.pwaCache.getLocalDataVersion)
+                ? window.CX.pwaCache.getLocalDataVersion()
+                : (function(){ try{ return localStorage.getItem('cx_pwa_data_version')||''; }catch(e){ return ''; } })();
+            var normalizeMeta = function(d){ return d ? { version: d.version || d.apk_version || '', dataVersion: d.data_version || '' } : null; };
+            var metaP = window.CX && window.CX.pwaCache && window.CX.pwaCache.fetchRemoteMeta
+                ? window.CX.pwaCache.fetchRemoteMeta()
+                : window.CX && window.CX.getVersionJson
+                    ? window.CX.getVersionJson().then(normalizeMeta)
                     : (function(){
                         var root = window.CX_ROOT || './';
                         return fetch(root + 'version.json?t=' + Date.now(), { cache: 'no-cache' })
                             .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-                            .then(function(v){ return v.version || v.apk_version || ''; });
+                            .then(normalizeMeta);
                       })();
-            fetchFn.then(function(latest) {
-                    if (!latest) return;
+            metaP.then(function(meta) {
+                    if (!meta || !meta.version) return;
                     var cmp = currentPwa
-                        ? AppUpdate.compareVersion(latest, currentPwa)
+                        ? AppUpdate.compareVersion(meta.version, currentPwa)
                         : 1;
-                    if (cmp > 0) showUpdateToast(latest, 'pwa');
+                    var dataChanged = !!meta.dataVersion && meta.dataVersion !== currentPwaData;
+                    if (cmp > 0) showUpdateToast(meta.version, 'pwa');
+                    else if (dataChanged) showUpdateToast(meta.version, 'pwa', true);
                 }).catch(function() {});
         }
     };
 
     // ── 更新 toast 横幅（顶部非阻塞提示）────────────────────────────
-    function showUpdateToast(version, type) {
+    function showUpdateToast(version, type, isDataOnly) {
         try { if (sessionStorage.getItem('cx_update_toast_shown')) return; } catch(e) {}
         try { sessionStorage.setItem('cx_update_toast_shown', '1'); } catch(e) {}
 
@@ -1578,7 +1596,7 @@ var blob, downloadUrl;
         toast.id = 'cxUpdateToast';
         toast.className = 'cx-update-toast';
         toast.innerHTML =
-            '<span class="cx-update-toast-text">🆕 发现新版本 v' + version + '</span>' +
+            '<span class="cx-update-toast-text">' + (isDataOnly ? '🆕 发现资源更新（v' + version + '）' : '🆕 发现新版本 v' + version) + '</span>' +
             '<button class="cx-update-toast-action" id="cxUpdateToastAction">查看详情</button>' +
             '<button class="cx-update-toast-close" id="cxUpdateToastClose" aria-label="关闭">×</button>';
         document.body.appendChild(toast);

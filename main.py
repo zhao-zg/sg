@@ -5,9 +5,11 @@
 将 src/static/ 复制到 output/，生成 sw.js、manifest.json、version.json，扫描诗歌索引，混淆 JS。
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
+import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -350,7 +352,54 @@ def scan_songs(rescan=False):
         print('✓ output/songs/ → src/static/songs/ 已同步')
 
 
-def generate_version(sponsor_enabled=True, sponsor_schedule=None, usage_stats=None):
+def extract_core_urls(html):
+    """从 index.html 提取 window.__cxCoreUrls = [ ... ] 数组里的 URL 字符串。"""
+    m = re.search(r'window\.__cxCoreUrls\s*=\s*\[(.*?)\]\s*;', html, re.S)
+    if not m:
+        return []
+    urls = re.findall(r"'([^']*)'", m.group(1))
+    return [u for u in urls if u]
+
+
+def generate_core_urls():
+    """导出 output/core-urls.json（PWA 更新时跳过缓存拉取新版核心资源列表，避免旧页面清单漏新文件）。"""
+    index_path = OUTPUT / 'index.html'
+    if not index_path.exists():
+        print('⚠ output/index.html 不存在，跳过 core-urls.json')
+        return []
+    urls = extract_core_urls(index_path.read_text('utf-8'))
+    if not urls:
+        print('⚠ 未从 index.html 提取到 __cxCoreUrls，跳过 core-urls.json')
+        return []
+    (OUTPUT / 'core-urls.json').write_text(
+        _json.dumps(urls, ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    print(f'✓ core-urls.json 已生成（{len(urls)} 个核心资源）')
+    return urls
+
+
+def compute_data_version():
+    """对内容数据（歌曲/简谱 JSON + 核心资源清单）计算确定性短哈希。
+
+    版本号未变但数据重新部署时，PWA 据此判断资源列表有变化并重新缓存。"""
+    h = hashlib.sha256()
+    files = []
+    core = OUTPUT / 'core-urls.json'
+    if core.exists():
+        files.append(core)
+    for sub in ('songs', 'jianpu'):
+        d = OUTPUT / sub
+        if d.is_dir():
+            files.extend(p for p in d.rglob('*.json') if p.is_file())
+    for f in sorted(files, key=lambda p: p.relative_to(OUTPUT).as_posix()):
+        rel = f.relative_to(OUTPUT).as_posix()
+        h.update(rel.encode('utf-8'))
+        h.update(b'\0')
+        h.update(f.read_bytes())
+        h.update(b'\0')
+    return h.hexdigest()[:16]
+
+
+def generate_version(sponsor_enabled=True, sponsor_schedule=None, usage_stats=None, data_version=None):
     """生成 output/version.json"""
     try:
         from generate_version import generate_version_file
@@ -359,6 +408,7 @@ def generate_version(sponsor_enabled=True, sponsor_schedule=None, usage_stats=No
             sponsor_enabled=sponsor_enabled,
             sponsor_schedule=sponsor_schedule,
             usage_stats=usage_stats,
+            data_version=data_version,
         )
     except Exception as e:
         print(f'⚠ generate_version 失败: {e}')
@@ -478,6 +528,12 @@ if __name__ == '__main__':
     copy_pdfjs()
     copy_templates()
     scan_songs(rescan=args.rescan)
+    generate_core_urls()
+    data_version = ''
+    try:
+        data_version = compute_data_version()
+    except Exception as e:
+        print(f'⚠ 计算 data_version 失败: {e}')
     sponsor_schedule = (
         normalize_sponsor_schedule(config.get('sponsor_schedule'))
         if config.get('sponsor_schedule') else None
@@ -487,6 +543,7 @@ if __name__ == '__main__':
         sponsor_enabled=config.get('sponsor_enabled', True) is not False,
         sponsor_schedule=sponsor_schedule,
         usage_stats=usage_stats,
+        data_version=data_version,
     )
     inject_servers(usage_stats=usage_stats)
     inject_app_version()

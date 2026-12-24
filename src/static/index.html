@@ -774,6 +774,7 @@
     window.CX.pwaCache = (function(){
         var LS_VERSION = 'cx_pwa_version';
         var LS_BUCKET = 'cx_pwa_bucket';   // 记录当前数据桶名
+        var LS_DATA_VERSION = 'cx_pwa_data_version'; // 记录当前内容数据版本（version.json 的 data_version）
         var root = './';
 
         function dataCacheName(ver){ return 'cx-data-' + ver; }
@@ -791,8 +792,10 @@
         function fallbackJpLetters(){
             return ['d','b','x','q','e','c','xuanji','tehui','biye'];
         }
-        function buildUrlList(catNames, jpLetters){
-            var base = window.__cxCoreUrls ? window.__cxCoreUrls.slice() : [];
+        function buildUrlList(catNames, jpLetters, coreUrls){
+            // 核心资源清单优先用远端新版 core-urls.json：旧页面内联的 __cxCoreUrls 可能是
+            // 旧版清单，新版新增/改名的文件会漏缓存；取不到远端清单时回退本地列表
+            var base = (coreUrls && coreUrls.length ? coreUrls : (window.__cxCoreUrls || [])).slice();
             var books = (catNames && catNames.length) ? catNames : fallbackBooks();
             books.forEach(function(b){ base.push('./songs/'+encodeURIComponent(b)+'.json'); });
             base.push('./songs/authors.json');
@@ -844,6 +847,25 @@
                 .then(function(ls){ if(timer) clearTimeout(timer); return ls; });
         }
 
+        // 读取远端最新核心资源清单 core-urls.json（构建时由 main.py 从 __cxCoreUrls 导出）
+        // cache-busting + 超时中止：绕过 HTTP 缓存拿旧版清单，也不能拖住安装进度
+        function fetchRemoteCoreUrls(){
+            var TIMEOUT_MS = 10000;
+            var ctrl = ('AbortController' in window) ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+            var init = {cache:'no-cache'};
+            if(ctrl) init.signal = ctrl.signal;
+            return fetch('./core-urls.json?t=' + Date.now(), init)
+                .then(function(r){ return r.ok ? r.json() : null; })
+                .then(function(list){
+                    if(!Array.isArray(list)) return null;
+                    var clean = list.filter(function(u){ return typeof u === 'string' && u; });
+                    return clean.length ? clean : null;
+                })
+                .catch(function(){ return null; })
+                .then(function(list){ if(timer) clearTimeout(timer); return list; });
+        }
+
         // 缓存全部 URL 到指定桶，返回 Promise<{ok,total,failed}>
         // 三态兜底：fetch 失败(reject) 计失败继续；fetch 挂起由超时 abort 兜底；
         //          非 200 响应（如 404）计失败不再静默吞掉。
@@ -853,9 +875,9 @@
         // 并发：壳层/索引小文件 4 路并发缩短总时长；简谱合集串行，独占带宽避免
         // 并行时各自超时。整体预算 15 分钟（原 5 分钟）：39 个小文件 + 约 30MB 简谱包，
         // 预算耗尽后剩余文件快速计失败、跳过重试，给出明确的 ❌ 结果。
-        function cacheAllInto(cacheName, onProgress, catNames, jpLetters) {
+        function cacheAllInto(cacheName, onProgress, catNames, jpLetters, coreUrls) {
             if(!('caches' in window)) return Promise.resolve({ok:0,total:0,failed:0});
-            var urls = buildUrlList(catNames, jpLetters);
+            var urls = buildUrlList(catNames, jpLetters, coreUrls);
             var total = urls.length, done = 0, failed = 0;
             var failedUrls = [];
             var TIMEOUT_MS = 30000; // 小文件单文件超时：覆盖 TCP 已连接但永不响应的挂起场景
@@ -979,9 +1001,18 @@
             }).catch(function(){});
         }
 
-        // 读/写本地版本
-        function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';}}
+// 读/写本地版本
+        function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';} }
         function setLocalVersion(v){ try{localStorage.setItem(LS_VERSION,v);}catch(e){} }
+
+        // 读/写本地内容数据版本（version.json 的 data_version）
+        function getLocalDataVersion(){ try{return localStorage.getItem(LS_DATA_VERSION)||'';}catch(e){return '';} }
+        function setLocalDataVersion(v){
+            try{
+                if(v) localStorage.setItem(LS_DATA_VERSION, v);
+                else localStorage.removeItem(LS_DATA_VERSION);
+            }catch(e){}
+        }
 
         // 更新完成后重载：先等新 SW 接管（换静态桶）再 reload。
         // 当前页面若由旧 SW 控制，直接 reload 会从旧静态桶缓存优先命中旧 JS；
@@ -1024,10 +1055,55 @@
             }).catch(function(){});
         }
 
+        // 更新成功后清掉资源包清单的 IDB 缓存（sg-resources/files/__manifest__）：
+        // SongResources.getManifest 缓存优先，旧清单会让资源管理列表/启动校验更新后仍是旧内容。
+        // 不能依赖 SongResources.clearManifestCache —— 更新时运行的仍是旧版页面里的旧模块。
+        // 库不存在时中止建库；IDB 可能阻塞/挂起（iPhone），带超时兜底、失败静默。
+        function clearResourceManifestCache(){
+            return new Promise(function(resolve){
+                if(!window.indexedDB) return resolve();
+                var done = false;
+                var timer = setTimeout(function(){ if(!done){ done = true; resolve(); } }, 2000);
+                function finish(){ if(done) return; done = true; clearTimeout(timer); resolve(); }
+                try {
+                    var req = window.indexedDB.open('sg-resources');
+                    req.onupgradeneeded = function(){
+                        // 库原本不存在：没有清的单位，中止建库（避免留下空库影响 SongResources 升级）
+                        try { req.transaction.abort(); } catch(e) { finish(); }
+                    };
+                    req.onerror = finish;
+                    req.onblocked = finish;
+                    req.onsuccess = function(){
+                        var db = req.result;
+                        try {
+                            var hasFiles = db.objectStoreNames.contains
+                                ? db.objectStoreNames.contains('files')
+                                : (Array.prototype.indexOf.call(db.objectStoreNames, 'files') !== -1);
+                            if(!hasFiles) { db.close(); return finish(); }
+                            var tx = db.transaction(['files'], 'readwrite');
+                            tx.objectStore('files').delete('__manifest__');
+                            tx.oncomplete = function(){ try{db.close();}catch(e){} finish(); };
+                            tx.onerror    = function(){ try{db.close();}catch(e){} finish(); };
+                            tx.onabort    = function(){ try{db.close();}catch(e){} finish(); };
+                        } catch(e) { try{db.close();}catch(_){} finish(); }
+                    };
+                } catch(e) { finish(); }
+            });
+        }
+
         // 检查远端版本（共享 CX.getVersionJson 去重）
+        // 返回 {version, dataVersion}：dataVersion 用于同版本号重新部署数据时触发重新缓存
+        function fetchRemoteMeta(force){
+            var p = (window.CX && window.CX.getVersionJson)
+                ? window.CX.getVersionJson(force)
+                : Promise.resolve(null);
+            return p.then(function(d){
+                if (!d) return null;
+                return { version: d.version || d.apk_version || '', dataVersion: d.data_version || '' };
+            });
+        }
         function fetchRemoteVersion(){
-            return (window.CX.getVersionJson ? window.CX.getVersionJson() : Promise.resolve(null))
-                .then(function(d){ return d ? (d.version||d.apk_version||'') : ''; });
+            return fetchRemoteMeta().then(function(m){ return m ? m.version : ''; });
         }
 
         // 对外：全量安装/更新（带进度回调）
@@ -1040,14 +1116,14 @@
         // 更新：写新桶 cx-data-{newVersion}，全量成功后删旧桶——切换桶
         //       中途断网/失败则旧桶完好不动，下次重试
         var _installing = false; // 防重入：update「稍后再说」后不取消后台链，重复点击会并发写同一新桶
-        function install(mode, onProgress, version) {
+        function install(mode, onProgress, version, dataVersion) {
             // 已有安装/更新在跑：直接复用，避免并发写桶
             if(_installing) {
                 return Promise.resolve({ok:0, total:0, failed:-1, busy:true});
             }
             _installing = true;
             var _finallyUnlock = function(res){ _installing = false; return res; };
-            // 1. 确定版本号
+            // 1. 确定版本号（dataVersion 未传时从远端 version.json 取）
             var verP;
             if (version) {
                 verP = Promise.resolve(version);
@@ -1059,30 +1135,40 @@
                 });
             }
             return verP.then(function(ver){
-                var newBucket = dataCacheName(ver);
-                var oldBucket = null;
-                try { oldBucket = localStorage.getItem(LS_BUCKET) || null; } catch(e) {}
+                var verMetaP = (dataVersion !== undefined && dataVersion !== null)
+                    ? Promise.resolve({ version: ver, dataVersion: dataVersion })
+                    : fetchRemoteMeta().then(function(m){ return m || { version: ver, dataVersion: '' }; });
+                return verMetaP.then(function(verMeta){
+                    var dataVer = verMeta.dataVersion || '';
+                    var newBucket = dataCacheName(ver);
+                    var oldBucket = null;
+                    try { oldBucket = localStorage.getItem(LS_BUCKET) || null; } catch(e) {}
 
-                // 清掉上次失败/被关掉对话框遗留的半成品新桶，避免脏数据叠加
-                var cleanupP = (oldBucket && oldBucket !== newBucket)
-                    ? caches.delete(newBucket).catch(function(){})
-                    : Promise.resolve();
+                    // 清掉上次失败/被关掉对话框遗留的半成品新桶，避免脏数据叠加
+                    var cleanupP = (oldBucket && oldBucket !== newBucket)
+                        ? caches.delete(newBucket).catch(function(){})
+                        : Promise.resolve();
 
-                return cleanupP.then(function(){
-                    // 先按 index.json 的真实分类/简谱书字母生成缓存清单（读不到时用内置兜底名单）
-                    return Promise.all([fetchCatNames(), fetchJpLetters()]).then(function(meta){
-                        return cacheAllInto(newBucket, onProgress, meta[0], meta[1]).then(function(res){
-                            if(res.failed > 0) {
-                                // 有失败：删新桶，保留旧桶（半桶会让离线时部分分类不可用）
-                                return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });
-                            }
-                            // 全量成功：记录新桶名和版本号，清理所有其它数据桶
-                            // （不只删 LS_BUCKET 记录的上一版：异常中断/本地存储被清空过时
-                            //   可能残留更早的孤儿桶，孤儿桶创建更早会在 SW caches.match 中
-                            //   优先命中并遮蔽新版本资源）
-                            try { localStorage.setItem(LS_BUCKET, newBucket); } catch(e) {}
-                            setLocalVersion(ver);
-                            return deleteOldBuckets(newBucket).then(function(){ return res; });
+                    return cleanupP.then(function(){
+                        // 缓存清单 = 新版 index.json 的真实分类/简谱书字母 + 远端新版 core-urls.json
+                        // （各自读不到时回退当前页面内置名单，保证安装不中断）
+                        return Promise.all([fetchCatNames(), fetchJpLetters(), fetchRemoteCoreUrls()]).then(function(meta){
+                            return cacheAllInto(newBucket, onProgress, meta[0], meta[1], meta[2]).then(function(res){
+                                if(res.failed > 0) {
+                                    // 有失败：删新桶，保留旧桶（半桶会让离线时部分分类不可用）
+                                    return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });
+                                }
+                                // 全量成功：记录新桶名、版本号与数据版本号，清理所有其它数据桶
+                                // （不只删 LS_BUCKET 记录的上一版：异常中断/本地存储被清空过时
+                                //   可能残留更早的孤儿桶，孤儿桶创建更早会在 SW caches.match 中
+                                //   优先命中并遮蔽新版本资源）
+                                try { localStorage.setItem(LS_BUCKET, newBucket); } catch(e) {}
+                                setLocalVersion(ver);
+                                setLocalDataVersion(dataVer);
+                                return deleteOldBuckets(newBucket)
+                                    .then(clearResourceManifestCache)
+                                    .then(function(){ return res; });
+                            });
                         });
                     });
                 });
@@ -1106,7 +1192,9 @@
                 try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
             }
 
-            fetchRemoteVersion().then(function(remote){
+            fetchRemoteMeta().then(function(remoteMeta){
+                var remote = remoteMeta ? remoteMeta.version : '';
+                var remoteData = remoteMeta ? remoteMeta.dataVersion : '';
                 if(!remote) {
                     // 网络失败时，首次安装用构建注入版本兑底
                     if(window.CX_APP_VERSION && !getLocalVersion()) {
@@ -1117,13 +1205,15 @@
                 var local = getLocalVersion();
                 var isFirst = !local;
                 var cmpResult = local ? _compareVer(remote, local) : 1;
-                if(cmpResult <= 0) return; // 已是最新，静默
+                // 版本号未变但内容数据（资源列表）有变化 → 同样触发更新
+                var dataChanged = !!remoteData && remoteData !== getLocalDataVersion();
+                if(cmpResult <= 0 && !dataChanged) return; // 已是最新，静默
 
                 if(isFirst){
                     // 首次安装：自动弹进度框（首次使用必须缓存才能离线）
-                    _showInstallProgress('install', remote, local);
+                    _showInstallProgress('install', remote, local, remoteData);
                 } else {
-                    // 版本更新：像 APK 一样，只弹 toast，由用户选择是否更新
+                    // 版本/数据更新：像 APK 一样，只弹 toast，由用户选择是否更新
                     setTimeout(function(){
                         if(window.AppUpdate && window.AppUpdate.silentCheckUpdate){
                             try{ sessionStorage.removeItem('cx_update_toast_shown'); }catch(e){}
@@ -1144,10 +1234,11 @@
             return 0;
         }
 
-        function _showInstallProgress(mode, remoteVer, localVer){
+        function _showInstallProgress(mode, remoteVer, localVer, remoteDataVer){
             if(!window.CX||!window.CX.openDialog) return;
             var isInstall = mode==='install';
-            var title = isInstall ? '📦 首次安装资源' : '🔄 更新到 v'+remoteVer;
+            var sameVer = !isInstall && !!localVer && remoteVer === localVer;
+            var title = isInstall ? '📦 首次安装资源' : (sameVer ? '🔄 更新资源数据' : '🔄 更新到 v'+remoteVer);
             var dlg = window.CX.openDialog({
                 id: 'cxPwaCacheDlg',
                 noMaskDismiss: true,
@@ -1155,7 +1246,7 @@
                     '<div style="font-size:15px;font-weight:600;margin-bottom:4px">'+title+'</div>' +
                     (isInstall
                         ? '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">首次使用需缓存资源以支持离线访问</div>'
-                        : '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">当前 v'+localVer+' → v'+remoteVer+'</div>'
+                        : '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">'+(sameVer ? '资源数据有更新（版本 v'+remoteVer+'）' : '当前 v'+localVer+' → v'+remoteVer)+'</div>'
                     ) +
                     '<progress id="cxPwaCacheProg" max="100" value="0" style="width:100%;margin-bottom:8px"></progress>' +
                     '<div id="cxPwaCacheMsg" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">准备中…</div>' +
@@ -1189,7 +1280,7 @@
                 if(msgEl) msgEl.textContent = (phase === 'retry')
                     ? '网络不稳，正在重试 '+rd+'/'+rt+'…'
                     : '正在缓存资源 '+done+'/'+total+'…';
-            }, remoteVer).then(function(res){
+            }, remoteVer, remoteDataVer).then(function(res){
                 // 防重入命中：已有安装/更新在后台跑，提示用户等待即可
                 if(res && res.busy) {
                     if(msgEl) msgEl.textContent = '⏳ 已有更新任务在进行中，请稍候…';
@@ -1223,7 +1314,7 @@
             });
         }
 
-        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, fetchRemoteVersion: fetchRemoteVersion, showUpdateProgress: _showInstallProgress, clearShellCaches: clearShellCaches, reloadWithFreshSW: _reloadWithFreshSW, sweepStaleBuckets: sweepStaleBuckets };
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, getLocalDataVersion: getLocalDataVersion, setLocalDataVersion: setLocalDataVersion, fetchRemoteVersion: fetchRemoteVersion, fetchRemoteMeta: fetchRemoteMeta, showUpdateProgress: _showInstallProgress, clearShellCaches: clearShellCaches, clearResourceManifestCache: clearResourceManifestCache, reloadWithFreshSW: _reloadWithFreshSW, sweepStaleBuckets: sweepStaleBuckets };
     })();
 
     // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
