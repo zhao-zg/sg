@@ -148,7 +148,7 @@ test('折行布局契约：渲染器不再写行内 font-size，支持横滑行�
   assert.match(css, /\[data-jp-density="compact"\] \.jp-line/);
   assert.match(css, /\.jp-layout-original \.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.match(css, /\.jp-ch\{font-size:\.72em;font-weight:650;color:var\(--jp-chord\)/);
-  assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,\.94\) \* 1em\);[^}]*margin-top:\.4em/);
+  assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,1\.05\) \* 1em\);[^}]*margin-top:\.4em/);
   assert.match(css, /\.jp-vts\.open \.jp-vts-body\{display:block\}/);
 });
 
@@ -222,7 +222,7 @@ test('同一音符下的多字歌词：音符格按字数加宽并保留完整�
   assert.ok(lai, 'b/122 应有「是祂」多字格');
   assert.ok(lai.querySelector('.jp-ch'), '多字格上方的和弦仍应保留');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
-  assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\),calc\(var\(--jp-sn,0\) \* var\(--jp-sf,\.94\) \* 1\.08em\)\)/, '音符格按拍宽定宽，歌词按字数/字号兑底');
+  assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\),calc\(var\(--jp-sn,0\) \* var\(--jp-sf,1\.05\) \* 1\.08em\)\)/, '音符格按拍宽定宽，歌词按字数/字号兑底');
   assert.match(css, /\.jp-n-wide \.jp-und\{width:calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\)\}/, '多字格减时线仍只覆盖音符');
   assert.match(css, /\.jp-n-hold \.jp-abv,\.jp-n-hold \.jp-oct-hi\{left:calc\(50% - \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\) \* \.5em \* var\(--jp-k,1\)\)\}/, '增时线音符的和弦/高音点锚定数字中心');
   assert.match(css, /\.jp-syl\{[^}]*width:auto[^}]*white-space:nowrap/, '歌词不再固定窄宽裁切/重叠');
@@ -237,9 +237,9 @@ test('按拍子定宽：不足一拍格宽变窄（歌词字号统一不缩）�
   assert.ok(half, '0.5 拍音符格宽应为 0.725em（1 拍 1.45em 的一半）');
   assert.ok(notes.some((n) => wOf(n) === '1.45'), '1 拍音符格宽应保持 1.45em');
   assert.equal(half.style.getPropertyValue('--jp-sf'), '', '不足一拍音符也不再单独缩歌词字号');
-  assert.ok(notes.every((n) => !n.style.getPropertyValue('--jp-sf')), '全曲歌词字号统一走 CSS .94em');
+  assert.ok(notes.every((n) => !n.style.getPropertyValue('--jp-sf')), '全曲歌词字号统一走 CSS 1.05em');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
-  assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,\.94\) \* 1em\)/, '歌词统一 .94em，不随拍宽缩小');
+  assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,1\.05\) \* 1em\)/, '歌词统一 1.05em（不小于歌谱），不随拍宽缩小');
   const held = notes.find((n) => n.classList.contains('jp-n-hold') && wOf(n) === '2.4');
   assert.ok(held, '3 拍增时线音符格宽应为 2.4em');
   assert.equal(held.style.getPropertyValue('--jp-seg'), '0.8', '3 拍音符每拍份宽应为总宽/拍数');
