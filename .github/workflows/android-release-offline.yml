@@ -252,12 +252,13 @@ jobs:
         mkdir -p android/app/src/main/java/com/hymn/offline
         for f in MainActivity.java ApkInstallerPlugin.java ImageSaverPlugin.java \
                   NativeTTSPlugin.java TTSForegroundService.java \
-                  CrashReporter.java CrashLogPlugin.java KeepScreenOnPlugin.java; do
+                  CrashReporter.java CrashLogPlugin.java KeepScreenOnPlugin.java \
+                  ShellPlugin.java ShellRouteProcessor.java; do
           git checkout HEAD -- android/app/src/main/java/com/hymn/offline/$f
         done
         
         # 验证插件文件
-        for f in MainActivity.java ApkInstallerPlugin.java NativeTTSPlugin.java TTSForegroundService.java KeepScreenOnPlugin.java; do
+        for f in MainActivity.java ApkInstallerPlugin.java NativeTTSPlugin.java TTSForegroundService.java KeepScreenOnPlugin.java ShellPlugin.java ShellRouteProcessor.java; do
           if [ ! -f "android/app/src/main/java/com/hymn/offline/$f" ]; then
             echo "✗ $f 恢复失败"
             exit 1
