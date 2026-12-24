@@ -136,7 +136,7 @@ test('折行布局契约：渲染器不再写行内 font-size，支持横滑行�
   assert.match(src, /function lineRowsInfo\(/);
   assert.match(src, /jp-line-scroll/);
   assert.match(src, /寡行兜底/);
-  assert.match(src, /var MIN_LINE_FS = 12/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
+  assert.match(src, /var MIN_LINE_FS = 9\.5/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
   assert.match(src, /if \(it\.fs < MIN_LINE_FS\)/, '低于下限的原谱整行应改用横滑');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
   assert.match(css, /--jp-chord:#4a55bb/);

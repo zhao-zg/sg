@@ -1098,7 +1098,7 @@
         if (c.classList && c.classList.contains('jp-m')) map[t].measures++;
       }
       rows.sort(function (a, b) { return a.top - b.top; });
-return rows;
+      return rows;
     }
 
     /** 谱行可用宽度：行宽减去左右留白与左侧标签槽。已加 jp-row-center 的 .jp-line 会收缩到
@@ -1129,7 +1129,9 @@ return rows;
     /** 原谱整行排列：一个系统固定一行（不折行），超宽时先收紧 --jp-k，
      *  再整行等比缩小字号（--jp-fs 写到 .jp-line 上，子元素 em 随之缩放）；
      *  目标字号低于 MIN_LINE_FS 时不再压字，改为该行横向可滑（.jp-line-scroll）。 */
-    var MIN_LINE_FS = 12;
+    // 最低缩放字号：优先保证整行完整显示（歌词 1.05em 后行宽略增，12px 下限会让
+    // 六拍多小节类谱行直接转横滑、右侧被裁），低于 9.5px 才改为横向滑动
+    var MIN_LINE_FS = 9.5;
     function fitOriginal(lines) {
       // 1) 批量读宽度，筛出超宽行（用行的可用宽度，居中收缩后也能正确判定）
       var over = [];
