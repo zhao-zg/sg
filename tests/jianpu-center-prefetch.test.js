@@ -71,12 +71,14 @@ test('短曲（内容不足一屏）：整页垂直居中 + 谱面行水平居�
   handle.destroy();
 });
 
-test('居中排版样式：页面可垂直居中，但谱面行始终左对齐（小节折行参差）', () => {
+test('居中排版样式：谱行只以正文内容居中，序号/副标签留在行首并用对称留白抵消占位', () => {
   const css = fs.readFileSync(CSS_SRC, 'utf8');
   assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:flex-start\}/);
-  // 收尾短行：标签槽 + 谱行作为整体居中（仅末系统且 JS 判定很窄时生效）
+  // 居中：谱行内容 + 谱行整体居中（标签留在行首，右侧补等宽留白，正文轴心不被标签挤偏）
   assert.match(css, /\.jp-score \.jp-row\.jp-row-center\{justify-content:center\}/);
   assert.match(css, /\.jp-score \.jp-row\.jp-row-center \.jp-line\{flex:0 1 auto;justify-content:center\}/);
+  assert.match(css, /\.jp-layout-original \.jp-sys\.jp-has-gutter \.jp-row\{padding-right:calc\(var\(--jp-gutter\) \* \.9\)\}/);
+  assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-row\.jp-row-center\{padding-right:calc\(var\(--jp-gutter\) \* \.9\)\}/);
   // 谱行按小节折行 + 恒定字号（不再逐行写 font-size）；单小节超宽行横向可滑
   assert.match(css, /\.jp-line\{[^}]*flex-wrap:wrap/);
   assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*overflow-x:auto/);

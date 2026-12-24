@@ -500,14 +500,6 @@
     return 2.6;
   }
   function emStr(v) { return String(Math.round(v * 1000) / 1000); }
-  /** 歌词字号系数：不足一拍格宽变窄时同步缩字（下限 .5em，上限 .94em） */
-  function lyricFontScale(wEm, sn) {
-    if (!(sn > 0)) return 0.94;
-    var sf = (wEm * 0.8 / sn) / 1.08;
-    if (sf < 0.5) sf = 0.5;
-    if (sf > 0.94) sf = 0.94;
-    return sf;
-  }
 
   /** 音符格：.jp-n 列 = [上方标注(绝对定位)] [高音点(绝对定位)]
    *  .jp-body 固定高度 = 行=acc+数字+附点+增时线 → 减时线 → 低音点
@@ -529,10 +521,7 @@
       wrap.style.setProperty('--jp-seg', emStr(wEm / dBeats));
     }
     var sylN = sylChars ? sylChars.length : 0;
-    if (sylN > 0) {
-      wrap.style.setProperty('--jp-sn', String(sylN));
-      wrap.style.setProperty('--jp-sf', emStr(lyricFontScale(wEm, sylN)));
-    }
+    if (sylN > 0) wrap.style.setProperty('--jp-sn', String(sylN));
     var wide = sylN > baseN;
     if (wide) wrap.className += ' jp-n-wide';
 
@@ -1109,17 +1098,20 @@
         if (c.classList && c.classList.contains('jp-m')) map[t].measures++;
       }
       rows.sort(function (a, b) { return a.top - b.top; });
-      return rows;
+return rows;
     }
 
-    /** 谱行可用宽度：行宽减去左侧标签槽。已加 jp-row-center 的 .jp-line 会收缩到
+    /** 谱行可用宽度：行宽减去左右留白与左侧标签槽。已加 jp-row-center 的 .jp-line 会收缩到
      *  内容宽度，不能用它自己的 clientWidth 判断是否超宽/是否短行，须统一用此值。 */
     function rowAvailWidth(row, line) {
       var rw = (row && row.clientWidth) || 0;
       if (rw > 0) {
+        var cs = win.getComputedStyle(row);
+        var pl = parseFloat(cs.paddingLeft) || 0;
+        var pr = parseFloat(cs.paddingRight) || 0;
         var lb = row.querySelector ? row.querySelector('.jp-line-label') : null;
         var lw = lb ? (lb.offsetWidth || 0) : 0;
-        return lw > 0 ? Math.max(0, rw - lw) : rw;
+        return Math.max(0, rw - pl - pr - lw);
       }
       return line ? (line.clientWidth || 0) : 0;
     }
