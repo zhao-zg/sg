@@ -696,7 +696,7 @@
     });
 
     // ── 注册 Service Worker ───────────────────────────────────────────────
-    if('serviceWorker' in navigator){
+    if('serviceWorker' in navigator && !window.__CX_HOT_CONTAINER__){
         var _isNativeApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
         if(!_isNativeApp){
             navigator.serviceWorker.register('./sw.js').then(function(reg){
@@ -1111,6 +1111,10 @@
         //       中途断网/失败则旧桶完好不动，下次重试
         var _installing = false; // 防重入：update「稍后再说」后不取消后台链，重复点击会并发写同一新桶
         function install(mode, onProgress, version, dataVersion) {
+            // 热更容器内由 ContentUpdate 管理内容，旧 PWA 全量缓存不再参与
+            if (window.__CX_HOT_CONTAINER__) {
+                return Promise.resolve({ ok: 0, total: 0, failed: 0, skipped: true, hot: true });
+            }
             // 已有安装/更新在跑：直接复用，避免并发写桶
             if(_installing) {
                 return Promise.resolve({ok:0, total:0, failed:-1, busy:true});
@@ -1176,6 +1180,7 @@
         // 首次安装自动弹进度框；有新版本时像 APK 一样只弹 toast，由用户自主选择是否更新
         // 受"自动检查更新"开关控制：默认开启，用户明确关闭（存 '0'）时才跳过网络请求
         function checkOnStartup(){
+            if (window.__CX_HOT_CONTAINER__) return;
             var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
             if(!isPwa) return;
             // 启动自愈：先清掉遗留的旧版数据桶孤儿，避免旧桶持续遮蔽当前版本资源
