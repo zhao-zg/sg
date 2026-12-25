@@ -101,7 +101,7 @@ npm run android:build     # sync + gradlew assembleRelease
 
 ```
 Local: python main.py → git push → GitHub Actions triggers deploy.yml
-Release: .\release.bat → bumps version → creates git tag → Actions builds APK
+Release: python scripts/bump_version.py apk → .\release.bat（校验/提交版本 + git tag）→ Actions builds APK
 ```
 
 **`app-update.js` and `theme-toggle.js` are obfuscated by `main.py`** (via `javascript-obfuscator`) — only when `node_modules/.bin/javascript-obfuscator` is installed.
