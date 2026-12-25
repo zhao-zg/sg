@@ -1,6 +1,6 @@
 {
   "name": "zzg-sg-app",
-  "version": "0.6.14",
+  "version": "0.6.15",
   "description": "鐠囨鐡?App",
   "scripts": {
     "scan:songs": "node tools/scan-songs.js",
