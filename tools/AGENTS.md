@@ -23,6 +23,7 @@ Six scripts forming the song data and deployment pipeline. Run via `npm run` scr
 | `chord_infer.py` | (direct: `python -X utf8 tools/chord_infer.py --eval --suggest [--letters q,c,x,e,xuanji]`) | **旧版歌谱推测和弦（参考）**：罗马数字 HMM（d+b 训练），`load_all` 已兼容 v4 按书合集；留出法根 48.4% / 精确 41.7% / 任一 53.5%。已被 `tools/chord_gen.py` 取代（不进 App），保留作参考与纯函数单测 |
 | `match-lyrics.py` | (direct: `python -X utf8 tools/match-lyrics.py [--apply] [--verbose]`) | **按歌词（不按歌名）跨本匹配同一首诗歌并补简谱/和弦**：歌词归一（繁→简、NFKC、只留汉字、祂→他）→ 3-gram 预筛 → `SequenceMatcher`（`contain`=匹配字符/较短歌词，`ratio`）；同曲判定 `contain≥0.85 且 ratio≥0.50` 或 `ratio≥0.80`；① 缺失简谱曲（扫描件/旧式白版）命中 → 追加 `_reuse.json` 整份复用；② 无和弦曲（有简谱无原谱和弦；已借入 `evSrc` 仅 tune-ref 不计，排除 `TUNE_REF_SONGS`）命中带和弦同曲 → 逐候选 `apply_vector_chords` 音高对齐验证（覆盖≥0.85、映射≥4、源无疑似）→ 写 `resource/jianpu-json/_chord_ref.json`（`目标letter/stem → 源letter/stem`）；幂等；缺失 117→复用 3（biye 042/059/064）/ 无和弦 259→借和弦 138（未过对齐 3）；报告 `.temp/lyric-match-report.json`；单测 `tests/test_match_lyrics.py` |
 | `csr_extract.py` | (direct: `python -X utf8 tools/csr_extract.py [--jobs 6] [--dry-run]`) | **《唱诗人合辑》P2 提取**：页定位（标题检测：Heavy 字体/大字文本或顶部矢量字形；203 始页/20 续页/4 空白与目录顺序映射）→ 候选：唱诗人选辑 64 + q 补遗 10 + c 补遗 6；每页 text/vector/scan 三路各跑并分别与基准谱面（蓝版 > 白版 > 同内容复用源的已打包谱面）做 `apply_vector_chords` 对齐 → 取覆盖率/映射和弦数最优；无任何基准时按整谱兜底（fullScore，取自带和弦最多的路由）；仅当覆盖≥0.60 且映射和弦>0 且不少于现状时写 `白版-提取/<书>/<stem>.json`；清单 `resource/jianpu-json/_csr_manifest.json`。pack-jianpu 在复用分支（含延迟复用）把复用目标的 vj 和弦合入克隆谱面，且复用目标不被 vj 整谱抢先成包 |
+| `lyric_align.py` | (direct: `python -X utf8 tools/lyric_align.py --letters q,biye,xuanji [--stems 148] [--dry-run]`) | **扫描/文本白版歌词字对位到音符（内嵌 syls `{c,i}`，修复有谱无词）**：songs 索引 lyrics 节解析（`parse_stanzas`：节标独占行/「一、」内联/(副)(尾声)/注：终止）；扫描路由渲染栅格 + `white_extract/lyrics.py` 检测歌词行（和弦行排除：与下方系统和弦 x 对齐≥0.75 且 tol 27px；节词行数按节数上限截断谱下文字块/漏网和弦行）；文本路由直接读文本层（pt 坐标，繁简归一 zhconv t2s + 祂→他）；**节词归属按系统内行序（行 j → 第 j+1 节；行数不足众数的混合系统=旋律尾段延续归末尾几节，119 末系统；行数全体一致且少于节数=合辑页只印第 1 节归第 1 节）**；宽度加权布点 + DP 单调对音符（休止符间隙惩罚）；多节全对位→逐联展开（verse=N、副歌每联重复、起头系统标 chorus，对齐 q/100 形态，无 verseTexts 卡）；部分对位（209/144 两段谱面只印部分节、合辑转移曲只印第 1 节+副歌）→单遍直出 + verseTexts 补卡（副歌变体以「副」内嵌末节）；转移路由：biye/021←合辑 p34 内存探针（filter_spurious 过滤误读系统）、xuanji/7_12←p63、8_12←p77（既有 csr vj 加 trust_vj 不过滤，与 legacy wj 1:1）；版面订正表 OVERRIDES（148 页顶附录曲切片、209 sections 节→段映射、147 反复尾行 row_pick + 双遍尾句 chorus_slices、115 meta 补值、合辑页尾文字块 row_caps）；真跑写回 `白版-提取/<书>/<stem>.json`（多节展开）与 legacy `白版/` wj（write_target，单遍幂等）；**注意：对已逐联展开写回的 vj 不可重复运行**（需先 git 恢复原始提取产物）；pack-jianpu vj-only 分支用 `slim_verse_texts` 拾取 vj verseTexts；单测 `tests/test_lyric_align.py` |
 
 ## PIPELINE ORDER
 
@@ -37,6 +38,7 @@ resource/jianpu-json/{蓝版,白版}/ → pack-jianpu.py（逐事件 ChordProv �
 resource/white/split/<letter>/ → white_extract/pipeline.py → resource/jianpu-json/白版-提取/<书>/*.json → pack-jianpu.py
 resource/white/xinshi/新詩_新歌_2022.pdf → xinshi_extract.py → resource/white/xs_split/<letter>/*.pdf + 白版-提取/{青年诗歌,唱诗人,新歌颂咏}/*.json → pack-jianpu.py
 resource/white/xinshi/唱诗人合辑.pdf → csr_extract.py → 白版-提取/{唱诗人选辑,青年诗歌,唱诗人}/*.json → pack-jianpu.py
+（缺词扫描曲）白版-提取/{青年诗歌,毕业诗歌,唱诗人选辑}/*.json → lyric_align.py --letters q,biye,xuanji（歌词字对位写回 vj syls / legacy wj）→ pack-jianpu.py
 （打包前可选）match-lyrics.py --apply → _reuse.json（缺失简谱曲按歌词整份复用）+ _chord_ref.json（无和弦曲按歌词+音高对齐借和弦）→ pack-jianpu.py
 ```
 
@@ -50,6 +52,7 @@ resource/white/xinshi/唱诗人合辑.pdf → csr_extract.py → 白版-提取/{
 - **For white PDF splitting**: `python tools/split_white_pdfs.py` (once; incremental — skips existing files)
 - **After re-running white extraction for all q pages** (`pipeline.py --book q --force`): 4 首整谱兜底曲（193/203/205/263）会因 text/vector 路径胜出而丢掉 `fullScore` → 需补跑 `python -X utf8 tools/white_extract/pipeline.py --book q --stems 193,203,205,263 --force --scan-only`，再 `python -X utf8 tools/pack-jianpu.py`（否则 203/205 及复用目标 -4/-8 不进包，q 从 289 曲掉到 285 曲）
 - **After new extraction / songs data changes**: `python -X utf8 tools/match-lyrics.py --apply`（刷新 `_reuse.json` / `_chord_ref.json`）→ `python -X utf8 tools/pack-jianpu.py`
+- **After white re-extraction touching 缺词曲**（或 songs 歌词文本变更）: `python -X utf8 tools/lyric_align.py --letters q,biye,xuanji`（歌词对位写回 vj syls；多节展开写回后的 vj 不能重复跑，重跑前先 `git restore` 对应提取产物）→ `python -X utf8 tools/pack-jianpu.py`
 
 ## SONG JSON SCHEMA (src/static/songs/)
 

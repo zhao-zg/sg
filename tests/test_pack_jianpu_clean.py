@@ -89,6 +89,38 @@ class TestCleanVerseTexts(unittest.TestCase):
         self.assertTrue(all(v.get('chorus') == 0 for v in vts2))
 
 
+class TestLyricsVerseTexts(unittest.TestCase):
+    def test_分节与副歌拆分(self):
+        lyrics = '一、能否再爱你？我真无能力。\n二、能否再跟随？我真无把握。\n(副)哦，我主，求再施怜悯。\n三、羡慕你同在。'
+        vts = PACK.lyrics_verse_texts(lyrics)
+        self.assertEqual([v['verse'] for v in vts], [1, 2, 3])
+        self.assertEqual(vts[0]['text'], '能否再爱你我真无能力')
+        self.assertEqual(vts[1]['text'], '能否再跟随我真无把握副哦我主求再施怜悯')
+        cleaned, choruses = PACK.split_verse_choruses(vts)
+        self.assertEqual(choruses, ['哦我主求再施怜悯'])
+        self.assertEqual([v.get('chorus') for v in cleaned], [0, 0, 0])
+
+    def test_无节号单节与说明行跳过(self):
+        lyrics = '（向家人、父老）\n我今切愿奉献自己做活祭。\n主，我心全然无畏惧。'
+        vts = PACK.lyrics_verse_texts(lyrics)
+        self.assertEqual(vts, [{'verse': 1, 'text': '我今切愿奉献自己做活祭主我心全然无畏惧'}])
+
+    def test_空歌词返回None(self):
+        self.assertIsNone(PACK.lyrics_verse_texts(''))
+        self.assertIsNone(PACK.lyrics_verse_texts(None))
+
+    def test_真实数据_q114_歌词对位后内嵌syls逐联展开(self):
+        # 第二轮歌词对位后：114 三节全对位 → 内嵌 syls 逐联展开（3 联 × 4 系统），
+        # 不再需要 songs 歌词兜底卡（对位 q/100 形态）
+        x = load_pack('q', '114')
+        self.assertEqual(len(x['systems']), 12)
+        self.assertTrue(all(s.get('syls') for s in x['systems']))
+        self.assertEqual(sorted({s['verse'] for s in x['systems']}), [1, 2, 3])
+        self.assertNotIn('verseTexts', x)
+        v1_txt = ''.join(y['c'] for s in x['systems'][:4] for y in s['syls'])
+        self.assertTrue(v1_txt.startswith('能否再爱你'))
+
+
 class TestAlignChordsFallback(unittest.TestCase):
     def _sys(self, seq, chords=None, octave=0):
         return {'notes': [{'n': n, 'o': octave} for n in seq],

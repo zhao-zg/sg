@@ -246,7 +246,8 @@ def slim_systems(j, time):
         if s.get('bars'):
             ns['bars'] = s['bars']
         if s.get('syls'):
-            # 「副」是蓝版谱面上的副歌起头标记，不算歌词字：剥离后转成系统级 chorus 标记
+            # 「副」是蓝版谱面上的副歌起头标记，不算歌词字：剥离后转成系统级 chorus 标记；
+            # 系统级 chorus 标记（lyric_align 写回的副歌起头系统）同样保留
             cleaned = []
             has_fu = False
             for y in s['syls']:
@@ -256,7 +257,7 @@ def slim_systems(j, time):
                 cleaned.append({'c': t2s(y['c']), 'i': y['i']})
             if cleaned:
                 ns['syls'] = cleaned
-            if has_fu:
+            if has_fu or s.get('chorus'):
                 ns['chorus'] = True
         elif s.get('chorus'):
             ns['chorus'] = True
@@ -374,6 +375,51 @@ def split_verse_choruses(verse_texts):
                     and (nv.get('text') or '').strip():
                 nv['chorus'] = 0
     return out, choruses
+
+
+_CN_NUM = {'一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7,
+           '八': 8, '九': 9, '十': 10}
+
+
+def lyrics_verse_texts(lyrics):
+    """songs 索引 lyrics 文本 → verseTexts 兜底（蓝白两版都取不到歌词的扫描白版曲）。
+
+    口径与 legacy 转换（convert-jianpu-legacy.build_verse_texts）一致：
+    - 「一、」「二、」行开新节（verse=中文数字）；
+    - 「(副)」行并入当前节文本（内嵌「副」标记，交 split_verse_choruses 拆 choruses[]）；
+    - 纯括号说明行（经节出处/分节说明）跳过；无节号时全部归 verse 1；
+    - 文本去标点，与既有蓝/白 verseTexts 数据风格一致。"""
+    lines = [l.strip() for l in (lyrics or '').splitlines() if l.strip()]
+    if not lines:
+        return None
+    stanzas = []
+    cur = None
+    for line in lines:
+        m = re.match(r'^([一二三四五六七八九十]+)、(.*)$', line)
+        if m:
+            cur = {'verse': _CN_NUM.get(m.group(1), len(stanzas) + 1),
+                   'parts': [m.group(2)]}
+            stanzas.append(cur)
+            continue
+        m = re.match(r'^[（(]副[）)](.*)$', line)
+        if m:
+            if cur is None:
+                cur = {'verse': len(stanzas) + 1, 'parts': []}
+                stanzas.append(cur)
+            cur['parts'].append('副' + m.group(1))
+            continue
+        if re.fullmatch(r'[（(].*[）)]', line):
+            continue
+        if cur is None:
+            cur = {'verse': 1, 'parts': []}
+            stanzas.append(cur)
+        cur['parts'].append(line)
+    out = []
+    for st in stanzas:
+        txt = re.sub(r'[^\u4e00-\u9fffA-Za-z0-9副]', '', ''.join(st['parts']))
+        if txt:
+            out.append({'verse': st['verse'], 'text': txt})
+    return out or None
 
 
 def canon_key(k):
@@ -1538,23 +1584,35 @@ def build_letter(letter):
                 n_blue_only += 1
         else:
             if wj:
-                systems = slim_systems(wj, tm)
-                prov = ChordProv(systems, 'white')
-                verse_texts = slim_verse_texts(wj, meta.get('title')) or None
-                # 仅白曲（无蓝版）也尝试把 vj 提取结果的和弦合入白版谱面
-                if vj and vj.get('systems') and systems:
-                    vsys = [{'notes': (s.get('notes') or []), 'chords': (s.get('chords') or [])}
-                            for s in vj['systems']]
-                    apply_vector_chords(systems, vsys)
-                    supplement_chords_from_white(systems, vsys)
-                    prov.sync(systems, vj_label)
-                    if any(s.get('chords') for s in systems):
-                        chorded += 1
-                        n_vec += 1
+                if vj and vj.get('systems') and \
+                        any(s.get('syls') for s in vj['systems']):
+                    # lyric_align 已把歌词对位进 vj（内嵌 syls，多节曲逐联展开），
+                    # 比 legacy 白版（无歌词层）更完整：以 vj 为谱面主体
+                    #（259 等「legacy 白版 + 新提取并位」曲；和弦若 legacy 更全
+                    #  会被 vj 覆盖，当前仅缺词修复曲走此路径）
+                    systems = slim_systems({'systems': vj['systems']}, tm)
+                    prov = ChordProv(systems, vj_label or 'vj-vector')
+                    verse_texts = slim_verse_texts(vj, meta.get('title')) or None
+                else:
+                    systems = slim_systems(wj, tm)
+                    prov = ChordProv(systems, 'white')
+                    verse_texts = slim_verse_texts(wj, meta.get('title')) or None
+                    # 仅白曲（无蓝版）也尝试把 vj 提取结果的和弦合入白版谱面
+                    if vj and vj.get('systems') and systems:
+                        vsys = [{'notes': (s.get('notes') or []), 'chords': (s.get('chords') or [])}
+                                for s in vj['systems']]
+                        apply_vector_chords(systems, vsys)
+                        supplement_chords_from_white(systems, vsys)
+                        prov.sync(systems, vj_label)
+                        if any(s.get('chords') for s in systems):
+                            chorded += 1
+                            n_vec += 1
             else:
                 systems = slim_systems({'systems': vj['systems']}, tm)
                 prov = ChordProv(systems, vj_label or 'vj-vector')
-                verse_texts = None
+                # lyric_align 部分对位曲把未落位节写在 vj verseTexts（209/144 等
+                # 谱面只印部分节），有内嵌 syls 时作为补充歌词卡随包输出
+                verse_texts = slim_verse_texts(vj, meta.get('title')) or None
             n_white_only += 1
         if not white_primary:
             label_stanzas(systems)
@@ -1562,6 +1620,10 @@ def build_letter(letter):
             fill_empty_chord_systems(systems)
             if prov is not None:
                 prov.fill_inherit(systems)
+        # 歌词兜底：蓝白两版都提取不到歌词（扫描白版无歌词层、蓝版未印谱）时，
+        # 用 songs 索引 lyrics 生成 verseTexts（渲染器对无内嵌歌词的曲默认展开歌词卡）
+        if not verse_texts and not any(s.get('syls') for s in systems):
+            verse_texts = lyrics_verse_texts((ent or {}).get('lyrics'))
         choruses = None
         if verse_texts:
             if verse_split:

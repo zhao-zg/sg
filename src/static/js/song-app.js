@@ -744,10 +744,12 @@
   // 受"自动检查更新"开关控制：关闭时不预取，避免启动时产生多余网络请求
   function _prefetchTopCats() {
     if (!songsData || !songsData.categories) return;
-    // 首次安装前不预取：避免与安装进度竞争带宽（3个分类合计 ~3.3MB），且安装时会重复下载
-    try { if (!localStorage.getItem('cx_pwa_version')) return; } catch(e) {}
     // 关闭自动检查更新时不预取
-    try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
+    try {
+        if (window.CXHotUpdate && typeof window.CXHotUpdate.getAutoCheckSetting === 'function') {
+            if (!window.CXHotUpdate.getAutoCheckSetting()) return;
+        } else if (localStorage.getItem('cx_auto_check_update') === '0') return;
+    } catch(e) {}
     var cats = songsData.categories.slice(0, 3);
     var ric = window.requestIdleCallback || function (cb) { setTimeout(cb, 500); };
     ric(function () {
