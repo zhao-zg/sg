@@ -196,6 +196,10 @@ def copy_static():
     jp_out = OUTPUT / 'jianpu'
     if jp_out.exists():
         shutil.rmtree(jp_out)
+    # icons/ 仅来自 src/static/icons：清空后再复制，避免旧版大图标残留（如已删除的 icon.png）
+    icons_out = OUTPUT / 'icons'
+    if icons_out.exists():
+        shutil.rmtree(icons_out)
     for item in SRC_STATIC.rglob('*'):
         rel = item.relative_to(SRC_STATIC)
         dest = OUTPUT / rel

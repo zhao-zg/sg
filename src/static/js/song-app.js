@@ -1238,12 +1238,57 @@
   }
 
   // ── 简谱视图（CXJianpu）───────────────────────────────────────────────────
+  /** 简谱数据在线按需下载 + Cache API 缓存（APK/PWA 通用，不进入热更内容种子）：
+   *  先查本地缓存（本地 URL 为键），再依次尝试本地路径与远程节点（CX_SERVERS.cloudflare）；
+   *  命中远程时写入缓存，之后离线可直接使用。 */
+  var _JP_CACHE = 'sg-jianpu-cache';
+  function _jpFetch(localUrl) {
+    var hasCaches = typeof caches !== 'undefined' && caches && typeof caches.match === 'function';
+    var key = null;
+    try { key = new URL(localUrl, window.location.href).href; } catch (e) {}
+    var m = /(?:^|\/)jianpu\/.+$/.exec(String(localUrl || ''));
+    var rel = m ? m[0].replace(/^\//, '') : String(localUrl || '').replace(/^\.?\//, '');
+    function readCache() {
+      return hasCaches && key ? caches.match(key).catch(function () { return null; }) : Promise.resolve(null);
+    }
+    function putCache(res) {
+      if (!hasCaches || !key || !res || !res.ok || !res.clone) return;
+      try {
+        var body = res.clone();
+        caches.open(_JP_CACHE).then(function (c) { return c.put(key, body); }).catch(function () {});
+      } catch (e) {}
+    }
+    return readCache().then(function (hit) {
+      if (hit) return hit;
+      var urls = [localUrl];
+      var servers = (window.CX_SERVERS && window.CX_SERVERS.cloudflare) || [];
+      for (var i = 0; i < servers.length; i++) {
+        urls.push(String(servers[i]).replace(/\/+$/, '') + '/' + rel);
+      }
+      function attempt(idx) {
+        if (idx >= urls.length) return Promise.reject(new Error('jianpu source unavailable'));
+        return fetch(urls[idx]).then(function (r) {
+          if (!r.ok) {
+            if (idx + 1 < urls.length) return attempt(idx + 1);
+            return r;
+          }
+          putCache(r);
+          return r;
+        }).catch(function (err) {
+          if (idx + 1 < urls.length) return attempt(idx + 1);
+          throw err;
+        });
+      }
+      return attempt(0);
+    });
+  }
+
   /** 拉取可用性索引 jianpu/index.json：{ v:2, books: { letter: { all:[stems], white:[stems] } } } */
   function _loadJpIndex() {
     if (_jpIndex || _jpIndexLoading) return;
     _jpIndexLoading = true; // 防并发重复请求；失败时释放，下次可重试
     try {
-      fetch((window.CX_ROOT || './') + 'jianpu/index.json').then(function (r) {
+      _jpFetch((window.CX_ROOT || './') + 'jianpu/index.json').then(function (r) {
         return r.ok ? r.json() : null;
       }).then(function (d) {
         if (d && d.books) {
@@ -1315,7 +1360,7 @@
       var bookP = _jpBookInFlight[key.letter];
       if (!bookP) {
         var root = (window.CX_ROOT || './') + 'jianpu/' + key.letter + '.json';
-        bookP = fetch(root).then(function (r) {
+        bookP = _jpFetch(root).then(function (r) {
           if (!r.ok) return { songs: {} };   // 整包 404：该书无简谱（缓存空包，不反复请求）
           return r.json();
         }).then(function (d) {
@@ -1337,7 +1382,7 @@
       });
     } else {
       // 未按书打包的旧路径：直接取单曲 JSON（兼容旧缓存/旧部署）
-      req = fetch(url).then(function (r) {
+      req = _jpFetch(url).then(function (r) {
         return r.ok ? r.json() : null;   // 404 → null（不可用，缓存 fallback）
       }).then(function (data) {
         _jpDataCache[url] = data || null;
