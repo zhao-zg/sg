@@ -722,20 +722,21 @@
             var autoCheckToggle  = document.getElementById('autoCheckUpdateToggle');
             if (autoCheckSection) autoCheckSection.style.display = '';
             if (autoCheckToggle) {
-                // 默认开启：仅当用户明确存过 '0' 才显示为关（兼容旧值 '1'，视为开启）
-                try { autoCheckToggle.checked = localStorage.getItem('cx_auto_check_update') !== '0'; } catch(e) { autoCheckToggle.checked = true; }
+                var _autoOn = true;
+                try {
+                    if (window.CXHotUpdate && typeof window.CXHotUpdate.getAutoCheckSetting === 'function') {
+                        _autoOn = window.CXHotUpdate.getAutoCheckSetting();
+                    } else {
+                        _autoOn = localStorage.getItem('cx_auto_check_update') !== '0';
+                    }
+                } catch(e) { _autoOn = true; }
+                autoCheckToggle.checked = _autoOn;
                 autoCheckToggle.addEventListener('change', function() {
                     try {
-                        if (this.checked) {
-                            // 开启 = 恢复默认：清掉关闭标记，避免新旧语义冲突
-                            localStorage.removeItem('cx_auto_check_update');
+                        if (window.CXHotUpdate && typeof window.CXHotUpdate.setAutoCheckSetting === 'function') {
+                            window.CXHotUpdate.setAutoCheckSetting(!!this.checked);
                         } else {
-                            localStorage.setItem('cx_auto_check_update', '0');
-                        }
-                    } catch(e) {}
-                    try {
-                        if (window.CXHotUpdate && typeof window.CXHotUpdate.applyAutoCheckSetting === 'function') {
-                            window.CXHotUpdate.applyAutoCheckSetting();
+                            localStorage.setItem('cx_auto_check_update', this.checked ? '1' : '0');
                         }
                     } catch(e) {}
                 });

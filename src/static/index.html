@@ -496,8 +496,10 @@
     <script>/* CX_SERVERS_INJECT */</script>
     <!-- 构建注入 APP_VERSION（main.py 替换），供 pwaCache 无网络建桶 -->
     <script>/* CX_APP_VERSION_INJECT */</script>
+    <!-- 统一热更配置（main.py 注入 window.__CX_HOT__） -->
+    <script>/* CX_HOT_INJECT */</script>
     <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
-    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/jianpu-renderer.js','js/song-app.js','js/usage-stats-core.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/jianpu-renderer.js','js/song-app.js','js/usage-stats-core.js','js/shared/hot-update.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
 
     <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){
@@ -523,7 +525,7 @@
         './version.json','./songs/index.json','./jianpu/index.json',
         './css/style.css',
         './js/song-app.js','./js/dev-console.js','./js/sponsor-schedule.js','./js/sponsor-core.js','./js/theme-toggle.js','./js/speech.js',
-        './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/jianpu-renderer.js','./js/app-update.js','./js/usage-stats-core.js',
+        './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/jianpu-renderer.js','./js/app-update.js','./js/usage-stats-core.js','./js/shared/hot-update.js',
         './vendor/localforage.min.js','./vendor/fflate.min.js','./vendor/audio-pitch-shifter.min.js',
         './vendor/pdfjs/pdf.min.js','./vendor/pdfjs/pdf.worker.min.js',
         './icons/icon-192.png','./icons/icon-512.png'
@@ -696,12 +698,18 @@
     });
 
     // ── 注册 Service Worker ───────────────────────────────────────────────
-    if('serviceWorker' in navigator && !window.__CX_HOT_CONTAINER__){
+    if('serviceWorker' in navigator){
         var _isNativeApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
         if(!_isNativeApp){
             navigator.serviceWorker.register('./sw.js').then(function(reg){
-                // 主动检查 SW 更新受"自动检查更新"开关控制；关闭时跳过 reg.update()
-                try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
+                // 主动检查 SW 更新受统一自动检查开关控制；关闭时跳过 reg.update()
+                try {
+                    if (window.CXHotUpdate && typeof window.CXHotUpdate.getAutoCheckSetting === 'function') {
+                        if (!window.CXHotUpdate.getAutoCheckSetting()) return;
+                    } else if (localStorage.getItem('hot_auto_check_update') === '0') {
+                        return;
+                    }
+                } catch(e) {}
                 reg.update().catch(function(){});
             }).catch(function(e){console.error('[SW]',e);});
         }
@@ -1111,10 +1119,6 @@
         //       中途断网/失败则旧桶完好不动，下次重试
         var _installing = false; // 防重入：update「稍后再说」后不取消后台链，重复点击会并发写同一新桶
         function install(mode, onProgress, version, dataVersion) {
-            // 热更容器内由 ContentUpdate 管理内容，旧 PWA 全量缓存不再参与
-            if (window.__CX_HOT_CONTAINER__) {
-                return Promise.resolve({ ok: 0, total: 0, failed: 0, skipped: true, hot: true });
-            }
             // 已有安装/更新在跑：直接复用，避免并发写桶
             if(_installing) {
                 return Promise.resolve({ok:0, total:0, failed:-1, busy:true});
@@ -1180,7 +1184,8 @@
         // 首次安装自动弹进度框；有新版本时像 APK 一样只弹 toast，由用户自主选择是否更新
         // 受"自动检查更新"开关控制：默认开启，用户明确关闭（存 '0'）时才跳过网络请求
         function checkOnStartup(){
-            if (window.__CX_HOT_CONTAINER__) return;
+            // v3 统一热更由 CXHotUpdate 管理，旧全量启动检查不再使用
+            return;
             var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
             if(!isPwa) return;
             // 启动自愈：先清掉遗留的旧版数据桶孤儿，避免旧桶持续遮蔽当前版本资源
@@ -1321,7 +1326,7 @@
     (function(){
         function _bootPwa(){
             try { window.CX.pwaCache.sweepStaleBuckets(); } catch(e) {}
-            window.CX.pwaCache.checkOnStartup();
+            // 统一热更引擎接管自动检查更新；旧全量更新流程不再自动执行
         }
         if(document.readyState==='loading'){
             document.addEventListener('DOMContentLoaded',function(){

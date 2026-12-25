@@ -208,12 +208,8 @@ jobs:
     - name: 清理不需要打包的资源
       run: |
         echo "=== 清理不需要打包的资源 ==="
-        # 资源包 zip 不打入 APK，按需从 R2 下载
-        rp_dir="output/resource-packs"
-        if [ -d "$rp_dir" ]; then
-          rm -rf "$rp_dir"
-          echo "✓ 已移除 resource-packs/（APK 不打包）"
-        fi
+        # 与热更清单使用同一份排除规则：大资源不进 APK，继续在线下载/缓存
+        python scripts/build_hot_release.py --app sg --prune-apk
         echo ""
         du -sh output/
 
@@ -253,12 +249,12 @@ jobs:
         for f in MainActivity.java ApkInstallerPlugin.java ImageSaverPlugin.java \
                   NativeTTSPlugin.java TTSForegroundService.java \
                   CrashReporter.java CrashLogPlugin.java KeepScreenOnPlugin.java \
-                  ShellPlugin.java ShellRouteProcessor.java; do
+                  HotUpdatePlugin.java; do
           git checkout HEAD -- android/app/src/main/java/com/hymn/offline/$f
         done
         
         # 验证插件文件
-        for f in MainActivity.java ApkInstallerPlugin.java NativeTTSPlugin.java TTSForegroundService.java KeepScreenOnPlugin.java ShellPlugin.java ShellRouteProcessor.java; do
+        for f in MainActivity.java ApkInstallerPlugin.java NativeTTSPlugin.java TTSForegroundService.java KeepScreenOnPlugin.java HotUpdatePlugin.java; do
           if [ ! -f "android/app/src/main/java/com/hymn/offline/$f" ]; then
             echo "✗ $f 恢复失败"
             exit 1

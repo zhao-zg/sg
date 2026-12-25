@@ -489,6 +489,33 @@ def inject_app_version():
     print('✓ CX_APP_VERSION=%s 已注入 index.html' % APP_VERSION)
 
 
+def inject_hot_config():
+    """将统一热更配置注入到 output/index.html 的 CX_HOT_INJECT 占位符"""
+    index_path = OUTPUT / 'index.html'
+    if not index_path.exists():
+        return
+    with open(index_path, 'r', encoding='utf-8') as f:
+        html = f.read()
+    placeholder = '/* CX_HOT_INJECT */'
+    if placeholder not in html:
+        print('⚠ index.html 中未找到 CX_HOT_INJECT 占位符，跳过注入')
+        return
+    parts = APP_VERSION.split('.')
+    base_line = '.'.join(parts[:2]) if len(parts) >= 2 else APP_VERSION
+    cfg = {
+        'app': 'sg',
+        'version': APP_VERSION,
+        'baseLine': base_line,
+        'autoCheckDefault': True,
+        'releasePath': 'hot/release.json',
+    }
+    inject_script = 'window.__CX_HOT__ = %s;' % _json.dumps(cfg, ensure_ascii=False)
+    html = html.replace(placeholder, inject_script)
+    with open(index_path, 'w', encoding='utf-8') as f:
+        f.write(html)
+    print('✓ 统一热更配置已注入 index.html')
+
+
 def obfuscate_js():
     """用 javascript-obfuscator 混淆指定 JS 文件（仅本地已安装时执行）"""
     # 只用本地安装版本，避免 npx 联网下载卡住
@@ -515,14 +542,15 @@ def obfuscate_js():
             print(f'⚠ {fname} 混淆失败: {res.stderr[:300]}')
 
 
-def build_boot_shell_output():
-    """生成最小启动壳 output-boot/（APK webDir）与 PWA 引导根 output/app/。"""
-    from scripts.build_boot_shell import build_boot_shell
-    result = build_boot_shell(
-        str(ROOT), 'sg', str(ROOT / 'output-boot'),
-        root=str(OUTPUT), web_out=str(OUTPUT / 'app'),
-    )
-    print(f"✓ 启动壳已生成: shell={result['shellVersion']} data={result['dataVersion']}")
+def build_hot_release_output():
+    """统一热更（v3）：清理旧热更产物并生成 output/hot/。"""
+    from scripts.build_hot_release import build_hot_release, cleanup_legacy_output
+    removed = cleanup_legacy_output(str(ROOT), str(OUTPUT))
+    if removed:
+        print('✓ 已清理旧热更产物: %s' % ', '.join(removed))
+    result = build_hot_release(str(ROOT), 'sg', str(OUTPUT))
+    print('✓ 热更清单已生成: %s files=%d total=%.2fMB' % (
+        result['version'], result['fileCount'], result['totalSize'] / (1024 * 1024)))
 
 
 if __name__ == '__main__':
@@ -566,6 +594,7 @@ if __name__ == '__main__':
     )
     inject_servers(usage_stats=usage_stats)
     inject_app_version()
+    inject_hot_config()
     obfuscate_js()
-    build_boot_shell_output()
+    build_hot_release_output()
     print('\n✅ 构建完成')

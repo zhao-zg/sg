@@ -1,7 +1,7 @@
 {
   "appId": "com.hymn.offline",
   "appName": "诗歌",
-  "webDir": "output-boot",
+  "webDir": "output",
   "android": {
     "allowMixedContent": true,
     "webContentsDebuggingEnabled": false

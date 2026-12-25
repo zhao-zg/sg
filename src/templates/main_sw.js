@@ -10,6 +10,26 @@
 const APP_VERSION = '{{APP_VERSION}}';
 const CACHE_NAME = 'cx-main-' + APP_VERSION;
 const DATA_CACHE_PREFIX = 'cx-data-';
+const HOT_META_CACHE = 'hot-meta';
+const HOT_META_KEY = 'https://hot.local/meta';
+let _hotMetaCache = null;
+let _hotMetaLoadedAt = 0;
+
+async function readHotMeta(force) {
+  if (!force && _hotMetaCache && (Date.now() - _hotMetaLoadedAt) < 2000) return _hotMetaCache;
+  try {
+    const cache = await caches.open(HOT_META_CACHE);
+    const res = await cache.match(HOT_META_KEY);
+    _hotMetaCache = res ? await res.json() : null;
+  } catch (e) { _hotMetaCache = null; }
+  _hotMetaLoadedAt = Date.now();
+  return _hotMetaCache;
+}
+
+function activeHotCacheFromMeta(meta) {
+  if (meta && meta.app && meta.activeVersion) return 'hot-' + meta.app + '-' + meta.activeVersion;
+  return '';
+}
 
 const CONFIG = {
   TIMEOUT: 5000,
@@ -92,19 +112,31 @@ function normalizeUrl(urlStr) {
 // 把新版本的 index.html / JS / CSS 一直遮蔽掉——表现为「检查更新显示已是最新版，
 // 界面却还是老样子」。这里先查当前 APP_VERSION 的数据桶与静态桶，命中不到才降级
 // 到其它 cx-* 桶（兼容刚更新数据桶但页面仍是旧版本的过渡状态）。
-async function matchCached(request, normalizedUrl) {
+async function matchCached(request, normalizedUrl, hotCache) {
   let keys = [];
   try { keys = await caches.keys(); } catch (e) { return undefined; }
-  const prefer = ['cx-data-' + APP_VERSION, CACHE_NAME];
+  const prefer = [];
+  if (hotCache) prefer.push(hotCache);
+  prefer.push('cx-data-' + APP_VERSION, CACHE_NAME);
   const isAppCache = (k) => k === 'cx-data' || k.indexOf('cx-data-') === 0 || k === 'cx-main' || k.indexOf('cx-main-') === 0;
   const ordered = prefer.filter(k => keys.indexOf(k) !== -1)
     .concat(keys.filter(k => prefer.indexOf(k) === -1 && isAppCache(k)));
+  const candidates = [request];
+  if (normalizedUrl) candidates.push(normalizedUrl);
+  try {
+    const u = new URL(normalizedUrl || request.url);
+    if (u.pathname.endsWith('/')) candidates.push(u.origin + u.pathname + 'index.html');
+    else if (u.pathname.endsWith('/index.html')) candidates.push(u.origin + u.pathname.slice(0, -10));
+  } catch (e) {}
   for (const key of ordered) {
     try {
       const cache = await caches.open(key);
-      let hit = await cache.match(request);
-      if (!hit && normalizedUrl) hit = await cache.match(normalizedUrl);
-      if (hit) return hit;
+      for (const cand of candidates) {
+        try {
+          const hit = await cache.match(cand);
+          if (hit) return hit;
+        } catch (e) {}
+      }
     } catch (e) { /* 单个桶读取失败继续查下一个 */ }
   }
   return undefined;
@@ -133,6 +165,10 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   const request = event.request;
+  // 热更发布文件（release/manifest）始终走网络，不缓存
+  try {
+    if (new URL(request.url).pathname.indexOf('/hot/') !== -1) return;
+  } catch (e) {}
   // PWA 引导壳部署在 /app/（引导 SW scope），业务 SW 不得拦截
   try {
     if (/(^|\/)app(\/|$)/.test(new URL(request.url).pathname)) return;
@@ -156,16 +192,19 @@ self.addEventListener('fetch', event => {
   if (request.url.indexOf('/r2-packs/') !== -1) return;
 
   const normalizedUrl = normalizeUrl(request.url);
+  let _hotCacheForFallback = '';
 
-  // 版本/目录文件：网络优先，离线时才降级缓存
-  // 此分支只服务「无本地副本的兜底」（APK 首启 / PWA 未完成安装时的目录首拉）
-  // 和安装清单（cache:'no-cache'），绝不能加「超时竞速回退缓存」：那会把缓存
-  // 副本当 fresh 返回，弱网下安装清单按旧索引生成（新增分类漏缓存）。
-  // 首屏不等网络由页面侧 _readCachedIndex()（直接读 Cache Storage）保证：
-  // 目录数据与版本绑定、冷启动零网络请求，数据更新走版本机制整桶重写。
-  if (isNetworkOnly(request.url)) {
-    event.respondWith((async () => {
-      const cachedP = matchCached(request, normalizedUrl).catch(() => null);
+  const responsePromise = (async () => {
+    const hotMeta = await readHotMeta();
+    const hotCache = activeHotCacheFromMeta(hotMeta);
+    _hotCacheForFallback = hotCache;
+    let isDirIndex = false;
+    try { isDirIndex = new URL(request.url).pathname.endsWith('/songs/index.json'); } catch (e) {}
+
+    // 版本/目录文件：网络优先，离线时才降级缓存
+    // 热更激活后 songs/index.json 属于热更清单，直接由热更桶缓存提供，避免新旧混合
+    if (isNetworkOnly(request.url) && !(hotCache && isDirIndex)) {
+      const cachedP = matchCached(request, normalizedUrl, hotCache).catch(() => null);
       try {
         return await fetch(request, { cache: 'no-store' });
       } catch (e) {
@@ -173,17 +212,14 @@ self.addEventListener('fetch', event => {
         if (cached) return cached;
         throw e;
       }
-    })());
-    return;
-  }
+    }
 
-  // 安装/更新时 cacheAllTrainings 使用 cache:'no-cache' 发起请求，
-  // 由页面侧显式调用 cache.put 管理，SW 不再介入，避免双重写缓存竞争。
-  if (request.cache === 'no-cache') return;
+    // 安装/更新时 cacheAllTrainings 使用 cache:'no-cache' 发起请求，
+    // 由页面侧显式调用 cache.put 管理，SW 不再介入，避免双重写缓存竞争。
+    if (request.cache === 'no-cache') return fetch(request);
 
-  const responsePromise = (async () => {
     // 1. 缓存优先（当前版本桶优先，避免被遗留旧桶遮蔽）
-    const cached = await matchCached(request, normalizedUrl);
+    const cached = await matchCached(request, normalizedUrl, hotCache);
     if (cached) return cached;
 
     // 2. 缓存未命中 → 从网络取并写缓存
@@ -212,9 +248,9 @@ self.addEventListener('fetch', event => {
     if (request.mode === 'navigate') {
       // 先尝试缓存的 index.html（SPA fallback），避免直接返回离线空壳
       return (async () => {
-        return (await matchCached(request, normalizedUrl))
-          || (await matchCached(new Request('./')))
-          || (await matchCached(new Request(request.url)))
+        return (await matchCached(request, normalizedUrl, _hotCacheForFallback))
+          || (await matchCached(new Request(new URL('./', self.location.href).href), null, _hotCacheForFallback))
+          || (await matchCached(new Request(request.url), null, _hotCacheForFallback))
           || new Response(getOfflineHTML(), {
             headers: { 'Content-Type': 'text/html; charset=utf-8' }
           });
@@ -236,6 +272,10 @@ self.addEventListener('message', event => {
   if (!event.data) return;
 
   if (event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data.type === 'HOT_META_CHANGED') {
+    _hotMetaCache = null;
+    _hotMetaLoadedAt = 0;
+  }
 
   if (event.data.type === 'CLEAR_ALL_CACHES') {
     event.waitUntil(
