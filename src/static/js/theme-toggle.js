@@ -733,6 +733,11 @@
                             localStorage.setItem('cx_auto_check_update', '0');
                         }
                     } catch(e) {}
+                    try {
+                        if (window.CXHotUpdate && typeof window.CXHotUpdate.applyAutoCheckSetting === 'function') {
+                            window.CXHotUpdate.applyAutoCheckSetting();
+                        }
+                    } catch(e) {}
                 });
             }
         }
