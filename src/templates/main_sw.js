@@ -216,7 +216,8 @@ self.addEventListener('fetch', event => {
 
     // 安装/更新时 cacheAllTrainings 使用 cache:'no-cache' 发起请求，
     // 由页面侧显式调用 cache.put 管理，SW 不再介入，避免双重写缓存竞争。
-    if (request.cache === 'no-cache') return fetch(request);
+    // no-store 请求（热更文件下载 / 版本探测等）同样显式走网络，避免命中旧缓存导致热更大小校验失败。
+    if (request.cache === 'no-cache' || request.cache === 'no-store') return fetch(request);
 
     // 1. 缓存优先（当前版本桶优先，避免被遗留旧桶遮蔽）
     const cached = await matchCached(request, normalizedUrl, hotCache);
