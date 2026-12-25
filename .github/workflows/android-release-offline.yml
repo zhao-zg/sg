@@ -208,8 +208,11 @@ jobs:
     - name: 清理不需要打包的资源
       run: |
         echo "=== 清理不需要打包的资源 ==="
+        # 赞助图片在 main.py 之后被删除，需重建热更清单，保证清单与 output 一致
+        python scripts/build_hot_release.py --app sg
         # 与热更清单使用同一份排除规则：大资源不进 APK，继续在线下载/缓存
         python scripts/build_hot_release.py --app sg --prune-apk
+        python scripts/build_hot_release.py --app sg --verify
         echo ""
         du -sh output/
 
@@ -874,4 +877,3 @@ jobs:
           -d '{"ref":"master"}'
         
         echo "✓ 已触发网站重新部署"
-
