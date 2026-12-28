@@ -83,6 +83,16 @@
     var _savedChordSrc = localStorage.getItem(_CHORD_SRC_KEY);
     if (_savedChordSrc === 'auto' || _savedChordSrc === 'print' || _savedChordSrc === 'gen') _chordSrc = _savedChordSrc;
   } catch (e) {}
+  // 简谱「简单指法」按曲手动覆盖（全局默认自动）：{ 'letter/stem': 'C' | 'G' }；无记录=自动
+  var _CAPO_OVR_KEY = 'sg_jp_capo_overrides';
+  var _capoOverrides = {};
+  try {
+    var _savedCapoOvr = JSON.parse(localStorage.getItem(_CAPO_OVR_KEY) || '{}') || {};
+    for (var _capoK in _savedCapoOvr) {
+      if (!Object.prototype.hasOwnProperty.call(_savedCapoOvr, _capoK)) continue;
+      if (_savedCapoOvr[_capoK] === 'C' || _savedCapoOvr[_capoK] === 'G') _capoOverrides[_capoK] = _savedCapoOvr[_capoK];
+    }
+  } catch (e) {}
   // 简谱阅读偏好（全局）：谱面基准字号 16/18/20px（不影响正文），行距 comfort/compact
   var _JP_FONT_KEY = 'sg_jp_font_size';
   var _JP_DENSITY_KEY = 'sg_jp_density';
@@ -1557,6 +1567,139 @@
     revealBars();
   }
 
+  // ── 简单指法：按曲手动覆盖（全局默认自动） ─────────────────────────────────
+  /** 该曲（按简谱 URL）已存的手动指法：'C' | 'G' | ''（无覆盖=自动） */
+  function _jpCapoOverrideOfUrl(url) {
+    var k = url ? _jpParseKey(url) : null;
+    if (!k) return '';
+    var v = _capoOverrides[k.letter + '/' + k.stem];
+    return (v === 'C' || v === 'G') ? v : '';
+  }
+
+  /** 写入/清除某曲的手动指法（shape 非 C/G 即清除）；只影响当前曲 */
+  function _saveCapoOverrideOfUrl(url, shape) {
+    var k = url ? _jpParseKey(url) : null;
+    if (!k) return false;
+    var id = k.letter + '/' + k.stem;
+    if (shape === 'C' || shape === 'G') _capoOverrides[id] = shape;
+    else delete _capoOverrides[id];
+    try { localStorage.setItem(_CAPO_OVR_KEY, JSON.stringify(_capoOverrides)); } catch (e) {}
+    return true;
+  }
+
+  /** 当前曲「简单指法」手动选项状态（面板用）
+   *  {loaded, minor, opts:{C:{ok,capo},G:{ok,capo}}, shape: 生效手动指法 '', stored: 已存指法 ''} */
+  function _jpCapoOptionsNow() {
+    var res = { loaded: false, minor: false, opts: { C: { ok: false, capo: -1 }, G: { ok: false, capo: -1 } }, shape: '', stored: '' };
+    if (!(window.CXJianpu && window.CXJianpu.buildCapoCtx)) return res;
+    var url = _jpUrlOf(currentSong);
+    var data = url ? _jpLookup(url) : null;
+    if (!data) return res;
+    res.loaded = true;
+    res.stored = _jpCapoOverrideOfUrl(url);
+    var ed = data.editions ? (data.editions.blue || data.editions.white) : data;
+    var meta = data.meta || (ed && ed.meta) || {};
+    res.minor = meta.mode === '小调';
+    var src = 'print';
+    try {
+      var cs = window.CXJianpu.resolveChordSource(data, _chordSrc);
+      src = cs ? cs.src : 'print';
+    } catch (e) { src = 'print'; }
+    var eff = ed && ed.systems;
+    try {
+      if (window.CXJianpu.effectiveSystemsFor) eff = window.CXJianpu.effectiveSystemsFor(ed, data, src);
+    } catch (e) { eff = (ed && ed.systems) || null; }
+    var edForCtx = { systems: eff || [] };
+    ['C', 'G'].forEach(function (sh) {
+      var c = null;
+      try { c = window.CXJianpu.buildCapoCtx(edForCtx, meta, { shape: sh }); } catch (e) { c = null; }
+      if (c && !c.fallback && c.manual && c.shape === sh) {
+        res.opts[sh].ok = true;
+        res.opts[sh].capo = c.capo;
+      }
+    });
+    if (res.stored && res.opts[res.stored].ok) res.shape = res.stored;
+    return res;
+  }
+
+  /** 手动指法选项文案："C 调指法 · 变调夹 3 品" / "G 调指法 · 无需变调夹" */
+  function _jpCapoOptionLabel(sh, capo) {
+    return sh + ' 调指法 · ' + (capo ? ('变调夹 ' + capo + ' 品') : '无需变调夹');
+  }
+
+  /** 「指法设置」说明文案（面板内动态刷新） */
+  function _jpCapoNoteText(st) {
+    if (!st || !st.loaded) return '简谱数据加载后可用';
+    if (!_jpHasChordsNow()) return '本曲没有可显示的和弦';
+    var optsOk = (st.opts.C && st.opts.C.ok) || (st.opts.G && st.opts.G.ok);
+    if (!optsOk) return '本曲调性未知或无法换算，手动指法不可用（自动将回退为简化和弦）';
+    var parts = [];
+    ['C', 'G'].forEach(function (sh) {
+      var o = st.opts[sh];
+      if (o && o.ok) parts.push(_jpCapoOptionLabel(sh, o.capo));
+      else parts.push(sh + ' 调指法不可用（需超 7 品）');
+    });
+    var head = (st.minor ? '小调按关系大调换算（自动仍回退简化和弦）；' : '') + '手动只对当前曲目生效（按曲记忆），选「自动」恢复。';
+    return head + parts.join('；');
+  }
+
+  /** 「指法设置」区块 HTML（选中「简单指法」档时展开；默认自动） */
+  function _jpCapoBoxHtml() {
+    var st = _jpCapoOptionsNow();
+    var defs = [['auto', '自动'], ['C', 'C 调指法'], ['G', 'G 调指法']];
+    var seg = defs.map(function (it) {
+      var sh = it[0];
+      var on = (sh === 'auto') ? !st.shape : (st.shape === sh);
+      var dis = (sh !== 'auto') && !(st.opts[sh] && st.opts[sh].ok);
+      return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-jp-capo="' + sh + '"' +
+        (dis ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' + it[1] + '</button>';
+    }).join('');
+    return '<div class="sg-more-section" id="sgJpCapoBox"' + (_chordMode === 'capo' ? '' : ' style="display:none"') + '>' +
+      '<div class="sg-more-section-title">指法设置</div>' +
+      '<div class="jp-seg" id="sgJpCapoSeg">' + seg + '</div>' +
+      '<div class="jp-set-note" id="sgJpCapoNote">' + _jpCapoNoteText(st) + '</div>' +
+    '</div>';
+  }
+
+  /** 刷新「指法设置」区块显隐、选中态与说明（切档/切指法不关面板） */
+  function _syncCapoBox(root) {
+    var box = root && root.querySelector('#sgJpCapoBox');
+    if (!box) return;
+    box.style.display = (_chordMode === 'capo') ? '' : 'none';
+    var st = _jpCapoOptionsNow();
+    var btns = box.querySelectorAll('[data-jp-capo]');
+    for (var i = 0; i < btns.length; i++) {
+      var sh = btns[i].getAttribute('data-jp-capo');
+      var on = (sh === 'auto') ? !st.shape : (st.shape === sh);
+      btns[i].classList.toggle('on', on);
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (sh !== 'auto') btns[i].disabled = !(st.opts[sh] && st.opts[sh].ok);
+    }
+    var note = box.querySelector('#sgJpCapoNote');
+    if (note) note.textContent = _jpCapoNoteText(st);
+  }
+
+  /** 切换当前曲的简单指法设置：auto（清除按曲覆盖）/ C / G；只影响这一首 */
+  function _chooseCapoShape(shape) {
+    if (shape !== 'auto' && shape !== 'C' && shape !== 'G') return false;
+    var url = _jpUrlOf(currentSong);
+    if (!url) return false;
+    var st = _jpCapoOptionsNow();
+    if (shape !== 'auto' && !(st.opts[shape] && st.opts[shape].ok)) return false;
+    if (shape === 'auto') {
+      if (!st.stored) return true;
+      _saveCapoOverrideOfUrl(url, '');
+    } else {
+      if (st.stored === shape) return true;
+      _saveCapoOverrideOfUrl(url, shape);
+    }
+    if (isJianpuMode) {
+      _rerenderJianpuKeepScroll();
+      _showFpToast(shape === 'auto' ? '指法：自动' : ('指法：' + _jpCapoOptionLabel(shape, st.opts[shape].capo)));
+    }
+    return true;
+  }
+
   // ── 简谱和弦档位（完整 / 简化 / 简单指法 / 隐藏）与来源（自动/原谱/生成） ──
   function _chordModeLabel(m) {
     return m === 'easy' ? '简化和弦' : (m === 'capo' ? '简单指法' : (m === 'off' ? '隐藏和弦' : '完整和弦'));
@@ -1778,8 +1921,9 @@
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">和弦</div>' +
         '<div class="jp-seg" id="sgJpChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>' +
-        '<div class="jp-set-note">完整和弦：显示完整和弦；简化和弦：三和弦；简单指法：自动转成 C/G 调好按的指法并提示变调夹品数；隐藏：不渲染和弦</div>' +
+        '<div class="jp-set-note">完整和弦：显示完整和弦；简化和弦：三和弦；简单指法：自动转成 C/G 调好按的指法并提示变调夹品数（可手动指定指法调，按曲记忆）；隐藏：不渲染和弦</div>' +
       '</div>' +
+      _jpCapoBoxHtml() +
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">谱面字号</div>' +
         '<div class="jp-seg" id="sgJpFontSeg">' + fontHtml + '</div>' +
@@ -1801,9 +1945,11 @@
       var t = e.target;
       if (t.closest('#sgJpSetClose')) { dlg.close(); return; }
       var cs = t.closest('[data-chord-src-pref]');
-      if (cs && !cs.disabled) { _chooseChordSrc(cs.getAttribute('data-chord-src-pref')); _refreshChordSrcUi(dlg.mask); return; }
+      if (cs && !cs.disabled) { _chooseChordSrc(cs.getAttribute('data-chord-src-pref')); _refreshChordSrcUi(dlg.mask); _syncCapoBox(dlg.mask); return; }
       var cm = t.closest('[data-chord-mode]');
-      if (cm && !cm.disabled) { _chooseChordMode(cm.getAttribute('data-chord-mode')); _syncSegOn(dlg.mask, '#sgJpChordSeg'); return; }
+      if (cm && !cm.disabled) { _chooseChordMode(cm.getAttribute('data-chord-mode')); _syncSegOn(dlg.mask, '#sgJpChordSeg'); _syncCapoBox(dlg.mask); return; }
+      var cp = t.closest('[data-jp-capo]');
+      if (cp && !cp.disabled) { _chooseCapoShape(cp.getAttribute('data-jp-capo')); _syncCapoBox(dlg.mask); return; }
       var fb = t.closest('[data-jp-font]');
       if (fb) { _setJpReadingPref('font', fb.getAttribute('data-jp-font')); _syncSegOn(dlg.mask, '#sgJpFontSeg'); return; }
       var db = t.closest('[data-jp-density]');
@@ -3870,7 +4016,7 @@
         _jpDestroySlot(curName);
         slot.innerHTML = '';
         var h = null;
-        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode, chordSource: _chordSrc }); } catch (e) { h = null; }
+        try { h = window.CXJianpu.render(slot, d, { chordMode: _chordMode, chordSource: _chordSrc, capoShape: _jpCapoOverrideOfUrl(url) }); } catch (e) { h = null; }
         if (h) {
           _bindJpScoreExtras(h);
           _jpSlots[curName] = { handle: h, url: url };
@@ -3882,7 +4028,7 @@
     }
     if (!data) return null; // 该曲无简谱（404 / 索引外）
     var h = null;
-    try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode, chordSource: _chordSrc }); } catch (e) { h = null; }
+    try { h = window.CXJianpu.render(slot, data, { chordMode: _chordMode, chordSource: _chordSrc, capoShape: _jpCapoOverrideOfUrl(url) }); } catch (e) { h = null; }
     if (!h) return null;
     _bindJpScoreExtras(h);
     _jpSlots[name] = { handle: h, url: url };

@@ -214,6 +214,100 @@ test('和弦档位页头提示文案推导', () => {
   assert.equal(capoOf(loadSong('d/005')).capo, 0);
 });
 
+test('简单指法：按曲手动覆盖 C/G 指法（超 7 品忽略并回退自动）', () => {
+  // d/140（bE 调，自动 C 调指法 capo3）：手动 C 结果一致并带 manual 标记
+  const d140 = loadSong('d/140');
+  const auto = capoOf(d140);
+  const mC = J.buildCapoCtx(d140, d140.meta, { shape: 'C' });
+  assert.equal(mC.fallback, false);
+  assert.equal(mC.manual, true);
+  assert.equal(mC.capo, 3);
+  assert.equal(mC.shape, 'C');
+  assert.equal(mC.delta, -3);
+  assert.deepEqual(capoTexts(d140, ['Eb', 'Ab', 'Bb7', 'Cm']), ['C', 'F', 'G', 'Am']);
+  // 手动 G（bE 调 → 8 品，超过 7 品）→ 忽略覆盖，回退自动
+  const mG = J.buildCapoCtx(d140, d140.meta, { shape: 'G' });
+  assert.equal(mG.manual, undefined);
+  assert.equal(mG.capo, auto.capo);
+  assert.equal(mG.shape, auto.shape);
+
+  // G 调 d/005：自动 G 调指法无需变调夹；手动 C 调指法 → capo 7，和弦转成 C 调指法
+  const d005 = loadSong('d/005');
+  const c005 = J.buildCapoCtx(d005, d005.meta, { shape: 'C' });
+  assert.equal(c005.manual, true);
+  assert.equal(c005.capo, 7);
+  assert.equal(c005.shape, 'C');
+  const c005Texts = ['G', 'D7', 'C', 'Am', 'D', 'Em'].map((t) => J.transformChord(t, 'capo', c005));
+  assert.deepEqual(c005Texts, ['C', 'G', 'F', 'Dm', 'G', 'Am']);
+
+  // 白版预转调 b/002（Ab 调、已是 G 指法 capo1）：手动 G 保持不转调（delta 0）；手动 C 超 7 品忽略
+  const b002 = loadSong('b/002');
+  const g002 = J.buildCapoCtx(b002, b002.meta, { shape: 'G' });
+  assert.equal(g002.manual, true);
+  assert.equal(g002.capo, 1);
+  assert.equal(g002.shape, 'G');
+  assert.equal(g002.delta, 0);
+  assert.deepEqual(['G', 'C', 'A7', 'D', 'Am'].map((t) => J.transformChord(t, 'capo', g002)), ['G', 'C', 'A', 'D', 'Am']);
+  const c002 = J.buildCapoCtx(b002, b002.meta, { shape: 'C' });
+  assert.equal(c002.manual, undefined);
+  assert.equal(c002.capo, 1);
+  assert.equal(c002.shape, 'G');
+});
+
+test('简单指法：小调手动按关系大调换算；调号未知/无和弦忽略覆盖', () => {
+  const b016 = loadSong('b/016'); // E 小调，自动仅简化
+  assert.equal(capoOf(b016).fallback, true);
+  const g = J.buildCapoCtx(b016, b016.meta, { shape: 'G' });
+  assert.equal(g.fallback, false);
+  assert.equal(g.manual, true);
+  assert.equal(g.capo, 0);
+  assert.equal(g.shape, 'G');
+  assert.deepEqual(['Em', 'Am', 'B7', 'Em7'].map((t) => J.transformChord(t, 'capo', g)), ['Em', 'Am', 'B', 'Em']);
+  const c = J.buildCapoCtx(b016, b016.meta, { shape: 'C' });
+  assert.equal(c.manual, true);
+  assert.equal(c.capo, 7);
+  assert.equal(c.shape, 'C');
+  assert.deepEqual(['Em', 'Am', 'B7'].map((t) => J.transformChord(t, 'capo', c)), ['Am', 'Dm', 'E']);
+
+  // 白版预转 C 指法的小调（b/135 B 小调，和弦已是 C 指法 capo2）：手动 C 不再二次转调
+  const b135 = loadSong('b/135');
+  const c135 = J.buildCapoCtx(b135, b135.meta, { shape: 'C' });
+  assert.equal(c135.fallback, false);
+  assert.equal(c135.manual, true);
+  assert.equal(c135.capo, 2);
+  assert.equal(c135.shape, 'C');
+  assert.equal(c135.delta, 0);
+  assert.deepEqual(['Am', 'Dm', 'G', 'C', 'Em'].map((t) => J.transformChord(t, 'capo', c135)),
+    ['Am', 'Dm', 'G', 'C', 'Em']);
+  const g135 = J.buildCapoCtx(b135, b135.meta, { shape: 'G' });
+  assert.equal(g135.manual, true);
+  assert.equal(g135.capo, 7);
+  assert.equal(g135.shape, 'G');
+  assert.deepEqual(['Am', 'Dm', 'G', 'C'].map((t) => J.transformChord(t, 'capo', g135)),
+    ['Em', 'Am', 'D', 'G']);
+
+  // 白版预转 G 指法的小调（b/129 G 小调，和弦已是 G 指法 capo3）：手动 G 保持不转调
+  const b129 = loadSong('b/129');
+  const g129 = J.buildCapoCtx(b129, b129.meta, { shape: 'G' });
+  assert.equal(g129.manual, true);
+  assert.equal(g129.capo, 3);
+  assert.equal(g129.shape, 'G');
+  assert.equal(g129.delta, 0);
+  assert.deepEqual(['G', 'G7', 'C', 'D'].map((t) => J.transformChord(t, 'capo', g129)), ['G', 'G', 'C', 'D']);
+  assert.equal(J.buildCapoCtx(b129, b129.meta, { shape: 'C' }).manual, undefined);
+
+  const unknown = { meta: { key: '?', mode: '大调' }, systems: [{ notes: [{ n: 1 }], chords: [{ c: 'Ab', i: 0 }, { c: 'Dm7', i: 0 }] }] };
+  const u = J.buildCapoCtx(unknown, unknown.meta, { shape: 'C' });
+  assert.equal(u.fallback, true);
+  assert.equal(u.manual, undefined);
+  assert.deepEqual(capoTexts(unknown, ['Ab', 'Dm7']), ['Ab', 'Dm']);
+
+  const noChords = { meta: { key: 'G', mode: '大调' }, systems: [{ notes: [{ n: 1 }] }] };
+  const n = J.buildCapoCtx(noChords, noChords.meta, { shape: 'C' });
+  assert.equal(n.fallback, true);
+  assert.equal(n.manual, undefined);
+});
+
 test('hasChords 判定 v4 与 v3 数据', () => {
   assert.equal(J.hasChords(null), false);
   assert.equal(J.hasChords({ systems: [] }), false);

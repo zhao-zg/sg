@@ -11,6 +11,7 @@
      opts.edition（仅兼容 v3 数据用）'blue'（默认）| 'white' | 'auto'
      opts.chordMode 和弦档位：'full'（默认，原谱）| 'easy'（简化三和弦）|
                     'capo'（自动转 C/G 好按指法 + 变调夹提示）| 'off'（隐藏和弦）
+     opts.capoShape 仅 capo 档：'C' | 'G' 手动指定指法调（按曲覆盖，超 7 品忽略回退自动；缺省自动）
      谱行排列固定为原谱整行：一个系统一行，放不下时收紧间距并整行等比缩小字号。
     数据契约（见 tools/pack-jianpu.py）：
      meta{key,mode,time,timeInferred,title,ref}
@@ -269,12 +270,11 @@
     return { c: c, kcPc: kcPc, total: 0.55 * mfit + 0.45 * kfit };
   }
 
-  /** 分析整曲和弦 → 简单指法上下文（capo 档渲染期调用；纯函数，便于单测） */
-  function buildCapoCtx(ed, metaInput) {
-    var meta = metaInput || {};
-    var S = keyPcOf(meta.key);
-    if (S < 0) return { mode: 'capo', fallback: true };
-    if ((meta.mode || '大调') !== '大调') return { mode: 'capo', fallback: true }; // 小调暂不转调，仅简化
+  /** 手动指法允许的最大变调夹品数（超过时面板置灰，渲染器忽略该覆盖回退自动） */
+  var MANUAL_MAX_CAPO = 7;
+
+  /** 收集整曲可解析和弦事件（含旋律音半音，供自动评分）；无可解析和弦返回空数组 */
+  function collectChordOcc(ed, keyPc) {
     var occ = [];
     var systems = (ed && ed.systems) || [];
     for (var si = 0; si < systems.length; si++) {
@@ -288,17 +288,36 @@
         var mel = null;
         if (note && typeof note.n === 'number' && note.n >= 1 && note.n <= 7) {
           var off = MAJOR_SCALE[note.n - 1] + (note.acc === '#' ? 1 : (note.acc === 'b' ? -1 : 0));
-          mel = ((S + off) % 12 + 12) % 12;
+          mel = ((keyPc + off) % 12 + 12) % 12;
         }
         occ.push({ raw: raw, mel: mel });
       }
     }
+    return occ;
+  }
+
+  /** 分析整曲和弦 → 简单指法上下文（capo 档渲染期调用；纯函数，便于单测）
+   *  override（可选）：{shape:'C'|'G'} 按曲手动指定指法调；不合法 / 超 7 品时忽略并回退自动。
+   *  小调以关系大调为换算基准（1 = 关系大调主音），与白版谱面记谱口径一致；
+   *  书写调识别（原调书写 / 白版预转 C/G 指法）与大小调共用同一套评分。
+   *  返回 {mode:'capo', fallback:true} 或 {mode:'capo', fallback:false, capo, shape, kcPc, delta, manual?} */
+  function buildCapoCtx(ed, metaInput, override) {
+    var meta = metaInput || {};
+    var S = keyPcOf(meta.key);
+    if (S < 0) return { mode: 'capo', fallback: true };
+    var mode = meta.mode || '大调';
+    if (mode !== '大调' && mode !== '小调') return { mode: 'capo', fallback: true };
+    var isMinor = mode === '小调';
+    var baseS = isMinor ? (S + 3) % 12 : S; // 小调主音 + 3 半音 = 关系大调主音
+    var wantShape = override && (override.shape === 'C' || override.shape === 'G') ? override.shape : '';
+    var manualShapePc = wantShape === 'C' ? 0 : (wantShape === 'G' ? 7 : -1);
+    var occ = collectChordOcc(ed, baseS);
     if (!occ.length) return { mode: 'capo', fallback: true };
     // 候选：0（和弦按原调书写）+ 白版预先转成 C/G 指法的书写调（对应 capo 1–6）
-    var cands = [evalCapoCandidate(occ, S, 0)];
+    var cands = [evalCapoCandidate(occ, baseS, 0)];
     for (var k = 0; k < 2; k++) {
-      var c = ((S - (k === 0 ? 0 : 7)) % 12 + 12) % 12;
-      if (c >= 1 && c <= 6) cands.push(evalCapoCandidate(occ, S, c));
+      var c = ((baseS - (k === 0 ? 0 : 7)) % 12 + 12) % 12;
+      if (c >= 1 && c <= 6) cands.push(evalCapoCandidate(occ, baseS, c));
     }
     cands.sort(function (a, b) { return b.total - a.total || a.c - b.c; });
     var best = cands[0];
@@ -309,16 +328,28 @@
     // 只有明显优于「原调书写」时才认定为预先转调；低置信度回退仅简化，避免转错
     var chosen = 0;
     if (best.c !== 0 && best.total - c0.total >= 0.10 && best.total >= 0.38) chosen = best.c;
+    // 和弦书写调主音：预先转调时为 C(0)/G(7)，否则为换算基准调
+    var kcWritten = chosen > 0 ? ((baseS - chosen) % 12 + 12) % 12 : baseS;
+    if (manualShapePc >= 0) {
+      var capoOvr = ((baseS - manualShapePc) % 12 + 12) % 12;
+      if (capoOvr <= MANUAL_MAX_CAPO) {
+        // 相对和弦书写调（kcWritten）转成目标指法：delta = 目标指法主音 − 书写调主音
+        return { mode: 'capo', fallback: false, manual: true, capo: capoOvr,
+                 shape: manualShapePc === 0 ? 'C' : 'G', kcPc: kcWritten,
+                 delta: manualShapePc - kcWritten };
+      }
+    }
+    if (isMinor) return { mode: 'capo', fallback: true }; // 小调自动仍不转调，仅简化
     if (chosen > 0) {
-      var kc = ((S - chosen) % 12 + 12) % 12; // 一定是 C(0) 或 G(7)
-      return { mode: 'capo', fallback: false, capo: chosen, shape: kc === 0 ? 'C' : 'G', kcPc: kc, delta: 0 };
+      return { mode: 'capo', fallback: false, capo: chosen, shape: kcWritten === 0 ? 'C' : 'G',
+               kcPc: kcWritten, delta: 0 };
     }
     // 原调书写：统一转成 C/G 开放调指法（实际调 0–6 用 C 调、7–11 用 G 调，capo 0–6 品）
-    var capo = S <= 6 ? S : S - 7;
-    var shapePc = S <= 6 ? 0 : 7;
-    var delta = shapePc - S; // 负值 = 需降低的半音数（即 -capo）
-    return { mode: 'capo', fallback: false, capo: capo, shape: shapePc === 0 ? 'C' : 'G', kcPc: S, delta: delta };
+    var capo = baseS <= 6 ? baseS : baseS - 7;
+    var shapePc = baseS <= 6 ? 0 : 7;
+    return { mode: 'capo', fallback: false, capo: capo, shape: shapePc === 0 ? 'C' : 'G', kcPc: baseS, delta: shapePc - baseS };
   }
+
 
   /** 和弦文本按档位转换：full 原样；easy 三和弦；capo 转调/修复后三和弦；off/噪声返回 '' */
   function transformChord(raw, mode, ctx) {
@@ -356,7 +387,13 @@
     if (mode === 'off') return '已隐藏和弦';
     if (mode === 'capo') {
       if (!ctx || ctx.fallback) return isGen ? '生成·简化和弦' : '简化和弦';
-      var t = ctx.capo ? ('变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法') : '简单指法 · 无需变调夹';
+      var t;
+      if (ctx.manual) {
+        t = ctx.capo ? ('手动 · 变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法')
+                     : ('手动 · ' + ctx.shape + '调指法 · 无需变调夹');
+      } else {
+        t = ctx.capo ? ('变调夹' + ctx.capo + '品 · ' + ctx.shape + '调指法') : '简单指法 · 无需变调夹';
+      }
       return isGen ? ('生成·' + t) : t;
     }
     return '';
@@ -841,7 +878,7 @@
 
     // 头部：序号 + 歌名（序号取索引 no/book，与歌曲列表/原谱一致的曲目编号）
     var meta = data.meta || ed.meta || {};
-    var chordCtx = (chordMode === 'capo') ? buildCapoCtx(ed, meta) : { mode: chordMode };
+    var chordCtx = (chordMode === 'capo') ? buildCapoCtx(ed, meta, { shape: opts.capoShape }) : { mode: chordMode };
     var dataHasChords = false;
     for (var hc = 0; hc < ed.systems.length; hc++) {
       if (ed.systems[hc] && ed.systems[hc].chords && ed.systems[hc].chords.length) { dataHasChords = true; break; }
@@ -1327,7 +1364,8 @@
     resolveChordSource: resolveChordSource,
     tripGroups: tripGroups,
     transformChord: transformChord,
-    buildCapoCtx: buildCapoCtx
+    buildCapoCtx: buildCapoCtx,
+    effectiveSystemsFor: effectiveSystemsFor
   };
 })();
 

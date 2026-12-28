@@ -59,6 +59,50 @@ test('和弦档位胶囊文案随档位变化；无原谱曲目自动显示生�
   assert.ok(gen.doc.querySelectorAll('.jp-head-part').length >= 1);
 });
 
+test('简单指法手动覆盖渲染：capoShape 生效并带「手动」标识；默认仍自动', () => {
+  const d005 = loadSong('d/005'); // G 调
+  assert.equal(renderSong(d005, { chordMode: 'capo' }).doc.querySelector('.jp-chord-note').textContent, '简单指法 · 无需变调夹');
+  const man = renderSong(d005, { chordMode: 'capo', capoShape: 'C' });
+  assert.equal(man.doc.querySelector('.jp-chord-note').textContent, '手动 · 变调夹7品 · C调指法');
+  const chords = Array.from(man.doc.querySelectorAll('.jp-ch')).map((e) => e.textContent);
+  assert.ok(chords.includes('C') && chords.includes('F') && chords.includes('Dm'), '应按 C 调指法转换: ' + chords.slice(0, 10).join(','));
+  assert.ok(!chords.includes('D7') && !chords.includes('Em'), '不应保留 G 调指法原和弦: ' + chords.slice(0, 10).join(','));
+  // 超 7 品的手动指法（bE 调用 G 指法需 8 品）被渲染器忽略，回退自动
+  const ignored = renderSong(loadSong('d/140'), { chordMode: 'capo', capoShape: 'G' });
+  assert.equal(ignored.doc.querySelector('.jp-chord-note').textContent, '变调夹3品 · C调指法');
+  // 生成和弦来源同样支持手动覆盖
+  const genMan = renderSong(loadSong('d/314'), { chordMode: 'capo', chordSource: 'gen', capoShape: 'C' });
+  assert.equal(genMan.doc.querySelector('.jp-chord-note').textContent, '生成·手动 · 变调夹3品 · C调指法');
+  // 小调（b/135 B 小调，白版已是 C 指法 capo2）：手动 C 保持原和弦，不二次转调；自动仍回退简化和弦
+  const b135 = renderSong(loadSong('b/135'), { chordMode: 'capo', capoShape: 'C' });
+  assert.equal(b135.doc.querySelector('.jp-chord-note').textContent, '手动 · 变调夹2品 · C调指法');
+  const b135Chords = Array.from(b135.doc.querySelectorAll('.jp-ch')).map((e) => e.textContent);
+  assert.ok(b135Chords.includes('Am') && b135Chords.includes('Dm'), '预转 C 指法小调不应二次转调: ' + b135Chords.slice(0, 10).join(','));
+  assert.ok(!b135Chords.includes('Gm'), '不应被二次转调成 Gm: ' + b135Chords.slice(0, 10).join(','));
+  assert.equal(renderSong(loadSong('b/135'), { chordMode: 'capo' }).doc.querySelector('.jp-chord-note').textContent, '简化和弦');
+});
+
+test('简单指法按曲覆盖：song-app 接入存储、面板指法设置与渲染传参', () => {
+  const app = fs.readFileSync(APP_SRC, 'utf8');
+  assert.match(app, /_CAPO_OVR_KEY = 'sg_jp_capo_overrides'/);
+  assert.match(app, /function _jpCapoOverrideOfUrl\(/);
+  assert.match(app, /function _saveCapoOverrideOfUrl\(/);
+  assert.match(app, /function _jpCapoOptionsNow\(/);
+  assert.match(app, /function _jpCapoNoteText\(/);
+  assert.match(app, /function _jpCapoBoxHtml\(/);
+  assert.match(app, /function _syncCapoBox\(/);
+  assert.match(app, /function _chooseCapoShape\(/);
+  assert.match(app, /data-jp-capo="' \+ sh \+ '"/);
+  assert.match(app, /id="sgJpCapoBox"/);
+  assert.match(app, /id="sgJpCapoSeg"/);
+  assert.match(app, /id="sgJpCapoNote"/);
+  assert.ok((app.match(/capoShape: _jpCapoOverrideOfUrl\(url\)/g) || []).length >= 2, '两个渲染分支都要传按曲 capoShape');
+  assert.match(app, /_syncCapoBox\(dlg\.mask\)/);
+  // 全局默认仍自动：默认偏好 sg_chord_mode 仍为 full，按曲覆盖表默认为空
+  assert.match(app, /var _chordMode = 'full'/);
+  assert.match(app, /var _capoOverrides = \{\}/);
+});
+
 test('段落：联/副起首段落标 jp-stanza；含和弦段落标 jp-has-chord 并留和弦带', () => {
   const { doc } = renderSong(loadSong('d/024'));
   const stanzas = Array.from(doc.querySelectorAll('.jp-sys.jp-stanza'));
