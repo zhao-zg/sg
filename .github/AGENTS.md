@@ -57,5 +57,7 @@ CI/CD 工作流、GitHub Copilot 代码规范指令、项目技能库、发布�
 
 - **不要本地运行 `npm run encrypt:app-update`** — 旧方案，已由 `main.py` 中的 `obfuscate_js()` 替代
 - **不要修改 `android/` 下任何 Gradle 生成文件** — CI 每次都重新生成，手动修改会丢失
-- **发布只用 `.\release.bat`** — 版本号先用 `python scripts/bump_version.py hot|apk` 递增；release.bat 按版本号与最近 APK tag 自动判定热更（仅推送分支）或包更（创建 tag）
+- **发布只用 `.\release.bat`** — 按提示选择 1 热更 / 2 包更 / 3 不改版本号（1/2 自动调用 `scripts/bump_version.py` 递增版本）；按版本号与最近 APK tag 自动判定热更或包更，两者都会推送分支并创建 tag（热更 tag 同时由 CI 构建同名 APK 供跨基础线/新装用户包更）
 - **自定义 Java 插件文件必须提交到 git** — CI 通过 `git checkout HEAD` 恢复，不提交则 APK 缺失功能
+
+> AI生成
