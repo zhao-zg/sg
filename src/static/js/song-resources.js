@@ -2442,32 +2442,69 @@
             Share.share({ title: opts.filename, url: opts.uri, dialogTitle: '保存备份文件' }).catch(function () {});
           }
         } else if (opts.type === 'web') {
+          // iOS（含 iPadOS 13+ 伪装 Mac）判定：a[download] 对 blob 在 iOS Safari/PWA 无效，
+          // 不能静默点一个死链接，必须给可见反馈与指引
+          var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          // OPFS getFile() 返回的 File 无 MIME 类型，iOS canShare 可能因此拒绝；
+          // 统一包成带 application/zip 类型的 File（仅引用原数据，不展开 GB 级内存）
+          var file = null;
           try {
-            // 优先用 OPFS 磁盘引用（零内存拷贝）；内存 Blob 路径才构造 File
-            var file = opts.file || new File([opts.blob], opts.filename, { type: 'application/zip' });
-            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            var srcFile = opts.file || opts.blob;
+            file = (srcFile && srcFile.type) ? srcFile
+                 : new File([srcFile], opts.filename, { type: 'application/zip' });
+          } catch (e) { file = opts.file || opts.blob || null; }
+
+          function shareFail(reason) {
+            // 可见反馈：不再只 console.warn 导致「点了没反应」
+            if (msgEl) msgEl.innerHTML = '⚠️ 分享未成功' + (reason ? '：' + reason : '') +
+              '<br><small style="color:#e67e22">iOS 建议：① 在备份选择中分批勾选、减小单个文件后重试；' +
+              '② 或用 Safari 浏览器（非主屏幕图标）打开本页再点分享，选「存储到文件」。</small>';
+          }
+
+          var canShareFiles = false;
+          try {
+            canShareFiles = !!(navigator.share && navigator.canShare && file &&
+                               navigator.canShare({ files: [file] }));
+          } catch (e) { canShareFiles = false; }
+
+          if (canShareFiles) {
+            try {
               navigator.share({ files: [file], title: opts.filename }).then(function () {
                 // 分享完成：文件已交给系统面板，OPFS 副本可立即清理
                 if (opts.file) _cleanupOpfsBackup(opts.filename);
               }).catch(function (e) {
-                if (e && e.name !== 'AbortError') console.warn('分享失败:', e);
+                if (e && e.name === 'AbortError') return; // 用户主动取消分享面板，不算失败
+                shareFail(e && e.message ? e.message : '系统分享面板拒绝');
               });
-            } else {
-              // fallback: 下载（OPFS File 同样可 createObjectURL，避免 blob 未定义报错）
+            } catch (e) { shareFail(e && e.message ? e.message : '调用分享失败'); }
+          } else if (!isIOS) {
+            // 非 iOS：a[download] 可用（OPFS File 同样可 createObjectURL）
+            try {
               var src = opts.blob || opts.file;
               var url = opts.url || URL.createObjectURL(src);
               var a = document.createElement('a');
               a.href = url; a.download = opts.filename;
               document.body.appendChild(a); a.click(); document.body.removeChild(a);
               if (!opts.url && opts.file) setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e2) {} }, 5000);
-            }
-          } catch (e) { console.warn('分享失败:', e); }
+            } catch (e) { shareFail(e && e.message ? e.message : '下载失败'); }
+          } else {
+            // iOS 且 Web Share 不可用：a[download] 在 iOS 对 blob 无效，直接给指引而非死链接
+            shareFail('当前环境不支持文件分享');
+          }
         }
       });
 
-      function onProg(ratio) {
+      function onProg(ratio, phase) {
         if (progEl) progEl.value = Math.round(ratio * 100);
-        if (msgEl) msgEl.textContent = '正在打包… ' + Math.round(ratio * 100) + '%';
+        if (msgEl) {
+          // 收尾阶段（写盘/校验）单独提示，避免 GB 级备份在 97% 长时间无反馈、
+          // 用户误以为卡死或未完成
+          var label = phase === 'write' ? '正在写入磁盘…'
+                    : phase === 'verify' ? '正在校验备份完整性…'
+                    : '正在打包…';
+          msgEl.textContent = label + ' ' + Math.round(ratio * 100) + '%';
+        }
       }
       // shareOpts: { type:'native', uri, filename } | { type:'web', blob|file, filename, url? } | undefined
       function onDone(msg, shareOpts) {
@@ -4059,9 +4096,11 @@ _buildExportZip(
       );
     }).then(function () {
       if (_cancelled()) throw new Error('已取消备份');
+      if (onProg) onProg(0.98, 'write'); // 收尾写盘：GB 级 close 原子提交耗时，给出进度避免误判卡死
       return _flushPending().then(function () { return writer.close(); });
     }).then(function () {
       if (_cancelled()) throw new Error('已取消备份');
+      if (onProg) onProg(0.99, 'verify'); // 落盘完整性校验阶段
       // 落盘完整性校验：磁盘字节数必须与写入字节数完全一致（对齐
       // _streamExportCapacitor 的 stat 校验语义；Web Blob 路径无过桥中间
       // 环节故不需要，OPFS 写盘属于落盘介质，需要校验）
@@ -4432,6 +4471,7 @@ _buildExportZip(
     // 此路径内存峰值仍为 ZIP 总大小。
     return _buildExportZip(function (chunk) { chunks.push(chunk.slice()); }, onProgress, selectedPackIds, filePrefixes, null, token).then(function () {
       if (token && token.cancelled) { chunks = null; throw new Error('已取消备份'); }
+      if (onProgress) onProgress(0.99, 'write'); // 收尾合并 Blob，避免停在 97% 无反馈
       var blob = new Blob(chunks, { type: 'application/zip' });
       chunks = null;
       return blob;

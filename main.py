@@ -458,17 +458,27 @@ def inject_servers(usage_stats=None):
             'window.CX_SERVERS.%s = %s;'
             % (key, json.dumps(sponsor_cfg[key], ensure_ascii=False))
         )
+    # 开发版通道地址配置：BASE64(JSON) 写入 CX_SERVERS.devCfg（不在明文地址中暴露）
+    try:
+        import base64 as _base64
+        _root = str(ROOT)
+        if _root not in sys.path:
+            sys.path.insert(0, _root)
+        from scripts.dev_channel import dev_channel_config_enc
+        _dev_mirrors = servers.get('githubMirrors') or servers.get('github_mirrors') or []
+        dev_payload = dev_channel_config_enc('sg', _dev_mirrors)
+        lines.append('window.CX_SERVERS.devCfg = %s;' % json.dumps(dev_payload))
+    except Exception as e:
+        print(f'⚠ 开发版通道配置生成失败（已跳过）: {e}')
+    # 所有服务器地址统一写入 js/remote-config.js（index.html 仅以 <script src> 引用）；
+    # devCfg 为 RC4+BASE64 加密串，构建后由 obfuscate_js() 对 remote-config.js 做混淆。
     script_content = ' '.join(lines)
-    with open(index_path, 'r', encoding='utf-8') as f:
-        html = f.read()
-    placeholder = '/* CX_SERVERS_INJECT */'
-    if placeholder not in html:
-        print('⚠ index.html 中未找到 CX_SERVERS_INJECT 占位符，跳过注入')
-        return
-    html = html.replace(placeholder, script_content)
-    with open(index_path, 'w', encoding='utf-8') as f:
-        f.write(html)
-    print('✓ CX_SERVERS 已注入 index.html')
+    js_dir = OUTPUT / 'js'
+    js_dir.mkdir(parents=True, exist_ok=True)
+    js_path = js_dir / 'remote-config.js'
+    with open(js_path, 'w', encoding='utf-8') as f:
+        f.write('/* 自动生成：服务器地址集合（构建期生成；CI 混淆） */\n' + script_content + '\n')
+    print('✓ js/remote-config.js 已生成（地址集合 + devCfg 加密配置）')
 
 
 def inject_app_version():
@@ -484,9 +494,17 @@ def inject_app_version():
         return
     inject_script = "window.CX_APP_VERSION = '%s';" % APP_VERSION
     html = html.replace(placeholder, inject_script)
+    # 同时回填 meta app-version，反馈/外部脚本直接读 meta 也能拿到版本
+    html = re.sub(
+        r'(<meta\s+name=["\']app-version["\']\s+content=["\'])([^"\']*)(["\'])',
+        lambda m: m.group(1) + APP_VERSION + m.group(3),
+        html,
+        count=1,
+        flags=re.IGNORECASE,
+    )
     with open(index_path, 'w', encoding='utf-8') as f:
         f.write(html)
-    print('✓ CX_APP_VERSION=%s 已注入 index.html' % APP_VERSION)
+    print('✓ CX_APP_VERSION=%s 已注入 index.html（含 meta app-version）' % APP_VERSION)
 
 
 def inject_hot_config():
@@ -525,17 +543,31 @@ def obfuscate_js():
         print('⚠ javascript-obfuscator 未安装，跳过混淆（npm install javascript-obfuscator --save-dev）')
         return
 
-    targets = ['app-update.js', 'theme-toggle.js']
+    targets = ['remote-config.js', 'app-update.js', 'theme-toggle.js']
     for fname in targets:
         path = OUTPUT / 'js' / fname
         if not path.exists():
             print(f'⚠ output/js/{fname} 不存在，跳过混淆')
             continue
-        res = subprocess.run(
-            [str(obfuscator_bin), str(path), '--output', str(path), '--seed', '20241225'],
-            capture_output=True,
-            text=True,
-        )
+        cmd = [str(obfuscator_bin), str(path), '--output', str(path), '--seed', '20241225']
+        if fname == 'remote-config.js':
+            # 地址集合文件：RC4 字符串数组 + 控制流 + 标识符十六进制等强混淆（与 cx/books 同级别）
+            cmd += [
+                '--compact', 'true',
+                '--string-array', 'true',
+                '--string-array-encoding', 'rc4',
+                '--string-array-threshold', '1',
+                '--string-array-wrappers-count', '3',
+                '--string-array-wrappers-chained-calls', 'true',
+                '--string-array-calls-transform', 'true',
+                '--control-flow-flattening', 'true',
+                '--dead-code-injection', 'true',
+                '--identifier-names-generator', 'hexadecimal',
+                '--identifiers-prefix', '_0x',
+                '--self-defending', 'true',
+                '--simplify', 'true',
+            ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode == 0:
             print(f'✓ {fname} 混淆完成')
         else:

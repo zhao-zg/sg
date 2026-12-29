@@ -55,6 +55,134 @@
 })();
 
 
+// ── 应用版本统一读取 ──────────────────────────────────────────────────────────
+// 优先级：热更实际版本(cx_hot_version) > 原生 APK 版本(cx_apk_version)/PWA 缓存版本(cx_pwa_version)
+//        > 构建注入的 meta app-version > window.CX_APP_VERSION / __CX_HOT__.version
+// 热更实际版本保存在 Cache Storage 的 hot-meta（activeVersion），启动时异步回填到
+// localStorage，供反馈、错误日志、管理面板等同步读取；发送反馈时再实时读取一次。
+(function() {
+    'use strict';
+    var LS_HOT = 'cx_hot_version';
+    var LS_PWA = 'cx_pwa_version';
+    var LS_APK = 'cx_apk_version';
+    var _resolving = null;
+
+    function isNativePlatform() {
+        try {
+            return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' &&
+                      window.Capacitor.isNativePlatform());
+        } catch(e) { return false; }
+    }
+
+    function stripV(v) {
+        return String(v || '').replace(/^v/i, '').trim();
+    }
+
+    function readStored() {
+        try { return stripV(localStorage.getItem(LS_HOT)); } catch(e) { return ''; }
+    }
+
+    function readMeta() {
+        try {
+            var vEl = document.querySelector('meta[name="app-version"]');
+            return vEl ? stripV(vEl.getAttribute('content')) : '';
+        } catch(e) { return ''; }
+    }
+
+    function getAppVersionSync() {
+        var v = readStored();
+        if (v) return v;
+        var meta = readMeta();
+        if (meta) return meta;
+        try {
+            var stored = isNativePlatform() ? localStorage.getItem(LS_APK) : localStorage.getItem(LS_PWA);
+            v = stripV(stored);
+            if (v) return v;
+        } catch(e) {}
+        try {
+            v = stripV(window.CX_APP_VERSION || (window.__CX_HOT__ && window.__CX_HOT__.version));
+            if (v) return v;
+        } catch(e) {}
+        return '';
+    }
+
+    // 将热更实际版本写回 localStorage / meta；返回写入的版本（无则空串）
+    function persistHotVersion(st) {
+        var v = stripV(st && st.activeVersion);
+        if (!v) return '';
+        try { localStorage.setItem(LS_HOT, v); } catch(e) {}
+        if (!isNativePlatform()) {
+            try { localStorage.setItem(LS_PWA, v); } catch(e) {}
+        }
+        try {
+            var vEl = document.querySelector('meta[name="app-version"]');
+            if (vEl && vEl.getAttribute('content') !== v) vEl.setAttribute('content', v);
+        } catch(e) {}
+        return v;
+    }
+
+    function fetchHotVersion() {
+        if (!(window.CXHotUpdate && typeof window.CXHotUpdate.getState === 'function')) {
+            return Promise.resolve('');
+        }
+        return window.CXHotUpdate.getState().then(function(st) {
+            return persistHotVersion(st);
+        }).catch(function() { return ''; });
+    }
+
+    // 异步解析当前版本：优先实时读取热更状态，失败/超时回落同步版本
+    function resolveAppVersion(cb) {
+        if (typeof cb !== 'function') return;
+        var sync = getAppVersionSync();
+        var called = false;
+        function done(v) {
+            if (called) return;
+            called = true;
+            cb(stripV(v) || sync || '');
+        }
+        try {
+            if (window.CXHotUpdate && typeof window.CXHotUpdate.getState === 'function') {
+                var timer = setTimeout(function() { done(sync); }, 1000);
+                fetchHotVersion().then(function(v) {
+                    clearTimeout(timer);
+                    done(v || sync);
+                }).catch(function() {
+                    clearTimeout(timer);
+                    done(sync);
+                });
+                return;
+            }
+        } catch(e) {}
+        done(sync);
+    }
+
+    // 启动回填（热更脚本异步加载，未就绪时短轮询重试）
+    function hydrate() {
+        if (!(window.CXHotUpdate && typeof window.CXHotUpdate.getState === 'function')) return false;
+        if (_resolving) return true;
+        _resolving = fetchHotVersion().then(function() { _resolving = null; }, function() { _resolving = null; });
+        return true;
+    }
+    function bootHydrate() {
+        if (hydrate()) return;
+        var tries = 0;
+        var t = setInterval(function() {
+            tries++;
+            if (hydrate() || tries >= 20) clearInterval(t);
+        }, 300);
+    }
+
+    window.CX = window.CX || {};
+    window.CX.getAppVersionSync = getAppVersionSync;
+    window.CX.resolveAppVersion = resolveAppVersion;
+    window.CX.hydrateAppVersion = hydrate;
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootHydrate);
+    } else {
+        bootHydrate();
+    }
+})();
+
 // ── 错误日志收集器 ──────────────────────────────────────────────────────────
 (function() {
     'use strict';
@@ -62,9 +190,13 @@
     var LOG_VER_KEY = 'cx_error_log_ver'; // 记录日志对应的版本号
     var MAX_ENTRIES = 40;
 
-    // 获取当前版本：PWA 用 cx_pwa_version，APK 用 cx_apk_version，取最新有值的
+    // 获取当前版本（统一走 CX.getAppVersionSync，覆盖热更实际版本）
     function getCurrentVersion() {
         try {
+            if (window.CX && typeof window.CX.getAppVersionSync === 'function') {
+                var v = window.CX.getAppVersionSync();
+                if (v) return v;
+            }
             return localStorage.getItem('cx_apk_version') ||
                    localStorage.getItem('cx_pwa_version') || '';
         } catch(e) { return ''; }
@@ -1092,8 +1224,13 @@
                 var screenInfo = (screen.width || 0) + 'x' + (screen.height || 0);
                 var appVer = '';
                 try {
-                    var vEl = document.querySelector('meta[name="app-version"]');
-                    if (vEl) appVer = vEl.getAttribute('content') || '';
+                    if (window.CX && typeof window.CX.getAppVersionSync === 'function') {
+                        appVer = window.CX.getAppVersionSync();
+                    }
+                    if (!appVer) {
+                        var vEl = document.querySelector('meta[name="app-version"]');
+                        if (vEl) appVer = vEl.getAttribute('content') || '';
+                    }
                     if (!appVer) appVer = localStorage.getItem('cx_apk_version') || localStorage.getItem('cx_pwa_version') || '';
                 } catch(e) {}
 
@@ -1127,9 +1264,24 @@
                             }
                         }
                     } else if ((m = uaStr.match(/iPhone OS ([\d_]+)/i))) {
-                        os = 'iOS ' + m[1].replace(/_/g, '.');
+                        var iosVer = m[1].replace(/_/g, '.');
+                        // iOS 26+ Safari 的 UA 把系统版本冻结在 18.x，真实版本体现在 Version/xx 上
+                        var safariM = uaStr.match(/Version\/(\d+)(?:\.([\d.]+))?.*Safari/i);
+                        if (safariM && parseInt(safariM[1], 10) >= 26 && parseInt(iosVer.split('.')[0], 10) < 26) {
+                            iosVer = safariM[1] + (safariM[2] ? '.' + safariM[2] : '');
+                        }
+                        os = 'iOS ' + iosVer;
                     } else if ((m = uaStr.match(/iPad.*OS ([\d_]+)/i))) {
-                        os = 'iPadOS ' + m[1].replace(/_/g, '.');
+                        var ipadVer = m[1].replace(/_/g, '.');
+                        var ipadSafariM = uaStr.match(/Version\/(\d+)(?:\.([\d.]+))?.*Safari/i);
+                        if (ipadSafariM && parseInt(ipadSafariM[1], 10) >= 26 && parseInt(ipadVer.split('.')[0], 10) < 26) {
+                            ipadVer = ipadSafariM[1] + (ipadSafariM[2] ? '.' + ipadSafariM[2] : '');
+                        }
+                        os = 'iPadOS ' + ipadVer;
+                    } else if (/Macintosh/i.test(uaStr) && /Mobile\//.test(uaStr)) {
+                        // iPadOS 13+ 默认 UA 伪装成 Mac；带 Mobile/ 的 Macintosh 即 iPad
+                        var padM = uaStr.match(/Version\/(\d+)(?:\.([\d.]+))?.*Safari/i);
+                        os = 'iPadOS' + (padM ? ' ' + padM[1] + (padM[2] ? '.' + padM[2] : '') : '');
                     } else if ((m = uaStr.match(/Windows NT ([\d.]+)/i))) {
                         var winMap = {'10.0':'10/11','6.3':'8.1','6.2':'8','6.1':'7'};
                         os = 'Windows ' + (winMap[m[1]] || m[1]);
@@ -1266,7 +1418,12 @@
                         })
                         .catch(function() { clearTimeout(timer); fetchIp(idx + 1); });
                 }
-                fetchIp(0);
+                // 发送前实时读取一次热更实际版本（覆盖启动回填未完成的情况）
+                if (window.CX && typeof window.CX.resolveAppVersion === 'function') {
+                    window.CX.resolveAppVersion(function(v) { if (v) appVer = v; fetchIp(0); });
+                } else {
+                    fetchIp(0);
+                }
             });
         }
     }

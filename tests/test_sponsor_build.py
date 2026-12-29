@@ -94,8 +94,16 @@ class TestServerInjection(unittest.TestCase):
                 'sponsor_schedule': {'enabled': False},
             }
             (root / 'config.yaml').write_text(json.dumps(cfg), encoding='utf-8')
+            # 地址统一写入 js/remote-config.js，index 仅引用脚本（不再内联注入）
             (out / 'index.html').write_text(
-                '<script>/* CX_SERVERS_INJECT */</script>', encoding='utf-8'
+                '<script src="js/remote-config.js"></script>', encoding='utf-8'
+            )
+            scripts_dir = root / 'scripts'
+            scripts_dir.mkdir(parents=True, exist_ok=True)
+            import shutil as _shutil
+            _shutil.copy2(
+                Path(main.__file__).resolve().parent / 'scripts' / 'dev_channel.py',
+                scripts_dir / 'dev_channel.py',
             )
             orig_root, orig_output = main.ROOT, main.OUTPUT
             try:
@@ -103,17 +111,24 @@ class TestServerInjection(unittest.TestCase):
                 main.OUTPUT = out
                 main.inject_servers(usage_stats={})
                 html = (out / 'index.html').read_text(encoding='utf-8')
+                js = (out / 'js' / 'remote-config.js').read_text(encoding='utf-8')
             finally:
                 main.ROOT, main.OUTPUT = orig_root, orig_output
 
-            self.assertIn('window.CX_SERVERS.sponsorEnabled = true;', html)
-            self.assertIn('window.CX_SERVERS.sponsorShowMinutes = 5;', html)
-            self.assertIn('window.CX_SERVERS.sponsorLinks = [', html)
-            self.assertIn('window.CX_SERVERS.sponsorImages = {', html)
-            self.assertIn('window.CX_SERVERS.sponsorSchedule = ', html)
-            self.assertIn('window.CX_SERVERS.usageStats = ', html)
-            self.assertNotIn('window.CX_SERVERS.sponsor =', html)
-            self.assertNotIn('/* CX_SERVERS_INJECT */', html)
+            self.assertIn('window.CX_SERVERS.sponsorEnabled = true;', js)
+            self.assertIn('window.CX_SERVERS.sponsorShowMinutes = 5;', js)
+            self.assertIn('window.CX_SERVERS.sponsorLinks = [', js)
+            self.assertIn('window.CX_SERVERS.sponsorImages = {', js)
+            self.assertIn('window.CX_SERVERS.sponsorSchedule = ', js)
+            self.assertIn('window.CX_SERVERS.usageStats = ', js)
+            self.assertNotIn('window.CX_SERVERS.sponsor =', js)
+            self.assertNotIn('/* CX_SERVERS_INJECT */', js)
+            # devCfg 以加密串形式写入（RC4+BASE64），不出现明文仓库地址
+            self.assertIn('window.CX_SERVERS.devCfg = "', js)
+            self.assertNotIn('zhao-zg/sg', js)
+            # index 不再承载地址脚本（仅保留对 remote-config.js 的引用）
+            self.assertIn('<script src="js/remote-config.js"></script>', html)
+            self.assertNotIn('window.CX_SERVERS.', html)
 
 
 if __name__ == '__main__':

@@ -493,7 +493,7 @@
 
     <!-- 脚本 -->
     <!-- 服务器配置始终先注入（只设置变量，无网络请求，伪装页无害） -->
-    <script>/* CX_SERVERS_INJECT */</script>
+    <script src="js/remote-config.js"></script>
     <!-- 构建注入 APP_VERSION（main.py 替换），供 pwaCache 无网络建桶 -->
     <script>/* CX_APP_VERSION_INJECT */</script>
     <!-- 统一热更配置（main.py 注入 window.__CX_HOT__） -->
@@ -579,7 +579,11 @@
             var isPwaStandalone=CX_ENV.isStandalone&&!isCapacitorApp&&('caches' in window);
             var canUpdate=isCapacitorApp||isPwaStandalone;
 
-            var _ver='';try{_ver=localStorage.getItem('cx_pwa_version')||'';}catch(e){}
+            var _ver='';
+            try {
+                _ver=(window.CX&&typeof window.CX.getAppVersionSync==='function')?window.CX.getAppVersionSync():'';
+                if(!_ver)_ver=localStorage.getItem('cx_pwa_version')||localStorage.getItem('cx_apk_version')||'';
+            }catch(e){}
             var mask=document.createElement('div');
             mask.id='cxAdminMask';
             mask.className='cx-dialog-mask';
