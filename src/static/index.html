@@ -499,7 +499,7 @@
     <!-- 统一热更配置（main.py 注入 window.__CX_HOT__） -->
     <script>/* CX_HOT_INJECT */</script>
     <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
-    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/jianpu-renderer.js','js/song-app.js','js/usage-stats-core.js','js/shared/hot-update.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','js/sync-adapter.js','js/shared/sync/index.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/jianpu-renderer.js','js/song-app.js','js/usage-stats-core.js','js/shared/hot-update.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
 
     <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
     <script>(function(){
@@ -526,6 +526,10 @@
         './css/style.css',
         './js/song-app.js','./js/dev-console.js','./js/sponsor-schedule.js','./js/sponsor-core.js','./js/theme-toggle.js','./js/speech.js',
         './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/jianpu-renderer.js','./js/app-update.js','./js/usage-stats-core.js','./js/shared/hot-update.js',
+        './js/sync-adapter.js','./js/shared/sync/index.js','./js/shared/sync/records.js','./js/shared/sync/dav.js',
+        './js/shared/sync/lan-sync-panel.js','./js/shared/sync/lan-sync-webrtc.js','./js/shared/sync/lan-sync-webrtc-ui.js',
+        './js/shared/sync/qrcode.min.js','./js/shared/sync/lz-string.min.js','./js/shared/sync/jsqr.min.js',
+        './js/shared/sync/css-lan-sync.css','./js/shared/sync/sync.css',
         './vendor/localforage.min.js','./vendor/fflate.min.js','./vendor/audio-pitch-shifter.min.js',
         './vendor/pdfjs/pdf.min.js','./vendor/pdfjs/pdf.worker.min.js',
         './icons/icon-192.png','./icons/icon-512.png'

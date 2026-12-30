@@ -77,6 +77,8 @@ mask.addEventListener('click', function(e) {
 | App 更新对话框 | `app-update.js` | 低层 API（自有结构） |
 | APK 更新对话框 | `app-update.js` | 低层 API（自有结构） |
 | 资源管理对话框 | `resource-pack.js` | ✅ |
+| 数据与同步（WebDAV） | `shared/sync/index.js` | ✅（`stmn-sync-mask`） |
+| 局域网同步 | `shared/sync/lan-sync-panel.js` | 全屏页面，接入 `CX.backStack` |
 | 管理面板 | `index.html` | 低层 API |
 | 朗读权限提示 | `speech.js` | — (一次性提示，不需要) |
 | 首次安装进度框 | `index.html` | — (进度弹框，不可中途关闭) |

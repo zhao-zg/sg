@@ -120,6 +120,8 @@ mask.addEventListener('click', function(e) {
 | App update dialog | `app-update.js` | Low-level |
 | APK update dialog | `app-update.js` | Low-level |
 | Resource manager | `resource-pack.js` → `song-resources.js` | ✅ |
+| 数据与同步（WebDAV） | `sync-adapter.js` → `shared/sync/index.js` | ✅（`stmn-sync-mask`） |
+| 局域网同步 | `shared/sync/lan-sync-panel.js` | 全屏页面，接入 `CX.backStack` |
 | Backup/restore progress | `song-resources.js` | ❌（`_openLockedProgressDlg`：长任务——遮罩触摸/幻影触摸/返回键只弹二次确认，不直接关闭；`backStack.lock` 吸收返回键 + 屏幕常亮） |
 | Long-task exit confirm | `song-resources.js` | ❌（`_confirmLongTaskExit`：叠在进度弹框之上，`z-index:1200`，空白点击不关闭、不注册 backStack，只有「继续 / 退出」两个按钮） |
 | Admin panel | `index.html` | Low-level |

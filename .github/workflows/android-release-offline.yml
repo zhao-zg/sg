@@ -349,7 +349,14 @@ jobs:
         manifest_file = 'android/app/src/main/AndroidManifest.xml'
         with open(manifest_file, 'r') as f:
             content = f.read()
-        
+
+        # 局域网同步扫码：仅扫码时由 Capacitor 请求授权；无摄像头或自动对焦也可安装。
+        if 'android.permission.CAMERA"' not in content:
+            content = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.CAMERA" />', content)
+        for feature in ('android.hardware.camera', 'android.hardware.camera.autofocus'):
+            if f'"{feature}"' not in content:
+                content = re.sub(r'(<manifest[^>]*>)', rf'\1\n    <uses-feature android:name="{feature}" android:required="false" />', content)
+
         # 添加 FOREGROUND_SERVICE 权限
         if 'FOREGROUND_SERVICE"' not in content:
             content = re.sub(

@@ -2045,7 +2045,7 @@
     _doOpenPdf(song, label);
   }
 
-  function _doOpenPdf(song, label) {
+  function _doOpenPdf(song, label, restoring) {
     // mp3Path 兜底：足迹跳转、冷启动恢复点等入口构造的对象可能缺 mp3Path
     //（选辑类 PDF 与 MP3 分槽存放，换扩展名推导必错），从分类缓存反查补齐
     if (song && !song.mp3Path) {
@@ -2066,7 +2066,8 @@
     var titleEl = document.getElementById('sgViewerTitle');
     if (titleEl) titleEl.textContent = label || '';
     _syncVersionBtn();
-    _saveLastSong(song, label || '');
+    // 启动恢复和默认打开 D001 都不算新的阅读，避免刷新后覆盖其他设备的进度。
+    if (!restoring) _saveLastSong(song, label || '');
     closeTocOverlay();
     pushHistory(currentSong, label || '');
     updateNavButtons();
@@ -2593,7 +2594,7 @@
     if (!song || !song.path) return;
     try {
       localStorage.setItem(_LAST_SONG_KEY, JSON.stringify({
-        path: song.path, label: label || '',
+        path: song.path, label: label || '', updatedAt: Date.now(),
         whitePdf: song.whitePdf || null, whitePage: song.whitePage || 0,
         catName: song.catName || '', lyrics: song.lyrics || '',
         author: song.author || '', thought: song.thought || '',
@@ -2624,11 +2625,15 @@
           var catP = catMeta ? _withTimeout(loadCat(catMeta), 4000, '加载分类') : Promise.resolve(null);
           // catch 分离：loadCat 失败不中断链（分类加载失败只影响左右滑动，不影响歌曲恢复）
           catP.catch(function () { return null; }).then(function (cat) {
-            if (cat) _buildCatSongList(cat);
+            if (cat) {
+              _buildCatSongList(cat);
+              // 同步只传阅读位置，谱面、歌词和音频等信息从本机目录补齐。
+              last = _catSongList.find(function (song) { return song.path === last.path; }) || last;
+            }
             return _withTimeout(window.SongResources.resolvePdf(last.path), 4000, '解析PDF路径');
           }).then(function (url) {
             if (_restoreCancelled) { _revealApp(); return; } // 用户已手动操作，放弃恢复
-            if (url) { _doOpenPdf(last, last.label || ''); }
+            if (url) { _doOpenPdf(last, last.label || '', true); }
             else { _tryOpenD001(); }
           }).catch(function () { _tryOpenD001(); });
           return;
@@ -2663,7 +2668,7 @@
       };
       _withTimeout(window.SongResources.resolvePdf(song.path), 4000, '解析D001路径').then(function (url) {
         if (_restoreCancelled) { _revealApp(); return; } // 用户已手动操作，放弃默认 D001 恢复
-        if (url) { _doOpenPdf(songObj, label); }
+        if (url) { _doOpenPdf(songObj, label, true); }
         else { _showDownloadTip(); _revealApp(); } // 没有下载资源，显示下载提示
       }).catch(function () { if (!_restoreCancelled) { _showDownloadTip(); _revealApp(); } });
     }).catch(function () { _showDownloadTip(); _revealApp(); });

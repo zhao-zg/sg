@@ -638,7 +638,9 @@
                     <button class="action-btn" id="resourceMgrBtn">
                         <span class="cache-icon">📦</span><span class="cache-text">资源管理</span>
                     </button>
-
+                    <button class="action-btn" id="dataSyncBtn" style="min-height:44px">
+                        <span class="cache-icon">🔁</span><span class="cache-text">数据与同步</span>
+                    </button>
                 </div>
                 <div class="cache-status" id="actionStatus"></div>
             </div>
@@ -687,7 +689,7 @@
             const btn = document.querySelector('.theme-toggle-btn');
             if (panel && panel.classList.contains('show') && !panel.contains(e.target) && !btn.contains(e.target)) {
                 // 若点击发生在任意弹出对话框内（含已从 DOM 移除的，closest 对 detached 仍有效），不关闭面板
-                if (e.target.closest && e.target.closest('.cx-dialog-mask')) return;
+                if (e.target.closest && e.target.closest('.cx-dialog-mask, .stmn-sync-mask, .lan-sync-overlay')) return;
                 var masks = document.querySelectorAll('.cx-dialog-mask');
                 for (var i = 0; i < masks.length; i++) {
                     if (masks[i].contains(e.target)) return;
@@ -699,6 +701,8 @@
         // ESC键关闭面板
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
+                // 同步页位于设置上层，不能先弹出设置面板的历史记录。
+                if (document.querySelector('.stmn-sync-mask, .lan-sync-overlay')) return;
                 const panel = document.getElementById('themePanel');
                 if (panel && panel.classList.contains('show')) {
                     window.toggleThemePanel(); // 通过统一入口关闭，消耗 history
@@ -805,6 +809,16 @@
                     window.SongResources.showDialog();
             });
         })();
+
+        var syncBtn = document.getElementById('dataSyncBtn');
+        if (syncBtn) syncBtn.addEventListener('click', function() {
+            if (window.CX.sync && window.CX.sync.show) {
+                window.CX.sync.show();
+            } else if (statusEl) {
+                statusEl.className = 'cache-status error';
+                statusEl.textContent = '同步模块未加载，请刷新后重试。';
+            }
+        });
 
         // 环境检测
         var ua = navigator.userAgent;
@@ -991,7 +1005,7 @@
         });
         if (!dlg) return;
 
-        dlg.mask.addEventListener('click', function(e) {
+        dlg.mask.addEventListener('click', async function(e) {
             var t = e.target;
             if (t.getAttribute('data-action') === 'cancel') {
                 dlg.close();
@@ -1024,6 +1038,18 @@
                 dlg.close();
                 var statusEl = document.getElementById('actionStatus');
                 if (statusEl) { statusEl.textContent = '🧹 正在清理中，请稍候...'; statusEl.className = 'cache-status'; }
+                // 主页委托与默认实现都从这里进入。仅重置设定时清除独立的同步副本。
+                if (selected === 'memory' && window.localforage) {
+                    try {
+                        await window.localforage.createInstance({ name: 'stmn_sync_sg', storeName: 'records' }).clear();
+                    } catch (err) {
+                        if (statusEl) {
+                            statusEl.className = 'cache-status error';
+                            statusEl.textContent = '清除本机同步数据失败，已停止重置，请重试。';
+                        }
+                        return;
+                    }
+                }
                 if (onConfirm) { onConfirm(selected); return; }
                 // 内置实现：按方向执行
                 var steps = [];
