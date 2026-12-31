@@ -1,5 +1,5 @@
 'use strict';
-/* 简谱视图改版回归（谱纸·校样）：页头结构 / 和弦档位胶囊 / 段落标记 / 歌词卡 / 折行布局
+/* 简谱视图改版回归（谱纸·校样）：页头结构 / 和弦档位胶囊 / 段落标记 / 歌词卡 / 整行布局
  * 运行：node --test tests/jianpu-redesign.test.js
  */
 const test = require('node:test');
@@ -35,7 +35,8 @@ test('页头：调名/拍号拆成独立分段 + 圆点分隔；和弦档位胶�
   const { doc } = renderSong(data);
   const parts = Array.from(doc.querySelectorAll('.jp-head .jp-head-part')).map((e) => e.textContent);
   assert.deepEqual(parts, ['D大调', '2/4']);
-  assert.equal(doc.querySelectorAll('.jp-head .jp-head-sep').length, 1);
+  assert.equal(doc.querySelectorAll('.jp-head .jp-meter .jp-head-sep').length, 1);
+  assert.equal(doc.querySelector('.jp-head .jp-meter').textContent, 'D大调2/4');
   const chip = doc.querySelector('.jp-chord-note');
   assert.ok(chip, '有和弦的曲目应始终显示和弦档位胶囊');
   assert.equal(chip.tagName, 'BUTTON');
@@ -225,25 +226,20 @@ test('原谱整行布局契约：渲染器不再写行内 font-size，支持横�
   assert.doesNotMatch(src, /lineRowsInfo|寡行兜底|jp-layout-wrap/, '自动折行相关代码应已移除');
   assert.match(src, /jp-line-scroll/);
   assert.match(src, /var MIN_LINE_FS = 9\.5/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
-  assert.match(src, /if \(f2 < MIN_LINE_FS\)/, '低于下限的原谱整行应改用横滑');
-  assert.match(src, /全曲统一字号/, '超宽缩放应全曲统一字号');
-  assert.match(src, /for \(var u = 0; u < lines\.length; u\+\+\) lines\[u\]\.style\.setProperty\('--jp-fs'/, '统一字号应写到所有行（含未超宽短行），末行不独自保持大字');
-  assert.match(src, /--jp-lab-pt/, '联号/副字药丸应按谱行生效字号对齐歌词行');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
-  assert.match(css, /\.jp-line-label\{[^}]*padding-top:var\(--jp-lab-pt,2\.65em\)/, '标签列 padding-top 走 JS 计算变量');
-  assert.match(css, /\.jp-sys\.jp-has-gutter\{--jp-gutter:1\.2em\}/, '联/副标签槽收窄，给正文留更多宽度');
-  assert.match(css, /\.jp-line-label-num\{[^}]*width:1\.75em;[^}]*font-size:\.7em/, '联号药丸略缩');
-  assert.match(css, /\.jp-label-fu\{[^}]*width:1\.75em;[^}]*font-size:\.7em/, '副字药丸略缩');
+  assert.match(css, /\.jp-sys\{[^}]*font-size:var\(--jp-unit,1em\)/, '每一段都从根继承全曲字号');
+  assert.match(css, /\.jp-line-label:not\(:empty\)\{[^}]*--jp-top[^}]*--jp-body[^}]*--jp-word-gap/, '标签和歌词共用批注带、谱身和间距');
+  assert.match(css, /--jp-gutter:\d+px/, '调大字号不能同时扩大两侧留白');
   assert.match(css, /--jp-chord:#4a55bb/);
   assert.match(css, /--jp-chord:#8a5a1f/);
   assert.match(css, /--jp-chord:#e2b46f/);
   assert.match(css, /--jp-lyric:#4b5563/);
   assert.match(css, /--jp-lyric:#62574d/);
   assert.match(css, /--jp-lyric:#b8bfcc/);
-  assert.match(css, /\[data-jp-density="compact"\] \.jp-line/);
+  assert.match(css, /\[data-jp-density="compact"\] \.jp-score\{[^}]*--jp-gap:[^}]*--jp-word-gap:/);
   assert.match(css, /\.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.match(css, /\.jp-ch\{font-size:\.72em;font-weight:650;color:var\(--jp-chord\)/);
-  assert.match(css, /\.jp-syl\{font-size:calc\(var\(--jp-sf,1\.05\) \* 1em\);[^}]*margin-top:\.4em/);
+  assert.match(css, /\.jp-syl\{[^}]*margin-top:var\(--jp-word-gap\)/);
   assert.match(css, /\.jp-vts\.open \.jp-vts-body\{display:block\}/);
 });
 
@@ -316,10 +312,61 @@ test('真正的一音多字保留和弦并加宽；反复段的叠印字不应�
   assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\),calc\(var\(--jp-sn,0\) \* var\(--jp-sf,1\.05\) \* 1\.08em\)\)/, '音符格按拍宽定宽，歌词按字数/字号兑底');
   assert.match(css, /\.jp-n-wide \.jp-und\{width:calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\)\}/, '多字格减时线仍只覆盖音符');
   assert.match(css, /\.jp-abv\{position:relative;[^}]*margin:-1\.2em \.12em 0/, '和弦按真实宽度留白，不能挤在一起');
-  assert.match(css, /\.jp-n-hold \.jp-abv\{margin-right:calc\(\.12em \+ \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\)/, '长音和弦右侧留出增时线的宽度');
-  assert.match(css, /\.jp-n-hold \.jp-oct-hi\{left:calc\(50% - \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\) \* \.5em \* var\(--jp-k,1\)\)\}/, '增时线音符的高音点锚定数字中心');
+  assert.match(css, /\.jp-n-hold \.jp-abv\{margin-right:[^}]*var\(--jp-tail\)/, '长音和弦右侧留出增时线的宽度');
   assert.match(css, /\.jp-syl\{[^}]*width:auto[^}]*white-space:nowrap/, '歌词不再固定窄宽裁切/重叠');
-  assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*padding:1\.75em 10px \.4em;margin-top:-1\.75em/, '横滑行上方留出和弦批注带，避免和弦被 overflow 裁掉');
+  assert.match(css, /\.jp-line\{[^}]*padding-top:var\(--jp-top\)/, '横滑行也保留实际批注带，避免和弦被裁掉');
+});
+
+test('八度点只锚定数字；低音点避开减时线，复拍增时线按实际横数而非时值分格', () => {
+  const { doc } = renderSong({ systems: [{ notes: [
+    { n: 6, o: 1, d: 4, hold: 1, acc: '#', dot: 1 },
+    { n: 5, o: -2, u: 2, d: 0.25 }, { n: 0, o: 1, d: 1 }
+  ] }] });
+  const [a, b, rest] = doc.querySelectorAll('.jp-n');
+  assert.equal(a.querySelector('.jp-num > .jp-oct-hi').parentNode.textContent, '6');
+  assert.equal(a.style.getPropertyValue('--jp-seg'), '1.3');
+  assert.equal(a.style.getPropertyValue('--jp-holds'), '1');
+  assert.equal(b.querySelectorAll('.jp-num > .jp-oct-lo > i').length, 2);
+  assert.equal(b.querySelector('.jp-num').style.getPropertyValue('--jp-u'), '2');
+  assert.equal(rest.querySelector('.jp-oct-hi'), null);
+});
+
+test('连音弧按数字中心定位、去重并分层，下弧避开中间音符的低音点', () => {
+  const { doc, handle } = renderSong({ systems: [{
+    notes: [{ n: 3, hold: 1 }, { n: 5, o: -1, u: 1 }, { n: 1, o: 1 }],
+    slurs: [{ f: 0, t: 2 }, { f: 0, t: 1 }, { f: 0, t: 1 }, { f: 0, t: 2, dir: 'down' }],
+    marks: [{ g: 'three', i: 1 }]
+  }] });
+  const para = doc.querySelector('.jp-sys');
+  para.getBoundingClientRect = () => ({ left: 50, top: 100, width: 170, height: 120 });
+  para.querySelectorAll('.jp-num').forEach((num, i) => {
+    num.getBoundingClientRect = () => ({ left: 60 + i * 40, right: 70 + i * 40, width: 10, top: 160, bottom: 176 });
+  });
+  para.querySelector('.jp-oct-lo').getBoundingClientRect = () => ({ bottom: 187 });
+  handle.refresh();
+  const arcs = Array.from(para.querySelectorAll('path'), p => p.getAttribute('d')).filter(d => d.includes('Q'));
+  assert.equal(arcs.length, 3);
+  const [inner, outer, lower] = arcs.map(d => d.match(/-?[\d.]+/g).map(Number));
+  assert.deepEqual([inner[0], inner[4], outer[0], outer[4]], [15, 55, 15, 95]);
+  assert.ok(outer[1] < inner[1] && inner[1] < 60, '外弧高于内弧，均在音符上方');
+  assert.ok(lower[1] > 87, '下弧在低音点下方');
+  assert.ok(Number(para.querySelector('.jp-ov text').getAttribute('y')) < outer[1], '三连音位于外弧上方');
+  handle.destroy();
+});
+
+test('双声部仅配对同一联、同小节拍数的伴随谱行，切换和弦来源不改变判定', () => {
+  const data = loadSong('b/018');
+  for (const chordSource of ['print', 'gen']) {
+    const { doc } = renderSong(data, { chordSource });
+    assert.equal(doc.querySelectorAll('.jp-low-voice').length, 20);
+    assert.equal(doc.querySelectorAll('.jp-line.jp-paired').length, 40);
+  }
+  data.systems[1].notes[0].d += 1;
+  data.systems[3].verse = 2;
+  data.systems[5].bars[0].t = 'rend';
+  const { doc } = renderSong(data);
+  assert.equal(doc.querySelectorAll('.jp-low-voice').length, 17);
+  assert.equal(doc.querySelectorAll('.jp-line.jp-paired').length, 34);
 });
 
 test('按拍子定宽：不足一拍格宽变窄（歌词字号统一不缩），长音封顶', () => {
