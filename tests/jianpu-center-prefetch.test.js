@@ -73,12 +73,12 @@ test('短曲（内容不足一屏）：整页垂直居中 + 谱面行水平居�
 
 test('居中排版样式：谱行只以正文内容居中，序号/副标签留在行首并用对称留白抵消占位', () => {
   const css = fs.readFileSync(CSS_SRC, 'utf8');
-  assert.match(css, /\.jp-score\.jp-page-center \.jp-line\{justify-content:flex-start\}/);
+  assert.match(css, /\.jp-line\{[^}]*justify-content:flex-start/);
   // 居中：谱行内容 + 谱行整体居中（标签留在行首，右侧补等宽留白，正文轴心不被标签挤偏）
-  assert.match(css, /\.jp-score \.jp-row\.jp-row-center\{justify-content:center\}/);
-  assert.match(css, /\.jp-score \.jp-row\.jp-row-center \.jp-line\{flex:0 1 auto;justify-content:center\}/);
-  assert.match(css, /\.jp-layout-original \.jp-sys\.jp-has-gutter \.jp-row\{padding-right:calc\(var\(--jp-gutter\) \* \.9\)\}/);
-  assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-row\.jp-row-center\{padding-right:calc\(var\(--jp-gutter\) \* \.9\)\}/);
+  assert.match(css, /\.jp-row-center\{justify-content:center\}/);
+  assert.match(css, /\.jp-row-center \.jp-line\{flex:0 1 auto;justify-content:center\}/);
+  assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-line-label\{width:var\(--jp-gutter\)\}/);
+  assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-row\{padding-right:var\(--jp-gutter\)\}/);
   // 谱行固定原谱整行（不折行）；低于字号下限的行横向可滑
   assert.match(css, /\.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*overflow-x:auto/);
@@ -98,7 +98,7 @@ test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持�
     configurable: true,
     get() {
       if (hasCls(this, 'jp-line')) return lineW;
-      if (this.id === 'host' || hasCls(this, 'jp-score')) return 400;
+      if (this.id === 'host' || hasCls(this, 'jp-score')) return lineW;
       return 0;
     }
   });
@@ -130,8 +130,51 @@ test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持�
     const fits = ln.children.length * CHILD_W <= lineW + 0.5;
     assert.equal(ln.parentNode.classList.contains('jp-row-center'), fits,
       `变窄后第 ${i + 1} 行居中状态应与是否超宽一致`);
+    assert.equal(ln.classList.contains('jp-line-scroll'), !fits);
+    assert.equal(ln.hasAttribute('tabindex'), !fits);
   });
+  assert.ok(root.querySelector('.jp-line-scroll'));
+  h1.refresh();
+  assert.equal(root.querySelectorAll('.jp-scroll-hint').length, 1, '重排不能重复提示');
+  lineW = 400;
+  win.dispatchEvent(new win.Event('resize'));
+  assert.equal(root.querySelector('.jp-scroll-hint, .jp-line-scroll, .jp-line[tabindex]'), null);
   h1.destroy();
+});
+
+test('亚像素测宽：多行只取一次最小字号，大字保留下限，短尾句不跟着横滑', () => {
+  const dom = new JSDOM('<div id="host"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });
+  const win = dom.window, host = win.document.getElementById('host');
+  win.eval(fs.readFileSync(RENDERER, 'utf8'));
+  // 每行恰有一个小节，模拟收紧后每个音符占 1em，正常间距为 1.2em。
+  let available = 300.25;
+  win.HTMLElement.prototype.getBoundingClientRect = function () {
+    let width = available;
+    if (this.classList.contains('jp-m')) {
+      const root = this.closest('.jp-score');
+      const fs = parseFloat(root.style.getPropertyValue('--jp-unit') || root.style.fontSize) || 18;
+      width = this.children.length * fs * (this.parentNode.style.getPropertyValue('--jp-k') ? 1 : 1.2);
+    }
+    return { left: 0, top: 0, right: width, bottom: 0, width, height: 0 };
+  };
+  // scrollWidth 即使向上取整，也不应把装得下的行变成横滑行。
+  Object.defineProperty(win.HTMLElement.prototype, 'scrollWidth', { get: () => Math.ceil(available) });
+  const systems = [20, 19, 3].map(n => ({ notes: Array.from({ length: n }, () => ({ n: 1, d: 1 })) }));
+  const h = win.CXJianpu.render(host, { systems });
+  const rows = Array.from(h.el.querySelectorAll('.jp-line'));
+  assert.equal(parseFloat(h.el.style.getPropertyValue('--jp-unit')), available / 20);
+  assert.ok(rows.every(r => r.parentNode.classList.contains('jp-row-center')));
+  assert.ok(parseFloat(rows[2].style.width) < available / 2, '尾句不拉满');
+  h.el.style.fontSize = '20px';
+  h.refresh();
+  assert.equal(h.el.style.getPropertyValue('--jp-unit'), '16px');
+  assert.deepEqual(rows.map(r => r.classList.contains('jp-line-scroll')), [true, true, false]);
+  available = 540;
+  h.refresh();
+  assert.equal(h.el.style.getPropertyValue('--jp-unit'), '');
+  assert.equal(h.el.querySelector('.jp-line-scroll, .jp-scroll-hint'), null);
+  assert.ok(rows.every(r => !r.style.getPropertyValue('--jp-k')));
+  h.destroy();
 });
 
 test('简版切换有淡入淡出动画，简谱视图三槽轮播支持横向滑动', () => {
@@ -164,7 +207,7 @@ test('简版数据预加载：预取与正式渲染共享在飞 Promise，并覆
   assert.match(src, /_reapplyVersionAfterJpIndex\(\);[\s\S]{0,200}_scheduleJpPrefetch\(\);/);
 });
 
-test('无 PDF 冷启动恢复简谱，整书下载失败后一次重试恢复本曲和相邻曲', async t => {
+async function openSongApp(t, failFirst) {
   const { window: win } = new JSDOM('<!doctype html><main id="app"></main><div id="sgPlayerBar"></div>', {
     runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://sg.test/'
   });
@@ -185,7 +228,7 @@ test('无 PDF 冷启动恢复简谱，整书下载失败后一次重试恢复本
     if (url === 'songs/index.json') return ok({ categories: [{ name: cat.name }] });
     if (url === './jianpu/index.json') return ok({ books: { c: { all: stems } } });
     if (url === './jianpu/c.json') {
-      if (++bookFetches === 1) return { ok: false, status: 503 };
+      if (++bookFetches === 1 && failFirst) return { ok: false, status: 503 };
       return ok({ songs: Object.fromEntries(stems.map(stem => [stem, loadSong('c/' + stem)])) });
     }
     throw Error('不应请求：' + url);
@@ -195,12 +238,18 @@ test('无 PDF 冷启动恢复简谱，整书下载失败后一次重试恢复本
   await new Promise(resolve => setImmediate(resolve));
   const doc = win.document;
   const center = doc.querySelector('.jp-slot[data-slot="center"]');
-  assert.equal(pdfChecks, 0);
-  assert.equal(bookFetches, 1);
+  return { win, doc, center, get pdfChecks() { return pdfChecks; }, get bookFetches() { return bookFetches; } };
+}
+
+test('无 PDF 冷启动恢复简谱，整书下载失败后一次重试恢复本曲和相邻曲', async t => {
+  const app = await openSongApp(t, true);
+  const { win, doc, center } = app;
+  assert.equal(app.pdfChecks, 0);
+  assert.equal(app.bookFetches, 1);
   assert.equal(doc.querySelectorAll('.jp-load-error').length, 3);
   center.querySelector('.jp-retry').click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(bookFetches, 2);
+  assert.equal(app.bookFetches, 2);
   assert.equal(doc.querySelectorAll('.jp-slot .jp-score').length, 3);
   assert.equal(doc.querySelectorAll('.jp-slot[inert]').length, 2);
   assert.equal(center.querySelectorAll('[data-verse]').length, 6);
@@ -210,4 +259,40 @@ test('无 PDF 冷启动恢复简谱，整书下载失败后一次重试恢复本
   assert.ok(doc.querySelector('#sgViewerBar #sgJpTopBtn.show'), '回顶在工具栏，不遮住谱行');
   win.dispatchEvent(new win.Event('pageshow'));
   assert.equal(center.scrollTop, 500);
+});
+
+test('简谱显示：连续换字号、行距和和弦后保留展开的歌词和正在读的谱行', async t => {
+  const { win, doc, center } = await openSongApp(t, false);
+  win.CX = { openDialog({ html }) {
+    const mask = doc.createElement('div');
+    mask.innerHTML = html;
+    doc.body.appendChild(mask);
+    return { mask, close: () => mask.remove() };
+  } };
+  // 用不同的谱行高度模拟重排，不能直接恢复原像素位置。
+  const rect = win.HTMLElement.prototype.getBoundingClientRect;
+  win.HTMLElement.prototype.getBoundingClientRect = function () {
+    if (!this.classList.contains('jp-row')) return rect.call(this);
+    const i = Array.from(center.querySelectorAll('.jp-row')).indexOf(this);
+    const h = (doc.documentElement.dataset.jpDensity === 'compact' ? 80 : 100) +
+      (doc.documentElement.style.getPropertyValue('--jp-base-fs') === '20px' ? 10 : 0) -
+      (center.querySelector('.jp-ch') ? 0 : 20);
+    const top = i * h - center.scrollTop;
+    return { top, bottom: top + h };
+  };
+  const oldScore = center.querySelector('.jp-score');
+  center.querySelector('.jp-vts-hd').click();
+  center.querySelector('.jp-chord-note').click();
+  center.scrollTop = 512;
+  for (const sel of ['[data-jp-density="compact"]', '[data-jp-font="20"]', '[data-chord-mode="off"]', '[data-chord-src-pref="gen"]']) {
+    const button = doc.querySelector('.jp-settings-sheet ' + sel);
+    button.click();
+    assert.equal(button.getAttribute('aria-pressed'), 'true', sel);
+    assert.equal(doc.querySelector('.sg-fp-toast'), null, '设置反馈不遮住按钮');
+    assert.equal(center.querySelector('.jp-vts.open .jp-vts-hd').getAttribute('aria-expanded'), 'true');
+    assert.equal(center.querySelectorAll('.jp-row')[5].getBoundingClientRect().top, -12, sel);
+    if (sel.startsWith('[data-jp-')) assert.equal(center.querySelector('.jp-score'), oldScore, '改版式不重建谱面');
+  }
+  assert.equal(center.querySelector('.jp-ch'), null);
+  assert.equal(center.querySelector('.jp-score').dataset.chordSrc, 'gen');
 });

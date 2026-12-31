@@ -1683,18 +1683,11 @@
       if (st.stored === shape) return true;
       _saveCapoOverrideOfUrl(url, shape);
     }
-    if (isJianpuMode) {
-      _rerenderJianpuKeepScroll();
-      _showFpToast(shape === 'auto' ? '指法：自动' : ('指法：' + _jpCapoOptionLabel(shape, st.opts[shape].capo)));
-    }
+    if (isJianpuMode) _rerenderJianpuKeepScroll();
     return true;
   }
 
   // ── 简谱和弦档位（完整 / 简化 / 简单指法 / 隐藏）与来源（自动/原谱/生成） ──
-  function _chordModeLabel(m) {
-    return m === 'easy' ? '简化和弦' : (m === 'capo' ? '简单指法' : (m === 'off' ? '隐藏和弦' : '完整和弦'));
-  }
-
   /** 记住和弦档位偏好（全局，换歌/冷启动沿用） */
   function _saveChordMode(m) {
     if (m !== 'full' && m !== 'easy' && m !== 'capo' && m !== 'off') m = 'full';
@@ -1707,28 +1700,43 @@
     if (m !== 'full' && m !== 'easy' && m !== 'capo' && m !== 'off') return false;
     if (m === _chordMode) return true;
     _saveChordMode(m);
-    if (isJianpuMode) {
-      _rerenderJianpuKeepScroll();
-      _showFpToast('和弦：' + _chordModeLabel(m));
-    }
+    if (isJianpuMode) _rerenderJianpuKeepScroll();
     return true;
   }
 
   /** 记住当前曲谱的滚动位置后重渲染简谱视图（换和弦档位 / 字号 / 行距时保持阅读位置） */
-  function _rerenderJianpuKeepScroll() {
-    if (!isJianpuMode || !currentSong) return;
+  function _rerenderJianpuKeepScroll(layoutOnly) {
+    if (!isJianpuMode || !currentSong) {
+      if (layoutOnly) _applyJpReadingPrefs();
+      return;
+    }
     // 字号和行距改变后像素位置会变化，优先保持当前正在读的谱行。
     var slot = _jpSlotEl('center');
-    var rows = slot && slot.querySelectorAll('.jp-row, .jp-vts-hd');
+    var anchors = '.jp-row, .jp-vts-hd, .jp-vts.open .jp-vt';
+    var rows = slot && slot.querySelectorAll(anchors);
     var top = slot && slot.getBoundingClientRect().top;
     var i = 0, offset;
     while (rows && i < rows.length && rows[i].getBoundingClientRect().bottom < top) i++;
     if (rows && rows[i] && slot.scrollTop > 0) offset = rows[i].getBoundingClientRect().top - top;
-    _renderJianpuView();
+    if (layoutOnly) {
+      // 先读旧谱行，再改排版。复用现有谱面，不能把手动展开的歌词卡重置为折叠。
+      _applyJpReadingPrefs();
+      _SLOT_NAMES.forEach(function (name) {
+        var holder = _jpSlots[name];
+        if (holder && holder.handle) holder.handle.refresh();
+      });
+    } else {
+      // 换和弦要重建音符；恢复原来的歌词展开状态后，才能按原来的段落找回阅读位置。
+      var lyrics = slot && slot.querySelector('.jp-vts-hd');
+      _renderJianpuView();
+      var handle = _jpSlots.center && _jpSlots.center.handle;
+      if (lyrics && handle && handle.setLyricsOpen) handle.setLyricsOpen(lyrics.getAttribute('aria-expanded') === 'true');
+    }
     if (offset != null) {
-      var row = slot.querySelectorAll('.jp-row, .jp-vts-hd')[i];
+      var row = layoutOnly ? rows[i] : slot.querySelectorAll(anchors)[i];
       if (row) slot.scrollTop += row.getBoundingClientRect().top - top - offset;
     }
+    _jpSyncReadingAids(slot);
   }
 
   // ── 简谱阅读偏好（字号三档 / 行距两档）────────────────────
@@ -1745,7 +1753,6 @@
     { k: 'print', label: '原谱' },
     { k: 'gen', label: '生成' }
   ];
-  var _CHORD_SRC_LABELS = { auto: '自动', print: '原谱', gen: '生成' };
   var _CHORD_SUSPECT_TEXT = {
     lowDiatonic: '调外和弦偏多', weakMelody: '与旋律不匹配',
     sparse: '和弦过少', noisyToken: '含可疑记号'
@@ -1816,10 +1823,7 @@
     if (k !== 'auto' && k !== 'print' && k !== 'gen') return false;
     if (k === _chordSrc) return true;
     _saveChordSrc(k);
-    if (isJianpuMode) {
-      _rerenderJianpuKeepScroll();
-      _showFpToast('和弦来源：' + (_CHORD_SRC_LABELS[k] || k));
-    }
+    if (isJianpuMode) _rerenderJianpuKeepScroll();
     return true;
   }
 
@@ -1850,7 +1854,7 @@
     }).join('');
   }
 
-  /** 设置阅读偏好：写 localStorage → 落根元素 CSS → 重渲染简谱（保留滚动）→ 轻提示 */
+  /** 面板的选中态和 aria-pressed 即时反馈设置，不叠加会遮住下一排按钮的浮层。 */
   function _setJpReadingPref(kind, val) {
     if (kind === 'font') {
       val = parseInt(val, 10);
@@ -1858,9 +1862,7 @@
       if (val === _jpFontSize) return true;
       _jpFontSize = val;
       try { localStorage.setItem(_JP_FONT_KEY, String(val)); } catch (e) {}
-      _applyJpReadingPrefs();
-      _rerenderJianpuKeepScroll();
-      _showFpToast('谱面字号：' + val + 'px');
+      _rerenderJianpuKeepScroll(true);
       return true;
     }
     if (kind === 'density') {
@@ -1868,9 +1870,7 @@
       if (val === _jpDensity) return true;
       _jpDensity = val;
       try { localStorage.setItem(_JP_DENSITY_KEY, val); } catch (e) {}
-      _applyJpReadingPrefs();
-      _rerenderJianpuKeepScroll();
-      _showFpToast('行距：' + (val === 'compact' ? '紧凑' : '舒适'));
+      _rerenderJianpuKeepScroll(true);
       return true;
     }
     return false;
@@ -1916,18 +1916,18 @@
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">和弦</div>' +
         '<div class="jp-seg" id="sgJpChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>' +
-        '<div class="jp-set-note">完整和弦：显示完整和弦；简化和弦：三和弦；简单指法：自动转成 C/G 调好按的指法并提示变调夹品数（可手动指定指法调，按曲记忆）；隐藏：不渲染和弦</div>' +
+        '<div class="jp-set-note">简化和弦只保留三和弦。简单指法会推荐 C 或 G 调指法和变调夹品数，也可为本曲单独指定。</div>' +
       '</div>' +
       _jpCapoBoxHtml() +
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">谱面字号</div>' +
         '<div class="jp-seg" id="sgJpFontSeg">' + fontHtml + '</div>' +
-        '<div class="jp-set-note">只调简谱谱面的基准字号（16 / 18 / 20px），不影响正文与列表</div>' +
+        '<div class="jp-set-note">小字和标准优先显示完整谱行。大字优先放大谱面，较长的行可左右滑动查看。</div>' +
       '</div>' +
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">行距</div>' +
         '<div class="jp-seg" id="sgJpDensitySeg">' + densityHtml + '</div>' +
-        '<div class="jp-set-note">紧凑：折行行距与段距收紧约 15–20%，一屏看到更多谱</div>' +
+        '<div class="jp-set-note">紧凑会缩小谱行和各联之间的间距，不改变原谱分行。</div>' +
       '</div>' +
     '</div>';
     var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
