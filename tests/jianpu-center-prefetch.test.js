@@ -163,3 +163,51 @@ test('简版数据预加载：预取与正式渲染共享在飞 Promise，并覆
   // 索引异步就绪后补一次预热（防定时器早于索引加载空跑）
   assert.match(src, /_reapplyVersionAfterJpIndex\(\);[\s\S]{0,200}_scheduleJpPrefetch\(\);/);
 });
+
+test('无 PDF 冷启动恢复简谱，整书下载失败后一次重试恢复本曲和相邻曲', async t => {
+  const { window: win } = new JSDOM('<!doctype html><main id="app"></main><div id="sgPlayerBar"></div>', {
+    runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://sg.test/'
+  });
+  t.after(() => win.close());
+  const stems = ['016', '017', '018'];
+  const songs = stems.map(stem => ({ no: Number(stem), title: stem, path: `../resource/唱诗人/${stem}.pdf` }));
+  const cat = { name: '唱诗人', songs };
+  win.localStorage.setItem('sg_version_pref', 'jianpu');
+  win.localStorage.setItem('sg_last_song', JSON.stringify({ ...songs[1], catName: cat.name }));
+  win.localStorage.setItem('cx_auto_check_update', '0');
+  let pdfChecks = 0, bookFetches = 0;
+  win.SongResources = {
+    resolveSongData: async () => cat,
+    resolvePdf: async () => { pdfChecks++; return null; }
+  };
+  const ok = data => ({ ok: true, json: async () => data });
+  win.fetch = async url => {
+    if (url === 'songs/index.json') return ok({ categories: [{ name: cat.name }] });
+    if (url === './jianpu/index.json') return ok({ books: { c: { all: stems } } });
+    if (url === './jianpu/c.json') {
+      if (++bookFetches === 1) return { ok: false, status: 503 };
+      return ok({ songs: Object.fromEntries(stems.map(stem => [stem, loadSong('c/' + stem)])) });
+    }
+    throw Error('不应请求：' + url);
+  };
+  win.eval(fs.readFileSync(RENDERER, 'utf8'));
+  win.eval(fs.readFileSync(APP_SRC, 'utf8'));
+  await new Promise(resolve => setImmediate(resolve));
+  const doc = win.document;
+  const center = doc.querySelector('.jp-slot[data-slot="center"]');
+  assert.equal(pdfChecks, 0);
+  assert.equal(bookFetches, 1);
+  assert.equal(doc.querySelectorAll('.jp-load-error').length, 3);
+  center.querySelector('.jp-retry').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(bookFetches, 2);
+  assert.equal(doc.querySelectorAll('.jp-slot .jp-score').length, 3);
+  assert.equal(doc.querySelectorAll('.jp-slot[inert]').length, 2);
+  assert.equal(center.querySelectorAll('[data-verse]').length, 6);
+  assert.equal(doc.querySelector('.jp-load-error, .jp-skel'), null);
+  center.scrollTop = 500;
+  center.dispatchEvent(new win.Event('scroll'));
+  assert.ok(doc.querySelector('#sgViewerBar #sgJpTopBtn.show'), '回顶在工具栏，不遮住谱行');
+  win.dispatchEvent(new win.Event('pageshow'));
+  assert.equal(center.scrollTop, 500);
+});

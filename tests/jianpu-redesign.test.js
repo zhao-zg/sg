@@ -96,7 +96,9 @@ test('简单指法按曲覆盖：song-app 接入存储、面板指法设置与�
   assert.match(app, /id="sgJpCapoBox"/);
   assert.match(app, /id="sgJpCapoSeg"/);
   assert.match(app, /id="sgJpCapoNote"/);
-  assert.ok((app.match(/capoShape: _jpCapoOverrideOfUrl\(url\)/g) || []).length >= 2, '两个渲染分支都要传按曲 capoShape');
+  assert.match(app, /capoShape: _jpCapoOverrideOfUrl\(url\)/);
+  assert.match(app, /if \(data !== undefined\) return mount\(data\)/, '缓存命中使用统一的按曲设置');
+  assert.match(app, /_fetchJpData\(url\)\.then\(mount,/, '异步加载使用相同的挂载逻辑');
   assert.match(app, /_syncCapoBox\(dlg\.mask\)/);
   // 全局默认仍自动：默认偏好 sg_chord_mode 仍为 full，按曲覆盖表默认为空
   assert.match(app, /var _chordMode = 'full'/);
@@ -145,18 +147,61 @@ test('多节歌词卡：折叠头 + 正文；内嵌歌词默认折叠，可点�
   assert.equal(vts2.querySelector('.jp-vts-cnt').textContent, '7 节');
 });
 
-test('歌词清洗：c/017 合并为 5 节，无调号/括号噪声，副歌只展示一次', () => {
-  const { doc } = renderSong(loadSong('c/017'));
+test('唱诗人 017：印刷节词漏了第二联，须排出六联完整谱面，歌词卡副歌只展示一次', () => {
+  const { doc } = renderSong(loadSong('c/017'), { getTopInset: () => 53 });
+  assert.deepEqual(Array.from(doc.querySelectorAll('.jp-sys[data-verse]'), n => n.dataset.verse), ['1', '2', '3', '4', '5', '6']);
+  assert.equal(doc.querySelectorAll('.jp-row').length, 30);
+  assert.equal(doc.querySelectorAll('.jp-label-fu').length, 6);
+  assert.equal(doc.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'false');
+  const select = doc.querySelector('.jp-verse-select');
+  assert.equal(select.options.length, 7);
+  assert.match(select.options[2].textContent, /凡事学习/);
+  assert.match(select.options[6].textContent, /叹息声音/);
+  const host = doc.getElementById('host');
+  host.getBoundingClientRect = () => ({ top: 50 });
+  doc.querySelector('[data-verse="6"]').getBoundingClientRect = () => ({ top: 1500 });
+  select.value = '6';
+  select.dispatchEvent(new doc.defaultView.Event('change'));
+  assert.equal(host.scrollTop, 1373, '预留悬浮标题栏，不能盖住跳转后第一行的和弦');
+  assert.equal(select.selectedIndex, 0, '跳联后可再次选择相同联');
   const texts = Array.from(doc.querySelectorAll('.jp-vts .jp-vt-text')).map((e) => e.textContent.trim());
-  assert.ok(texts.length >= 5);
+  assert.equal(texts.length, 7);
   for (const t of texts) {
     assert.notEqual(t, '大调');
     assert.ok(!/^[（(）)]+$/.test(t), '括号噪声不应渲染: ' + t);
   }
   const stanzas = doc.querySelectorAll('.jp-vts .jp-vt:not(.jp-vt-fu-label):not(.jp-vt-fu-text)');
-  assert.equal(stanzas.length, 5);
+  assert.equal(stanzas.length, 6);
   assert.equal(doc.querySelectorAll('.jp-vt-fu-label').length, 1, '同一段副歌只展示一次');
   assert.ok(doc.querySelector('.jp-vt-fu-text'));
+});
+
+test('旧包只有一联内嵌时其余歌词不能藏起来，点击页头可重新展开并直达歌词', () => {
+  const song = loadSong('b/129');
+  song.systems = song.systems.filter(row => row.verse === 1);
+  const { doc } = renderSong(song);
+  assert.ok(!doc.querySelector('.jp-verse-select'));
+  const hd = doc.querySelector('.jp-vts-hd');
+  assert.equal(hd.getAttribute('aria-expanded'), 'true');
+  assert.ok(doc.querySelector('.jp-vts.open').textContent.includes(song.verseTexts[1].text));
+  hd.click();
+  assert.equal(hd.getAttribute('aria-expanded'), 'false');
+  doc.querySelector('.jp-vts').getBoundingClientRect = () => ({ top: 424 });
+  doc.querySelector('.jp-lyrics-jump').click();
+  assert.equal(hd.getAttribute('aria-expanded'), 'true');
+  assert.equal(doc.getElementById('host').scrollTop, 400);
+});
+
+test('末联只有部分歌词或缺少变词副歌时，也应自动展开全文', () => {
+  const song = loadSong('b/129');
+  song.systems.at(-1).syls.pop();
+  assert.ok(renderSong(song).doc.querySelector('.jp-vts.open'));
+  const c = loadSong('c/017');
+  c.choruses.push('末联另唱');
+  c.verseTexts.at(-1).chorus = 1;
+  const { doc } = renderSong(c);
+  assert.equal(doc.querySelectorAll('.jp-vts.open .jp-vt-fu-text').length, 2);
+  assert.ok(doc.querySelector('.jp-vts-body').textContent.includes('末联另唱'));
 });
 
 test('歌词噪声防御：渲染器跳过旧数据里的调号/括号/空行条目', () => {
@@ -247,8 +292,13 @@ test('简谱页面交互：页头胶囊打开显示面板（和弦/字号/行距
   assert.match(app, /_jpBindSlotScroll\(slot\)/);
 });
 
-test('同一音符下的多字歌词：音符格按字数加宽并保留完整歌词（q/007、q/015）', () => {
-  const { doc } = renderSong(loadSong('q/007'));
+test('真正的一音多字保留和弦并加宽；反复段的叠印字不应合成一格', () => {
+  const song = loadSong('q/007');
+  // 用真实的多字音位补一个印刷和弦，检验两者同时存在时的布局。
+  const row = song.systems.find(r => r.syls.some((y, i, a) => y.c === '主' && a[i + 1]?.i === y.i && a[i + 1].c === '已'));
+  const pos = row.syls.find((y, i, a) => y.c === '主' && a[i + 1]?.i === y.i && a[i + 1].c === '已');
+  row.chords.push({ i: pos.i, c: 'C' });
+  const { doc } = renderSong(song, { chordSource: 'print' });
   const wide = Array.from(doc.querySelectorAll('.jp-n.jp-n-wide'));
   assert.ok(wide.length > 0, 'q/007 应有多个歌词字落在同一音符上的音符格');
   const zhu = wide.find((n) => {
@@ -257,18 +307,17 @@ test('同一音符下的多字歌词：音符格按字数加宽并保留完整�
   });
   assert.ok(zhu, '多字歌词须合并为一个不换行歌词居中显示，而不是重叠');
   assert.equal(zhu.style.getPropertyValue('--jp-sn'), '2');
-  // b/122：多字格上方的和弦/高音点跟随加宽后的格子中心
+  assert.equal(zhu.querySelector('.jp-ch').textContent, 'C');
+  // b/122 的「是」「祂」各属不同反复段，不是一音两字。
   const b122 = renderSong(loadSong('b/122'), { chordSource: 'print' }).doc;
-  const lai = Array.from(b122.querySelectorAll('.jp-n.jp-n-wide')).find((n) => {
-    const s = n.querySelector('.jp-syl');
-    return s && s.textContent === '是祂';
-  });
-  assert.ok(lai, 'b/122 应有「是祂」多字格');
-  assert.ok(lai.querySelector('.jp-ch'), '多字格上方的和弦仍应保留');
+  assert.equal(b122.querySelectorAll('.jp-n.jp-n-wide').length, 0);
+  assert.equal(b122.querySelectorAll('.jp-row').length, 16);
   const css = fs.readFileSync(CSS_SRC, 'utf8');
   assert.match(css, /\.jp-n\{[^}]*min-width:max\(calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\),calc\(var\(--jp-sn,0\) \* var\(--jp-sf,1\.05\) \* 1\.08em\)\)/, '音符格按拍宽定宽，歌词按字数/字号兑底');
   assert.match(css, /\.jp-n-wide \.jp-und\{width:calc\(var\(--jp-w,1\.45\) \* 1em \* var\(--jp-k,1\)\)\}/, '多字格减时线仍只覆盖音符');
-  assert.match(css, /\.jp-n-hold \.jp-abv,\.jp-n-hold \.jp-oct-hi\{left:calc\(50% - \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\) \* \.5em \* var\(--jp-k,1\)\)\}/, '增时线音符的和弦/高音点锚定数字中心');
+  assert.match(css, /\.jp-abv\{position:relative;[^}]*margin:-1\.2em \.12em 0/, '和弦按真实宽度留白，不能挤在一起');
+  assert.match(css, /\.jp-n-hold \.jp-abv\{margin-right:calc\(\.12em \+ \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\)/, '长音和弦右侧留出增时线的宽度');
+  assert.match(css, /\.jp-n-hold \.jp-oct-hi\{left:calc\(50% - \(var\(--jp-w,1\.45\) - var\(--jp-seg,1\.45\)\) \* \.5em \* var\(--jp-k,1\)\)\}/, '增时线音符的高音点锚定数字中心');
   assert.match(css, /\.jp-syl\{[^}]*width:auto[^}]*white-space:nowrap/, '歌词不再固定窄宽裁切/重叠');
   assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*padding:1\.75em 10px \.4em;margin-top:-1\.75em/, '横滑行上方留出和弦批注带，避免和弦被 overflow 裁掉');
 });

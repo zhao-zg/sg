@@ -59,6 +59,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import jianpu_stanzas
+
 sys.path.insert(0, str(ROOT / '.temp' / 'pylibs'))
 try:
     from zhconv import convert as t2s_raw
@@ -231,6 +234,12 @@ def slim_note(n, time):
     return nn
 
 
+def _chorus_marker(text, i):
+    """同为「副」字，独立标记才是副歌；全副军装、全副武装和副本均属正文。"""
+    return (text[i] == '副' and not text.startswith('副本', i) and
+            text[max(0, i - 1):i + 2] not in ('全副军', '全副軍', '全副武'))
+
+
 def slim_systems(j, time):
     """系统数组瘦身：保留渲染所需字段，歌词字转简体，时值归一"""
     systems = []
@@ -250,8 +259,10 @@ def slim_systems(j, time):
             # 系统级 chorus 标记（lyric_align 写回的副歌起头系统）同样保留
             cleaned = []
             has_fu = False
-            for y in s['syls']:
-                if y.get('c') == '副':
+            syllables = s['syls']
+            for i, y in enumerate(syllables):
+                # 「全副军装」「全副武装」的副是有独立音位的歌词，不是副歌标记。
+                if y.get('c') == '副' and _chorus_marker(''.join(v['c'] for v in syllables), i):
                     has_fu = True
                     continue
                 cleaned.append({'c': t2s(y['c']), 'i': y['i']})
@@ -268,7 +279,7 @@ def slim_systems(j, time):
     return systems
 
 
-_VERSE_NOISE_RE = re.compile(r'^(?:[大小]调|[（(）)\s]+)$')
+_VERSE_NOISE_RE = re.compile(r'^(?:转?[大小]调|[（(）)\s]+|新歌颂咏|辞接下页(?:第[一二三四五六七八九十]+[节段])?)$')
 _VERSE_PUNCT_RE = re.compile(r'[\s，。、；：！？,.!?;:（）()「」“”"\'·]')
 
 
@@ -297,7 +308,7 @@ def clean_verse_texts(verse_texts, title=''):
         t = (vt.get('text') or '').strip()
         if vt.get('chorus') is not None and g['chorus_idx'] is None:
             g['chorus_idx'] = vt['chorus']
-        if not t or _VERSE_NOISE_RE.match(t):
+        if not t or _VERSE_NOISE_RE.match(t) or re.match(r'^注(?:[：:]|此首诗辞|参出埃及|活在可改唱)', t):
             continue
         if not g['lines'] and tnorm and _vt_norm(t) == tnorm:
             continue  # 与歌名重复的首行（页头误识别为歌词）
@@ -357,7 +368,7 @@ def split_verse_choruses(verse_texts):
     for vt in verse_texts:
         nv = dict(vt)
         text = nv.get('text') or ''
-        pos = text.find('副')
+        pos = next((i for i, c in enumerate(text) if c == '副' and _chorus_marker(text, i)), -1)
         if pos >= 0:
             post = text[pos + 1:].strip()
             nv['text'] = text[:pos]
@@ -385,7 +396,7 @@ def lyrics_verse_texts(lyrics):
     """songs 索引 lyrics 文本 → verseTexts 兜底（蓝白两版都取不到歌词的扫描白版曲）。
 
     口径与 legacy 转换（convert-jianpu-legacy.build_verse_texts）一致：
-    - 「一、」「二、」行开新节（verse=中文数字）；
+    - 「一、」「二、」或独占一行的节号开新节；
     - 「(副)」行并入当前节文本（内嵌「副」标记，交 split_verse_choruses 拆 choruses[]）；
     - 纯括号说明行（经节出处/分节说明）跳过；无节号时全部归 verse 1；
     - 文本去标点，与既有蓝/白 verseTexts 数据风格一致。"""
@@ -395,13 +406,16 @@ def lyrics_verse_texts(lyrics):
     stanzas = []
     cur = None
     for line in lines:
-        m = re.match(r'^([一二三四五六七八九十]+)、(.*)$', line)
+        if re.match(r'^注[：:]', line):
+            break
+        line = re.sub(r'[（(]接上面副歌[）)]$', '', line)
+        m = re.fullmatch(r'([一二三四五六七八九十]+)(?:、(.*))?', line)
         if m:
             cur = {'verse': _CN_NUM.get(m.group(1), len(stanzas) + 1),
-                   'parts': [m.group(2)]}
+                   'parts': [m.group(2) or '']}
             stanzas.append(cur)
             continue
-        m = re.match(r'^[（(]副[）)](.*)$', line)
+        m = re.match(r'^(?:[（(]副[）)]|副$)(.*)$', line)
         if m:
             if cur is None:
                 cur = {'verse': len(stanzas) + 1, 'parts': []}
@@ -701,6 +715,24 @@ def label_stanzas(systems):
             systems[i]['verse'] = vi
 
 
+def repair_ninth_stanza(systems):
+    """旧提取器把第十联及以后都记作 9。必须在白版按联复制前恢复，否则后几联被合成一遍。"""
+    groups = stanza_groups(systems)
+    if not groups or [v for v, _ in groups] != list(range(1, 10)):
+        return
+    size = len(groups[0][1])
+    if (len(systems) <= 9 * size or len(systems) % size or
+            any(len(g) != size for _, g in groups[:8])):
+        return
+    # 只拆确为同一旋律的整遍；第九联带尾声等情况不能凭行数切分。
+    melody = pitch_seq(systems[:size])
+    if melody and all(pitch_seq(systems[i:i + size]) == melody
+                      for i in range(8 * size, len(systems), size)):
+        for i in range(9 * size, len(systems)):
+            systems[i]['verse'] = i // size + 1
+        return True
+
+
 def expand_white_over_stanzas(bsys, wsys, groups):
     """以白版谱面为内容、蓝版逐节展开为排版：
     前提是蓝版每一节的音高序列都与白版单遍音高序列完全相同（内容其实重复）。
@@ -810,8 +842,7 @@ def _mapped_anchors(src_syss, smap, target_offs):
     off = 0
     for ss in src_syss:
         for y in (ss.get('syls') or []):
-            if y.get('c') == '副':
-                continue
+            # slim_systems 已将副歌标记迁到系统级，剩余的「副」仍需对位。
             gi = off + int(y.get('i', 0))
             tg = smap.get(gi)
             if tg is None:
@@ -994,8 +1025,7 @@ def white_primary_systems(wsys, bsys, wvts=None, wchoruses=None, wlow=None):
                     by_sys.setdefault(ti, []).append((li, c))
                 for ti, alist in by_sys.items():
                     bchars = [c for _li, c in alist]
-                    wsyls = sorted([y for y in (stanza[ti].get('syls') or [])
-                                    if y.get('c') != '副'], key=lambda y: y.get('i', 0))
+                    wsyls = sorted(stanza[ti].get('syls') or [], key=lambda y: y.get('i', 0))
                     wchars = [y.get('c') for y in wsyls]
                     if stanza[ti].get('chorus'):
                         # 该行印有副歌起头（副），白版歌词常含行末+副歌前半，原样保留
@@ -1500,6 +1530,7 @@ def build_letter(letter):
         vts_choruses = None
         repeat_pages = None
         white_primary = False
+        long_song = False
         prov = None          # ChordProv 逐事件来源
         low_voice = []       # 白版双声部低声部系统下标
         vj_label = _vj_tag(key, vj) if vj else None
@@ -1507,6 +1538,7 @@ def build_letter(letter):
             systems = slim_systems(bj, tm)
             prov = ChordProv(systems, 'blue')
             if wj:
+                long_song = repair_ninth_stanza(systems)
                 wsys = slim_systems(wj, tm)
                 wraw = slim_verse_texts(wj, meta.get('title'))
                 wvts, wchor = split_verse_choruses(wraw) if wraw else (None, None)
@@ -1514,10 +1546,15 @@ def build_letter(letter):
                 # 「有副歌时每联都有副歌」编排；白版不可信时回落蓝版基底
                 res = white_primary_systems(wsys, systems, wvts, wchor, white_low_voice_flags(wj))
                 if res:
+                    blue_rows = systems
                     systems, _winfo = res
                     white_primary = True
                     prov = ChordProv(systems, 'white')
                     low_voice = list(_winfo.get('low_voice') or [])
+                    if not low_voice and _winfo['mode'] == 'stanzas':
+                        verses = lyrics_verse_texts(ent.get('lyrics')) or []
+                        jianpu_stanzas.check_stanza_words(
+                            systems, blue_rows, *split_verse_choruses(verses), pitch_seq)
                     n_white_primary += 1
                     if any(s.get('chords') for s in systems):
                         chorded += 1
@@ -1643,7 +1680,12 @@ def build_letter(letter):
             w_notime += 1
         if prov is None:
             prov = ChordProv(systems, 'blue')
-        PROVS[(letter, key)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': set()}
+        # 复用曲要沿用原曲的歌词版本和版面规则，但须等各曲自己的和弦合入后再展开。
+        full_key = letter + '/' + key
+        blue_ref = slim_systems(bj, tm) if bj and full_key in jianpu_stanzas.BLUE_REFERENCE else None
+        layout = (full_key, ent.get('lyrics'), len(wsys) if long_song and white_primary else 0, blue_ref)
+        PROVS[(letter, key)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': set(),
+                                'layout': layout}
         packs[key] = obj
 
     # 同内容诗歌复用：直接克隆已打包的源曲 JSON（保留和弦/歌词/副歌结构），
@@ -1696,7 +1738,8 @@ def build_letter(letter):
                     prov.sync(sy_t, _vj_tag(tstem, vj_t))
             except Exception:
                 pass
-        PROVS[(letter, tstem)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': extra_src}
+        PROVS[(letter, tstem)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': extra_src,
+                                  'layout': (src_trc or {}).get('layout')}
         packs[tstem] = obj
         n_reused += 1
 
@@ -1769,6 +1812,41 @@ def build_letter(letter):
     print('        直链目录 %.2f MB' % (raw_total / 1048576))
     return {'letter': letter, 'book': book, 'count': len(packs),
             'bytes': raw_total, 'stems': sorted(packs)}
+
+
+def complete_layout(song, rec):
+    """按已对齐的原谱补齐整联，同步复制和弦来源和低声部行号，返回训练用的原始谱行。"""
+    if not rec or not rec.get('layout'):
+        return None
+    key, lyrics, white_size, blue_ref = rec['layout']
+    rows = song['systems']
+    # 模型训练不应因同一旋律多印几联而增加权重。仅需保留旧行序和分组，音符不变。
+    before = [r.copy() for r in rows]
+    if white_size:
+        before = before[:9 * white_size]
+    else:
+        repair_ninth_stanza(rows)
+    # 半行反复、续页与整联复用不同，不能只按整行复制和弦来源。
+    if (blue_ref and rec['prov'].src_list() == ['white'] and
+            jianpu_stanzas.restore_passage(key, song, blue_ref, pitch_seq)):
+        rec['prov'].reset(song['systems'], 'white')
+        rec['low_voice'] = [i for i, r in enumerate(song['systems']) if not r.get('chords') and not r.get('syls')]
+        return before
+    indexed = lyrics_verse_texts(lyrics) or []
+    parts, choruses = split_verse_choruses(indexed)
+    if (key == 'q/257' and rec['prov'].src_list() == ['white'] and not rec['low_voice'] and
+            jianpu_stanzas.split_at_rests(song, parts)):
+        rec['prov'].reset(song['systems'], 'white')
+        return before
+    origins = jianpu_stanzas.complete_stanzas(key, song, parts, choruses)
+    if origins:
+        rec['low_voice'] = [i for i, src in enumerate(origins) if src in rec['low_voice']]
+        chords = _eff_chord_map(rows)
+        prov = rec['prov']
+        prov.ev = {(i, n): prov.ev[src, n] for i, src in enumerate(origins) for n in chords[src]}
+    if origins or white_size or any(a.get('verse') != b.get('verse') for a, b in zip(before, rows)):
+        return before
+    return None
 
 
 def main():
@@ -1844,7 +1922,8 @@ def main():
                         prov.sync(sy_t, _vj_source_tag(vj_t.get('source')))
                 except Exception:
                     pass
-            PROVS[(letter, tstem)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': extra_src}
+            PROVS[(letter, tstem)] = {'prov': prov, 'low_voice': low_voice, 'extra_src': extra_src,
+                                      'layout': (src_trc or {}).get('layout')}
             BUILT_PACKS.setdefault(letter, {})[tstem] = obj
             st = stats_by_letter.get(letter)
             if st:
@@ -1904,12 +1983,12 @@ def main():
         print('        同曲借和弦（歌词匹配）%d 曲（来自 _chord_ref.json）' % n_chord_ref)
 
     # 后处理：脚本生成和弦 + 来源/标识/疑似信息（chord_gen.attach_all）
-    sys.path.insert(0, str(ROOT / 'tools'))
     import chord_gen as CG
     traces = {}
     for letter in BUILT_PACKS:
         for stem, song in BUILT_PACKS[letter].items():
             rec = PROVS.get((letter, stem))
+            training = complete_layout(song, rec)
             if rec and rec.get('prov'):
                 p = rec['prov']
                 base = p.src_list()
@@ -1920,6 +1999,7 @@ def main():
                 srcs = ['white'] if any(s.get('chords') for s in (song.get('systems') or [])) else []
                 lv = []
             traces[(letter, stem)] = {'src': srcs, 'low_voice': lv,
+                                      'training': training,
                                       'src_counts': dict(rec['prov'].labels_counts()) if (rec and rec.get('prov')) else None}
     CG.attach_all(BUILT_PACKS, traces)
 

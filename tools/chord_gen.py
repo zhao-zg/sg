@@ -1111,7 +1111,7 @@ def attach_all(packs, traces=None, verbose=True):
     """供 pack-jianpu.py 调用：为全部曲目挂 chordInfo / chordGen。
 
     packs: {letter: {stem: song}}
-    traces: {(letter, stem): {'src': [...], 'low_voice': [..]}}（provenance 结果）
+    traces: {(letter, stem): {'src': [...], 'low_voice': [..], 'training': 可选的展开前谱行}}
     """
     t0 = time.time()
     traces = traces or {}
@@ -1150,6 +1150,11 @@ def attach_all(packs, traces=None, verbose=True):
     for letter, stem, song in _iter_songs(packs):
         key = (letter, stem)
         intern = analyses[key]
+        # 逐联排版会重复印刷的旋律；训练权重不随新增的歌词联数增长。
+        original = (traces.get(key) or {}).get('training')
+        if original:
+            song = dict(song, systems=original)
+            intern = analyze_printed(song)
         if not intern.get('has_print') or intern.get('eff_kp') is None:
             continue
         if intern.get('suspect') or (intern.get('noisy') or 0) > 0 or (intern.get('diat') or 0) < 0.85:

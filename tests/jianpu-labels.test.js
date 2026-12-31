@@ -61,6 +61,35 @@ test('旧数据 syls 内嵌「副」也剥离并显示为左侧标签', () => {
   assert.equal(sylTexts.indexOf('副'), -1);
 });
 
+test('正文全副军装不能切断主歌，也不能在歌词卡中变成副歌', () => {
+  const song = loadSong('e/1115');
+  const text = song.systems.flatMap(row => row.syls || []).map(y => y.c).join('');
+  assert.match(text, /全副军装/);
+  song.verseTexts = [{ verse: 1, text }];
+  const doc = renderSong(song);
+  assert.equal(Array.from(doc.querySelectorAll('.jp-syl'), el => el.textContent).join(''), text);
+  assert.equal(doc.querySelectorAll('.jp-label-fu,.jp-vt-fu-label').length, 0);
+  assert.equal(doc.querySelector('.jp-vt-text').textContent, text);
+  assert.equal(doc.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'false');
+});
+
+test('每联先唱副歌时保留两种标签，跳联菜单按各联主歌区分', () => {
+  const song = loadSong('b/614');
+  const doc = renderSong(song);
+  assert.deepEqual(Array.from(doc.querySelectorAll('.jp-line-label > span'), el => el.textContent),
+    ['副', '1', '副', '2', '副', '3']);
+  const choices = doc.querySelector('.jp-verse-select').options;
+  song.verseTexts.forEach((v, i) => assert.ok(choices[i + 1].textContent.includes(v.text.slice(0, 6))));
+});
+
+test('先有独立副歌的诗歌，跳到第一联不应跳到开场副歌', () => {
+  const doc = renderSong(loadSong('b/317'));
+  assert.equal(doc.querySelectorAll('.jp-label-fu').length, 4);
+  assert.equal(doc.querySelectorAll('.jp-vt-fu-text').length, 3);
+  assert.match(doc.querySelector('.jp-verse-select').options[1].textContent, /恶人和狂傲人/);
+  assert.equal(doc.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'false');
+});
+
 test('多节歌词文本：联号无点，正文包在独立文本列（b018）', () => {
   const doc = renderSong(loadSong('b/018'));
   const nums = Array.from(doc.querySelectorAll('.jp-vts .jp-vt > b')).map((e) => e.textContent);
