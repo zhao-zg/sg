@@ -469,7 +469,7 @@ def suspect_reasons(noisy, diat_acc, strict_adj, fit, bars, n_ch):
     return fl
 
 
-def analyze_printed(song):
+def analyze_printed(song, original=None):
     """分析一首歌的印刷和弦：有效调/调式、fit/diat/噪声、疑似原因、训练用槽 GT。
 
     返回内部对象（不写入 JSON）：
@@ -538,14 +538,23 @@ def analyze_printed(song):
                 continue
             lst.append((idx, pm, pn, float(n.get('d') or 0)))
         note_meta.append(lst)
+    # 仅为排词而整遍复制时，不能按复唱次数稀释首尾主和弦权重，或洗掉原谱疑点。
+    # 实际音符、和弦或结尾不同则仍按全谱判调；展示统计和生成槽始终按展开后行号。
+    size = len(systems)
+    if (original and len(original) < size and size % len(original) == 0 and
+            all(row.get(k) == original[i % len(original)].get(k)
+                for i, row in enumerate(systems) for k in ('notes', 'bars', 'chords'))):
+        size = len(original)
+    key_maps = maps[:size]
+    key_notes, key_items = note_meta[:size], items_maps[:size]
     # 有效调/调式联合估计：24 候选 × (和弦评分 + 旋律匹配 + meta 先验)
     meta_pc = key_pc_of(meta.get('key'))
     meta_mode = meta.get('mode') if meta.get('mode') in ('大调', '小调') else None
     best = None
     for kp in range(12):
         for mode in ('大调', '小调'):
-            cs, diat_c, strict_c = _chord_key_score(maps, kp, mode)
-            fit_c = _fit_for_key(note_meta, items_maps, kp, reading_for_mode(mode))
+            cs, diat_c, strict_c = _chord_key_score(key_maps, kp, mode)
+            fit_c = _fit_for_key(key_notes, key_items, kp, reading_for_mode(mode))
             total = cs + 1.5 * fit_c
             if meta_pc is not None and kp == meta_pc:
                 total += 0.6
@@ -576,7 +585,8 @@ def analyze_printed(song):
                 strict_n += 1
     diat_acc = acc_n / max(1, n_ch)
     strict_adj = strict_n / max(1, n_ch)
-    fl = suspect_reasons(noisy, diat_acc, strict_adj, fit, bars, n_ch)
+    copies = len(systems) // size
+    fl = suspect_reasons(noisy, diat_acc, strict_adj, fit, bars // copies, n_ch // copies)
     intern['suspect'] = fl
     intern['trusted_chords'] = (not fl)
     intern['diat_acc'] = diat_acc
@@ -1126,11 +1136,11 @@ def attach_all(packs, traces=None, verbose=True):
     # 1) 分析全部曲目 + chordInfo
     for letter, stem, song in _iter_songs(packs):
         key = (letter, stem)
-        intern = analyze_printed(song)
+        tr = traces.get(key)
+        intern = analyze_printed(song, (tr or {}).get('training'))
         # 过滤后 systems 对齐：analyze_printed 内部过滤了无音符系统；
         # 这里按同样的过滤视图计算 partial（make_chord_info 内按此口径）
         analyses[key] = intern
-        tr = traces.get(key)
         info = make_chord_info(song, intern, trace=tr)
         song['chordInfo'] = info
         infos[key] = info
@@ -1153,7 +1163,8 @@ def attach_all(packs, traces=None, verbose=True):
         # 逐联排版会重复印刷的旋律；训练权重不随新增的歌词联数增长。
         original = (traces.get(key) or {}).get('training')
         if original:
-            song = dict(song, systems=original)
+            # 校勘时可能同时补回漏扫的拍号；旧训练行仍须按原始拍号切槽。
+            song = dict(song, systems=original, meta=traces[key].get('training_meta', song.get('meta')))
             intern = analyze_printed(song)
         if not intern.get('has_print') or intern.get('eff_kp') is None:
             continue

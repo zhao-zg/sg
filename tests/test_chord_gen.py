@@ -336,6 +336,23 @@ class TestAnalysisAndSuspect(unittest.TestCase):
         self.assertIn('weakMelody', it['suspect'])
         self.assertLess(it['fit'], CG.SUSPECT_WEAK_FIT)
 
+    def test_加联不改变原谱判调和疑点(self):
+        # 两联使用完全相同的旋律；原页只有一遍。首尾和弦权重应与单遍一致。
+        path = ROOT / 'src/static/jianpu/xuanji.json'
+        song = json.loads(path.read_text(encoding='utf-8'))['songs']['12_05']
+        first = [r for r in song['systems'] if r['verse'] == 1]
+        single = CG.analyze_printed(dict(song, systems=first))
+        whole = CG.analyze_printed(song, first)
+        for k in ('eff_kp', 'eff_mode', 'diat', 'fit', 'suspect'):
+            self.assertEqual(single[k], whole[k], k)
+        self.assertIn('weakMelody', whole['suspect'])
+        self.assertEqual(whole['chords'], single['chords'] * 2)
+        self.assertEqual(whole['bars'], single['bars'] * 2)
+        self.assertEqual(len(whole['maps']), len(song['systems']))
+        # 真正不同的第二遍不能被忽略。
+        song['systems'][-1]['chords'] = [{'c': 'F', 'i': 0}]
+        self.assertEqual(CG.analyze_printed(song, first), CG.analyze_printed(song))
+
     def test_make_chord_info_defaults(self):
         sysd1 = mk_system([1, 3, 5, 1], bars_every=4)
         sysd2 = mk_system([0, 0, 0, 0], bars_every=4)
@@ -465,14 +482,14 @@ class TestPackedData(unittest.TestCase):
         self.assertGreater(text, 0)
 
     def test_low_voice_rows_have_no_vj_chords(self):
-        # b/219、b/518、b/710 白版双声部：低声部行（无歌词行）按约定不挂和弦，vj 不得写入低声部
+        # 低声部也可能有独立的应答词；不能再用「无歌词」辨别声部。
         for L, stem in (('b', '219'), ('b', '518'), ('b', '710')):
             s = self.packs[L][stem]
             info = s['chordInfo']
             syss = [sy for sy in s['systems'] if sy.get('notes')]
-            low = [sy for sy in syss if not sy.get('syls')]
+            low = [sy for sy in syss if sy.get('lowVoice')]
             self.assertEqual(info['stats']['lowVoice'], len(low), L + '/' + stem)
-            self.assertGreater(len(low), 0)
+            self.assertTrue(any(sy.get('syls') for sy in low))
             for sy in low:
                 self.assertFalse(sy.get('chords'), L + '/' + stem + ' 低声部仍有和弦')
         # vj 未写低声部后：原本仅由低声部引入来源的曲目不再带该来源
