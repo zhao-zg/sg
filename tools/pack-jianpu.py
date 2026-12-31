@@ -61,6 +61,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import jianpu_stanzas
+import jianpu_legacy_lyrics
+import jianpu_blue_lyrics
+import jianpu_book_lyrics
+import jianpu_children_lyrics
+import jianpu_misc_lyrics
+import jianpu_q_lyrics
+import jianpu_reprises
 
 sys.path.insert(0, str(ROOT / '.temp' / 'pylibs'))
 try:
@@ -194,6 +201,26 @@ class ChordProv:
 
     def clone(self):
         return ChordProv(events=self.ev)
+
+    def remap(self, before, after, origins):
+        """按原行、原事件继承；补音、拆房、复唱后不能用旋律或和弦名猜来源。"""
+        events = {}
+        for si, (row, src) in enumerate(zip(after, origins, strict=True)):
+            selected = row.pop('_chordOrigins', None)
+            new = row.get('chords', [])
+            if not new:
+                continue
+            if selected is None:
+                selected = range(len(before[src].get('chords', [])))
+            for origin, b in zip(selected, new, strict=True):
+                # 默认来自同一谱行；误挂到下声部的和弦须按原行号取来源。
+                line, index = origin if isinstance(origin, tuple) else (src, origin)
+                a = before[line]['chords'][index]
+                if a['c'] != b['c']:
+                    raise ValueError('校勘不应改写和弦：%s → %s' % (a, b))
+                # 同音只计首条。原来挤在一个音上的两条和弦在补音后可能分别生效。
+                events.setdefault((si, b['i']), (b['c'], self.ev[line, a['i']][1]))
+        self.ev = events
 
 
 def canon(stem):
@@ -1849,6 +1876,67 @@ def complete_layout(song, rec):
     return None
 
 
+def proofread_lyrics(song, rec):
+    """最后校勘：复用谱用源曲版本核对音位，但各用自己的和弦和来源。"""
+    if not rec or not rec.get('layout'):
+        return None
+    key, lyrics = rec['layout'][:2]
+    letter = key.split('/')[0]
+    before = song['systems']
+    if letter in ('xuanji', 'biye'):
+        def parse(text):
+            return split_verse_choruses(lyrics_verse_texts(text) or [])
+        origins = jianpu_legacy_lyrics.apply(key, song, lyrics, parse)
+        if origins is None:
+            origins = jianpu_misc_lyrics.apply(key, song, lyrics)
+    elif letter in ('d', 'q'):
+        origins = jianpu_blue_lyrics.apply(key, song, lyrics)
+        if origins is None and letter == 'q':
+            origins = jianpu_q_lyrics.apply(key, song, lyrics)
+    elif letter == 'e':
+        origins = jianpu_children_lyrics.apply(key, song, lyrics)
+    elif letter in ('b', 'x', 'c'):
+        origins = jianpu_book_lyrics.apply(key, song, lyrics)
+    else:
+        return None
+    # 同一曲的多册版本先各自补音、校字，再按共同的唱序选房。分两次同步，
+    # 避免用第二次裁剪的事件编号去索引补音以前的和弦。
+    corrected = song['systems']
+    reprise = jianpu_reprises.apply(key, song)
+    if reprise is not None:
+        if origins is not None:
+            rec['prov'].remap(before, corrected, origins)
+            rec['low_voice'] = [i for i, src in enumerate(origins) if src in rec['low_voice']]
+        origins = reprise
+    else:
+        corrected = before
+    if origins is None:
+        return None
+    rows = song['systems']
+    low = {i for i, src in enumerate(origins) if src in rec['low_voice']}
+    # 这两首页头标明「前奏」，不是上一行的下声部。
+    if key in ('x/045', 'x/118'):
+        low.clear()
+    # 低声部可以另唱应答词，但不能重复挂上方谱行的和弦。
+    low.update(jianpu_children_lyrics.LOW_VOICES.get(key, ()))
+    low.update(i for i, row in enumerate(rows) if row.get('lowVoice'))
+    if key == 'c/052':
+        low.update(range(1, len(rows), 2))
+    if key == 'q/127':
+        low.update(i for i in range(len(rows)) if i % 9 in (5, 6))
+    for i in low:
+        rows[i].pop('chords', None)
+        rows[i]['lowVoice'] = True
+    rec['low_voice'] = sorted(low)
+    rec['prov'].remap(corrected, rows, origins)
+    # d/457 末句原来同音的两枚和弦拆开，必须先按原顺序继承来源，再按新音序排列。
+    if key == 'd/457':
+        for row in rows[3::4]:
+            if row.get('chords'):
+                row['chords'] = sorted(row['chords'], key=lambda c: c['i'])
+    return before
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding='utf-8')
@@ -1985,10 +2073,17 @@ def main():
     # 后处理：脚本生成和弦 + 来源/标识/疑似信息（chord_gen.attach_all）
     import chord_gen as CG
     traces = {}
+    corrected = collections.Counter()
     for letter in BUILT_PACKS:
         for stem, song in BUILT_PACKS[letter].items():
             rec = PROVS.get((letter, stem))
             training = complete_layout(song, rec)
+            training_meta = song.get('meta')
+            original = proofread_lyrics(song, rec)
+            if original is not None:
+                corrected[letter] += 1
+                if training is None:
+                    training = original
             if rec and rec.get('prov'):
                 p = rec['prov']
                 base = p.src_list()
@@ -1999,8 +2094,9 @@ def main():
                 srcs = ['white'] if any(s.get('chords') for s in (song.get('systems') or [])) else []
                 lv = []
             traces[(letter, stem)] = {'src': srcs, 'low_voice': lv,
-                                      'training': training,
+                                      'training': training, 'training_meta': training_meta,
                                       'src_counts': dict(rec['prov'].labels_counts()) if (rec and rec.get('prov')) else None}
+    print('        原页歌词校勘 %d 份（含复用）：%s' % (sum(corrected.values()), dict(corrected)))
     CG.attach_all(BUILT_PACKS, traces)
 
     # 挂载 chordInfo/chordGen 后重算各书统计与合计（修正旧统计在挂字段前计算）

@@ -140,12 +140,97 @@ test('多节歌词卡：折叠头 + 正文；内嵌歌词默认折叠，可点�
   hd.click();
   assert.equal(vts.classList.contains('open'), false);
 
-  // 选辑 7_06：无内嵌歌词（syls 为空）→ 默认展开，节数文案正确
-  const x706 = renderSong(loadSong('xuanji/7_06')).doc;
+  // 模拟升级时仍从离线缓存读到的旧包，真实新包下文另验。
+  const legacy = loadSong('xuanji/7_06');
+  legacy.systems = legacy.systems.slice(0, 3).map(row => ({ ...row, syls: [] }));
+  const x706 = renderSong(legacy).doc;
   const vts2 = x706.querySelector('.jp-vts');
   assert.ok(vts2 && vts2.classList.contains('open'));
   assert.equal(vts2.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'true');
   assert.equal(vts2.querySelector('.jp-vts-cnt').textContent, '7 节');
+});
+
+test('旧式白版：七联均逐字落谱，可跳联，不再只有页尾歌词卡', () => {
+  const song = loadSong('xuanji/7_06');
+  const { doc } = renderSong(song);
+  const lines = [...doc.querySelectorAll('.jp-row')];
+  assert.equal(lines.length, 21);
+  assert.equal(doc.querySelectorAll('.jp-verse-select option').length, 8);
+  assert.equal(doc.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'false');
+  doc.querySelector('.jp-lyrics-jump').click();
+  assert.equal(doc.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'true');
+  song.verseTexts.forEach((card, i) => {
+    const text = lines.slice(i * 3, i * 3 + 3).map(line =>
+      Array.from(line.querySelectorAll('.jp-syl'), s => s.textContent).join('')).join('');
+    assert.equal(text, card.text);
+  });
+});
+
+test('长谱即使只有两联也能直达第二联，短谱不额外占用页头', () => {
+  const song = loadSong('b/864');
+  assert.equal(renderSong(song).doc.querySelectorAll('.jp-verse-select option').length, 3);
+  song.systems = [song.systems[0], song.systems.at(-1)];
+  delete song.verseTexts;
+  const { doc } = renderSong(song);
+  assert.equal(doc.querySelector('.jp-verse-select'), null);
+  assert.equal(doc.querySelector('.jp-lyrics-jump'), null);
+});
+
+test('按唱序回到前一联时标「回」，不增加联数或重复跳转项', () => {
+  for (const [key, count, index] of [['b/833', 2, 9], ['c/120', 4, 10], ['tehui/053', 4, 10]]) {
+    const { doc } = renderSong(loadSong(key));
+    const values = Array.from({ length: count }, (_, i) => String(i + 1));
+    assert.deepEqual(Array.from(doc.querySelectorAll('[data-verse]'), el => el.dataset.verse), values, key);
+    assert.deepEqual(Array.from(doc.querySelectorAll('.jp-verse-select option'), el => el.value).slice(1), values, key);
+    assert.equal(doc.querySelectorAll('.jp-line-label')[index].textContent, '回', key);
+  }
+});
+
+test('双声部反复房保留各自应答词，切换和弦不重复给下声部配和弦', () => {
+  for (const chordSource of ['print', 'gen']) {
+    const { doc } = renderSong(loadSong('e/012'), { chordSource });
+    const lines = [...doc.querySelectorAll('.jp-line')];
+    assert.equal(doc.querySelectorAll('.jp-line.jp-paired').length, 8);
+    assert.equal(doc.querySelectorAll('.jp-low-voice .jp-ch').length, 0);
+    assert.deepEqual([4, 5, 8, 9].map(i => [...lines[i].querySelectorAll('.jp-syl')].map(s => s.textContent).join('')),
+      ['手创造这宇宙', '大能主的手创造这宇宙', '手照顾这世界', '大能主的手照顾这世界']);
+    const echo = renderSong(loadSong('e/008'), { chordSource }).doc;
+    assert.equal([...echo.querySelectorAll('.jp-part .jp-syl')].map(el => el.textContent).join(''), '啊又');
+  }
+});
+
+test('儿童 008：行尾两个主音下的六音应答不能把末字「又」推出谱纸', () => {
+  const song = loadSong('e/008');
+  const { doc, handle } = renderSong({ systems: song.systems.slice(1, 3) });
+  const [main, echo] = doc.querySelectorAll('.jp-line');
+  const box = (left, width) => () => ({ left, width, right: left + width });
+  handle.el.getBoundingClientRect = box(0, 320);
+  for (const [line, contentWidth] of [[main, 308], [echo, 90]]) {
+    line.getBoundingClientRect = box(6, 308);
+    line.firstElementChild.getBoundingClientRect = box(6, 2);
+    line.lastElementChild.getBoundingClientRect = box(6 + contentWidth - 2, 2);
+  }
+  const notes = main.querySelectorAll('.jp-n');
+  notes[15].getBoundingClientRect = box(264, 30);
+  notes[16].getBoundingClientRect = box(294, 17);
+  handle.refresh();
+  assert.equal(echo.style.width, '90px');
+  assert.equal(echo.style.transform, 'translateX(109px)');
+  assert.equal(echo.querySelector('.jp-n:last-child .jp-syl').textContent, '又');
+  handle.destroy();
+});
+
+test('原页行首漏印音符：独立占位，保留完整经节，不把整行词错推一位', () => {
+  const song = loadSong('xuanji/2_12');
+  const { doc } = renderSong(song);
+  assert.match(doc.querySelector('.jp-meter').textContent, /问号表示原谱缺音/);
+  assert.equal(doc.querySelectorAll('.jp-num[aria-label="原谱缺音"]').length, 4);
+  assert.equal(Array.from(doc.querySelectorAll('.jp-syl'), x => x.textContent).join(''), song.verseTexts[0].text);
+  const first = [...doc.querySelectorAll('.jp-row')[0].querySelectorAll('.jp-n')];
+  assert.equal(first[0].querySelector('.jp-syl').textContent, '大');
+  assert.equal(first[1].querySelector('.jp-num').textContent, '4');
+  assert.equal(first[1].querySelector('.jp-syl'), null);
+  assert.equal(first[2].querySelector('.jp-syl').textContent, '哉');
 });
 
 test('唱诗人 017：印刷节词漏了第二联，须排出六联完整谱面，歌词卡副歌只展示一次', () => {
@@ -289,21 +374,19 @@ test('简谱页面交互：页头胶囊打开显示面板（和弦/字号/行距
 });
 
 test('真正的一音多字保留和弦并加宽；反复段的叠印字不应合成一格', () => {
-  const song = loadSong('q/007');
+  const song = loadSong('c/036');
   // 用真实的多字音位补一个印刷和弦，检验两者同时存在时的布局。
-  const row = song.systems.find(r => r.syls.some((y, i, a) => y.c === '主' && a[i + 1]?.i === y.i && a[i + 1].c === '已'));
-  const pos = row.syls.find((y, i, a) => y.c === '主' && a[i + 1]?.i === y.i && a[i + 1].c === '已');
-  row.chords.push({ i: pos.i, c: 'C' });
+  const row = song.systems[5];
+  assert.deepEqual(row.syls.filter(y => y.c.length > 1), [{ i: 15, c: '自己' }, { i: 17, c: '爱人' }]);
+  row.chords.push({ i: 15, c: 'C' });
   const { doc } = renderSong(song, { chordSource: 'print' });
   const wide = Array.from(doc.querySelectorAll('.jp-n.jp-n-wide'));
-  assert.ok(wide.length > 0, 'q/007 应有多个歌词字落在同一音符上的音符格');
-  const zhu = wide.find((n) => {
-    const s = n.querySelector('.jp-syl');
-    return s && s.textContent === '主已';
-  });
-  assert.ok(zhu, '多字歌词须合并为一个不换行歌词居中显示，而不是重叠');
-  assert.equal(zhu.style.getPropertyValue('--jp-sn'), '2');
-  assert.equal(zhu.querySelector('.jp-ch').textContent, 'C');
+  const multi = wide.find(n => n.querySelector('.jp-syl').textContent === '自己');
+  assert.ok(multi, '多字歌词须合并为一个不换行歌词居中显示，而不是重叠');
+  assert.equal(multi.style.getPropertyValue('--jp-sn'), '2');
+  assert.equal(multi.querySelector('.jp-ch').textContent, 'C');
+  const old = renderSong({ systems: [{ notes: [{ n: 5 }], syls: [{ i: 0, c: '有' }, { i: 0, c: '祂' }] }] });
+  assert.equal(old.doc.querySelector('.jp-n-wide .jp-syl').textContent, '有祂', '旧包同音多个字位也能连写');
   // b/122 的「是」「祂」各属不同反复段，不是一音两字。
   const b122 = renderSong(loadSong('b/122'), { chordSource: 'print' }).doc;
   assert.equal(b122.querySelectorAll('.jp-n.jp-n-wide').length, 0);
@@ -369,6 +452,27 @@ test('双声部仅配对同一联、同小节拍数的伴随谱行，切换和�
   assert.equal(doc.querySelectorAll('.jp-line.jp-paired').length, 34);
 });
 
+test('三声部共用歌词且只挂一排和弦，独立应答和短伴奏紧随主旋律', () => {
+  for (const chordSource of ['print', 'gen']) {
+    const { doc } = renderSong(loadSong('q/127'), { chordSource });
+    assert.equal(doc.querySelector('.jp-meter').textContent, 'D大调4/4');
+    assert.equal(doc.querySelectorAll('.jp-line.jp-paired').length, 12);
+    assert.equal(doc.querySelectorAll('.jp-low-voice').length, 8);
+    assert.equal(doc.querySelectorAll('.jp-low-voice .jp-ch,.jp-low-voice .jp-syl').length, 0);
+    assert.equal(doc.querySelectorAll('.jp-line.jp-paired .jp-syl')[0].textContent, '锡');
+  }
+  const echo = renderSong(loadSong('b/237'), { chordSource: 'gen' }).doc;
+  assert.equal(Array.from(echo.querySelectorAll('.jp-part .jp-syl'), s => s.textContent).join(''), '赞美主');
+  assert.equal(echo.querySelectorAll('.jp-part .jp-ch').length, 0);
+  const fill = renderSong(loadSong('b/325')).doc;
+  assert.equal(fill.querySelectorAll('.jp-fill').length, 2);
+  const answer = renderSong(loadSong('q/248')).doc;
+  assert.equal(answer.querySelectorAll('.jp-response').length, 2);
+  assert.equal(answer.querySelector('.jp-response').textContent, '全家得救！全家奉献！全家事奉！全家蒙福！');
+  assert.equal(answer.querySelectorAll('.jp-part').length, 2);
+  assert.equal(answer.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'false');
+});
+
 test('按拍子定宽：不足一拍格宽变窄（歌词字号统一不缩），长音封顶', () => {
   const { doc } = renderSong(loadSong('q/007'));
   const notes = Array.from(doc.querySelectorAll('.jp-n'));
@@ -385,5 +489,5 @@ test('按拍子定宽：不足一拍格宽变窄（歌词字号统一不缩）�
   assert.equal(held.style.getPropertyValue('--jp-seg'), '0.8', '3 拍音符每拍份宽应为总宽/拍数');
   const cap4 = notes.find((n) => n.classList.contains('jp-n-hold') && wOf(n) === '2.6');
   assert.ok(cap4, '4 拍及以上的长音封顶在 2.6em');
-  assert.ok(notes.some((n) => n.classList.contains('jp-n-wide')), '多字歌词格仍按字数加宽');
+  assert.ok(!notes.some(n => n.classList.contains('jp-n-wide')), '青年 007 的「主」「已」已按原谱分音，不能再挤在一格');
 });

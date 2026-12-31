@@ -2,8 +2,10 @@
 import copy
 import difflib
 import itertools
+import json
 import re
 from collections import Counter
+from hashlib import sha256
 
 _VARIANTS = str.maketrans('祢祂著藉', '你他着借')
 
@@ -58,6 +60,24 @@ _REPRISES = {'b/135': (27, 2, 24), 'x/036': (27, 2, 24), 'b/128': (76, 37, 71),
 BLUE_REFERENCE = set(_REPRISES) | {'b/468', 'b/607', 'b/527', 'b/810', 'b/122', 'b/131', 'b/325'}
 
 
+def score_signature(rows):
+    """锁定校勘时的音符、原词、字位和唱序；不同册借用的和弦不影响识别。"""
+    fields = ('notes', 'syls', 'bars', 'marks', 'slurs', 'verse', 'chorus')
+    data = [[r.get(f) for f in fields] for r in rows]
+    return sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def insert_notes(row, at, *notes, before_bar=False):
+    """补回漏解的数字，同步移动事件。小节线 at 表示线左侧的音数，边界由原页决定。"""
+    row['notes'][at:at] = notes
+    for field, keys in (('bars', ('at',)), ('chords', ('i',)), ('syls', ('i',)),
+                        ('marks', ('i',)), ('slurs', ('f', 't'))):
+        for event in row.get(field, []):
+            for key in keys:
+                if event[key] > at or (event[key] == at and (field != 'bars' or before_bar)):
+                    event[key] += len(notes)
+
+
 def _slice(rows, start, stop):
     """以全曲音符下标裁剪连续谱段，保留行内时值、和弦、小节线与连音符的相对位置。"""
     out, base = [], 0
@@ -82,6 +102,81 @@ def _slice(rows, start, stop):
             dest['slurs'] = slurs
         out.append(dest)
     return out
+
+
+def passage(row, *spans, ending=None, close=None):
+    """按本遍唱序选取一行内的半开区间，跳过另一遍的结尾。只用于最后校勘。"""
+    result = {k: row[k] for k in ('verse', 'chorus', 'lowVoice') if k in row}
+    result['notes'] = []
+    events = []
+    for start, stop in spans:
+        if not 0 <= start < stop <= len(row['notes']):
+            raise ValueError(f'原谱片段越界：{start}:{stop}')
+        part = _slice([row], start, stop)[0]
+        offset = len(result['notes'])
+        result['notes'].extend(part['notes'])
+        # 裁掉的音和跨越断口的弧不再出现；同名和弦也能按原事件序号准确追溯。
+        events.extend(j for j, chord in enumerate(row.get('chords', [])) if start <= chord['i'] < stop)
+        for field, keys in (('syls', ('i',)), ('chords', ('i',)), ('marks', ('i',)),
+                            ('bars', ('at',)), ('slurs', ('f', 't'))):
+            for item in part.get(field, []):
+                for key in keys:
+                    item[key] += offset
+                result.setdefault(field, []).append(item)
+    if events and events != list(range(len(row['chords']))):
+        result['_chordOrigins'] = events
+    # 已展开的反复房不能再显示成要跳回去的反复号。保留延长号等独立记号。
+    for note in result['notes']:
+        if 'mk' in note:
+            keep = [g for g in note.pop('mk') if not g.startswith('end')]
+            if keep:
+                note['mk'] = keep
+    if ending:
+        pos, number = ending
+        result['notes'][pos].setdefault('mk', []).append('end' + str(number))
+    if 'marks' in result:
+        symbols = [m for m in result.pop('marks') if m['g'] not in ('one', 'two', 'x', 'X', 'UNK_0x20', 'bracketleft')
+                   and not m['g'].startswith('struct')]
+        if symbols:
+            result['marks'] = symbols
+    bars = result.get('bars', [])
+    for bar in bars:
+        if bar.get('t') in ('rstart', 'rend'):
+            bar['t'] = 'bar'
+    size = len(result['notes'])
+    if close:
+        result['bars'] = [b for b in bars if b['at'] != size] + [{'at': size, 't': close}]
+    elif not bars or bars[-1]['at'] < size:
+        result['openEnd'] = True
+    return result
+
+
+def spring_endings(rows):
+    """《繁茂复活的春天》两本同版。首房的弱起「挥」已经印在第二联首行。"""
+    rows[2] = passage(rows[2], (0, 19), ending=(18, 1), close='bar')
+    last = copy.deepcopy(rows[9])
+    last['syls'][-1]['i'] = 20  # 「慰」在第二房的长音上，不在第一房的弱起上
+    rows[9] = passage(last, (0, 18), (20, 21), ending=(18, 2), close='bar')
+    for i, beats in ((2, 3), (9, 4)):
+        note = rows[i]['notes'][-1]
+        note.update(d=beats, hold=beats - 1)
+        note.pop('dot', None)
+        rows[i]['slurs'] = [{'f': 9, 't': 10, 'dir': 'up'}]
+
+
+def witness_pickup(row, second):
+    """青年 215、毕业 040 两版副歌共用：三连音、十六分休止和第二遍的弱起。"""
+    # 345「主耶稣」已在第一房末端唱出。后面的 55 0 54 中，0 单独占十六分之一。
+    row = passage(row, (3 if second else 0, len(row['notes'])))
+    start = 0 if second else 3
+    for n in row['notes'][start:start + 3]:
+        n.update(trip=1, d=0.667)
+    insert_notes(row, start + 8, {'n': 0, 'r': 1, 'd': 0.25, 'u': 2})
+    # 三连音上方的线不是连音线；「留／你」为一字两音，毕业版还跨到「己」。
+    row['slurs'] = [{'f': start + 11, 't': start + 12, 'dir': 'up'}]
+    if len(row['notes']) == start + 24:
+        row['slurs'].append({'f': start + 22, 't': start + 23, 'dir': 'up'})
+    return row
 
 
 def _copy_words(target, source, start):

@@ -167,24 +167,69 @@
     return grid.join('|');
   }
 
-  function findVoicePairs(systems, lines) {
-    var pairs = [];
-    if (lines.length !== systems.length) return pairs;
-    for (var i = 1; i < systems.length; i++) {
-      var hi = systems[i - 1], lo = systems[i];
-      if (hi.verse !== lo.verse || !hi.syls || !hi.syls.length ||
-          (lo.syls && lo.syls.length) || (lo.chords && lo.chords.length)) continue;
-      var grid = voiceGrid(hi);
-      if (!grid || grid !== voiceGrid(lo)) continue;
-      var a = lines[i - 1], b = lines[i];
-      a.classList.add('jp-paired');
-      b.classList.add('jp-paired');
-      var upperPara = a.parentNode.parentNode, lowerPara = b.parentNode.parentNode;
-      var lowStart = upperPara === lowerPara ? b.parentNode : lowerPara;
-      lowStart.classList.add('jp-low-voice');
-      pairs.push({ i: i, upper: a.querySelectorAll('.jp-m'), lower: b.querySelectorAll('.jp-m') });
+  function markCompanion(lines, j) {
+    var prevPara = lines[j - 1].parentNode.parentNode, row = lines[j].parentNode;
+    (prevPara === row.parentNode ? row : row.parentNode).classList.add('jp-low-voice');
+  }
+
+  function findVoiceGroups(systems, lines) {
+    var groups = [];
+    if (lines.length !== systems.length) return groups;
+    for (var i = 0; i + 1 < systems.length; i++) {
+      var hi = systems[i], grid = '', voices = [];
+      if (hi.lowVoice || !hi.syls || !hi.syls.length) continue;
+      for (var j = i + 1; j < systems.length; j++) {
+        var lo = systems[j];
+        // 第三声部、独立应答词必须有显式标记。旧包最多推断一行无词、无和弦的伴随谱。
+        if (lo.verse !== hi.verse || lo.voiceAt != null || (lo.chords && lo.chords.length) ||
+            (!lo.lowVoice && (j > i + 1 || (lo.syls && lo.syls.length)))) break;
+        grid = grid || voiceGrid(hi);
+        if (!grid || grid !== voiceGrid(lo)) break;
+        markCompanion(lines, j);
+        if (!voices.length) voices.push(lines[i]);
+        voices.push(lines[j]);
+      }
+      if (!voices.length) continue;
+      var measures = voices.map(function (line) {
+        line.classList.add('jp-paired');
+        return line.querySelectorAll('.jp-m');
+      });
+      groups.push({ start: i, lines: voices, measures: measures });
+      i += voices.length - 1;
     }
-    return pairs;
+    return groups;
+  }
+
+  // 短声部由原页校勘给出起音；整行共词的声部则只在各音时值、分节完全相同时逐音对齐。
+  function voiceParts(systems, lines, groups) {
+    var parts = [];
+    if (lines.length !== systems.length) return parts;
+    function add(i, j, at, span) {
+      var main = systems[i], part = systems[j];
+      if (!main || part.verse !== main.verse || at < 0 || at + (span || part.notes.length) > main.notes.length) return;
+      if (!span && ((part.syls && part.syls.length) || part.notes.some(function (n, k) {
+        var other = main.notes[at + k];
+        return n.d !== other.d || (n.hold || 0) !== (other.hold || 0);
+      }))) return;
+      var line = lines[j];
+      if (at || span) {
+        markCompanion(lines, Math.max(i, j));
+        line.classList.add('jp-part');
+        if (span && !(part.syls && part.syls.length)) line.classList.add('jp-fill');
+      }
+      parts.push({ main: lines[i], line: line, index: j, at: at, span: span,
+        src: lines[i].querySelectorAll('.jp-n'), dest: line.querySelectorAll('.jp-n') });
+    }
+    groups.forEach(function (g) {
+      for (var j = 1; j < g.lines.length; j++) {
+        var i = g.start, lo = systems[i + j];
+        if (lo.notes.length === systems[i].notes.length) add(i, i + j, 0);
+      }
+    });
+    systems.forEach(function (s, i) {
+      if (s.voiceAt != null) add(i + (s.voiceAbove ? 1 : -1), i, s.voiceAt, s.voiceSpan);
+    });
+    return parts;
   }
 
   // ── 和弦档位转换（原谱 / 简化 / 简单指法 / 隐藏）─────────────────────────
@@ -526,7 +571,7 @@
       for (var k in orig) {
         if (Object.prototype.hasOwnProperty.call(orig, k)) copy[k] = orig[k];
       }
-      copy.chords = parseGenChords(gs[i]);
+      copy.chords = orig.lowVoice || orig.voiceAbove ? [] : parseGenChords(gs[i]);
       out.push(copy);
     }
     return out;
@@ -663,9 +708,9 @@
       if (s.i >= 0 && s.i < sys.notes.length) chars[s.i] = (chars[s.i] || '') + s.c;
     }
     // 按实际音位顺序比对歌词卡，和谱面里一音多字的拼接方式一致。
-    var text = '';
+    var text = sys.leadLyric || '';
     for (var n = 0; n < sys.notes.length; n++) text += chars[n] || '';
-    return { chars: chars, chorus: chorus, text: text };
+    return { chars: chars, chorus: chorus, text: text + (sys.response || '') };
   }
 
   // 短弧贴近音符、长弧在外层；仅共享一个端点的相邻弧仍在同一层。
@@ -714,8 +759,16 @@
     for (var m = 0; m < split.measures.length; m++) {
       var meas = split.measures[m];
       var mEl = el('span', 'jp-m');
+      // 原件行首缺印数字时单独留格，不把歌词挤到下一个音，也不改变和弦与连线的音序。
+      var hasLead = m === 0 && sys.leadLyric;
+      if (hasLead) {
+        var lead = makeNote(null, sys.leadLyric, '');
+        lead.num.textContent = '?';
+        lead.num.setAttribute('aria-label', '原谱缺音');
+        mEl.appendChild(lead.wrap);
+      }
       // 余量按音符数分给各小节，再分给音格，不能把小节线和反复号一起拉宽。
-      mEl.style.setProperty('--jp-notes', String(meas.to - meas.from + 1));
+      mEl.style.setProperty('--jp-notes', String(meas.to - meas.from + (hasLead ? 2 : 1)));
       for (var i = meas.from; i <= meas.to; i++) {
         var built = makeNote(notes[i], sylChars[i], chordMap[i]);
         if (chordMap[i]) hasChord = true;
@@ -742,6 +795,8 @@
     rowEl.appendChild(labelEl);
     rowEl.appendChild(lineEl);
     para.el.appendChild(rowEl);
+    // 括号里的应答、口号没有独立音高，紧跟所唱的那一行，不能挤在最后一个音下面。
+    if (sys.response) para.el.appendChild(el('span', 'jp-response', sys.response));
     if (label) para.hasLabel = true;
 
     // ── 覆盖层规格（索引 = 段内全局，跨系统累加 base）──
@@ -769,7 +824,7 @@
     if (hasAbv) lineEl.style.setProperty('--jp-lift', emStr(lift) + 'em');
     var band = lift + (hasChord ? 0.87 : 0) + markHeight;
     rowEl.style.setProperty('--jp-band', emStr(band));
-    lineEl._jpCount = notes.length;
+    lineEl._jpCount = notes.length + (sys.leadLyric ? 1 : 0);
     if (tripSpans.length) {
       var pCls = ' ' + para.el.className + ' ';
       if (pCls.indexOf(' jp-has-trip ') < 0) para.el.className += ' jp-has-trip';
@@ -956,6 +1011,9 @@
       if (modeText) headParts.push(modeText);
     }
     if (meta.time && meta.time.length === 2) headParts.push(meta.time[0] + '/' + meta.time[1]);
+    if (ed.systems.some(function (row) { return row && row.leadLyric; })) {
+      headParts.push('问号表示原谱缺音');
+    }
     var headEl = null;
     if (headParts.length) {
       // 调号、分隔点和拍号一起换行，窄屏不能只剩一个分隔点落单。
@@ -1012,7 +1070,7 @@
       }
       var para;
       var newPara = false;
-      if (!paras.length || !prevOpen || newStanza) {
+      if (!paras.length || !prevOpen || newStanza || sys.reprise) {
         para = { el: el('span', 'jp-sys'), noteEls: [], overlays: [], hasLabel: false, verse: curVerse, svg: null };
         paras.push(para);
         root.appendChild(para.el);
@@ -1020,7 +1078,8 @@
       } else {
         para = paras[paras.length - 1];
       }
-      if (newStanza) {
+      // D.C. / D.S. 已按唱序排开。回唱沿用原联号，不重复注册跳转目标。
+      if (newStanza && !sys.reprise) {
         para.el.setAttribute('data-verse', curVerse);
         verseStarts.push(para);
       }
@@ -1033,9 +1092,11 @@
       }
       var afterChorus = leadingChorus && lyricKey(inline[vk] || '') === leadingChorus;
       if (afterChorus) leadingChorus = '';
-      inline[vk] = (inline[vk] || '') + lyrics.text;
+      // 复唱词已在下声部逐字显示，不应插进主旋律正文，导致整首误判为缺词。
+      inline[vk] = (inline[vk] || '') + (sys.lowVoice ? '' : lyrics.text);
       var lineLabel = '';
-      if (lyrics.chorus) lineLabel = '\u526F';
+      if (sys.reprise) lineLabel = '回';
+      else if (lyrics.chorus) lineLabel = '\u526F';
       else if ((newStanza || afterChorus) && verseCount > 1) lineLabel = String(curVerse);
       appendSystem(para, sys, chordCtx, lineLabel, lyrics.chars);
       // 标记联 / 副起首的新段落；分隔线只画在真正的换联处。
@@ -1044,6 +1105,9 @@
       if (para.overlays.length && !para.svg) {
         para.svg = svgEl('svg');
         para.svg.setAttribute('class', 'jp-ov');
+        // 首帧测量前不要让 SVG 的默认 300×150 画布临时撑宽窄屏。
+        para.svg.setAttribute('width', '0');
+        para.svg.setAttribute('height', '0');
         para.el.insertBefore(para.svg, para.el.firstChild);
       }
       prevOpen = !!sys.openEnd;
@@ -1080,7 +1144,9 @@
       }
       headEl.appendChild(control);
     }
-    if (verseCount >= 3) {
+    // 两联也可能带长副歌及多套反复房，跨几屏时同样提供直达入口。
+    var longScore = ed.systems.length >= 12;
+    if (verseCount >= 3 || (verseCount === 2 && longScore)) {
       var picker = el('label', 'jp-jump', '共 ' + verseCount + ' 联');
       var select = el('select', 'jp-verse-select');
       select.setAttribute('aria-label', '跳转到指定联');
@@ -1177,8 +1243,8 @@
         vtHd.appendChild(el('span', 'jp-vts-hd-title', '歌词全文'));
         if (stanzaCount) vtHd.appendChild(el('span', 'jp-vts-cnt', stanzaCount + ' 节'));
         vtHd.appendChild(el('span', 'jp-vts-chev', '\u25BE'));
-        if (missingLyrics) {
-          vtWrap.className += ' open';
+        if (missingLyrics) vtWrap.className += ' open';
+        if (missingLyrics || longScore) {
           var lyricsBtn = el('button', 'jp-lyrics-jump', '查看歌词 ↓');
           lyricsBtn.type = 'button';
           lyricsBtn.addEventListener('click', function (e) {
@@ -1225,38 +1291,88 @@
     var MIN_LINE_FS = 9.5;
     var lines = root.querySelectorAll('.jp-line');
     var stats = data.chordInfo && data.chordInfo.stats;
-    var pairs = stats && stats.lowVoice ? findVoicePairs(originalSystems, lines) : [];
+    var groups = stats && stats.lowVoice ? findVoiceGroups(originalSystems, lines) : [];
+    var parts = voiceParts(originalSystems, lines, groups);
     var scrollHint;
 
-    // 按两个声部中较宽的小节分配空间；排不下时保持独立排版，不为对齐而缩小整首或增加横滑。
+    // 按已经排好的正文取格宽，不再把有词与无词两行分别平均拉伸。长行一起横滑。
+    function alignParts(rows) {
+      parts.forEach(function (p) {
+        var line = p.line, main = p.main, from = p.src[p.at];
+        var end = p.src[p.at + (p.span || p.dest.length) - 1];
+        if (!from || !end) return;
+        var scrolling = main.classList.contains('jp-line-scroll');
+        if (scrolling && (p.at || p.span)) return;
+        var a = from.getBoundingClientRect(), b = end.getBoundingClientRect();
+        var box = main.getBoundingClientRect(), width = box.width, dx = 0;
+        if (p.span) {
+          // 短应答只对准所占拍区。行末两音下可能要排六音（儿童 008），
+          // 不沿用短行居中时的额外拉伸；容不下时向行内让位，不能把末字移出谱纸。
+          var row = rows[p.index];
+          if (!row || !row.target) return;
+          width = Math.min(row.target, Math.max(row.width, b.right - a.left));
+          var limit = (row.avail - width) / 2;
+          dx = Math.max(-limit, Math.min(limit, (a.left + b.right - box.left - box.right) / 2));
+        } else if (p.at) {
+          // 齐唱尾句共用其后的所有小节线。
+          width = box.right - a.left;
+          dx = (a.left - box.left) / 2;
+        }
+        if (!p.span) {
+          var widths = [];
+          for (var i = 0; i < p.dest.length; i++) widths.push(p.src[p.at + i].getBoundingClientRect().width);
+          line.style.columnGap = win.getComputedStyle(main).columnGap;
+          line.style.setProperty('--jp-k', win.getComputedStyle(main).getPropertyValue('--jp-k'));
+          for (var k = 0; k < widths.length; k++) p.dest[k].style.width = widths[k] + 'px';
+        }
+        if (scrolling) {
+          line.parentNode.classList.remove('jp-row-center');
+          line.style.removeProperty('width');
+          line.classList.add('jp-line-scroll');
+          line.tabIndex = 0;
+          line.scrollLeft = main.scrollLeft;
+        } else {
+          line.style.width = width + 'px';
+          if (dx) line.style.transform = 'translateX(' + dx + 'px)';
+        }
+      });
+    }
+
+    // 所有声部共用一组小节宽度，不能逐对覆盖。排不下时保持独立排版，不缩小整首或增加横滑。
     function alignVoices(rows) {
-      pairs.forEach(function (pair) {
-        var hi = rows[pair.i - 1], lo = rows[pair.i];
-        pair.widths = null;
-        if (!hi || !lo || !hi.target || !lo.target || hi.avail !== lo.avail) return;
-        var widths = [], need = hi.width;
-        for (var j = 0; j < pair.upper.length; j++) {
-          var upperW = pair.upper[j].getBoundingClientRect().width;
-          var lowerW = pair.lower[j].getBoundingClientRect().width;
-          widths.push(Math.max(upperW, lowerW));
-          need += Math.max(0, lowerW - upperW);
+      groups.forEach(function (group) {
+        var hi = rows[group.start], voices = group.measures;
+        group.widths = null;
+        if (!hi || !hi.target) return;
+        var widths = [], need = hi.width, target = hi.target;
+        for (var j = 0; j < voices.length; j++) {
+          var r = rows[group.start + j];
+          if (!r || !r.target || r.avail !== hi.avail) return;
+          target = Math.max(target, r.target);
+          for (var k = 0; k < voices[j].length; k++) {
+            var width = voices[j][k].getBoundingClientRect().width;
+            if (j) need += Math.max(0, width - widths[k]);
+            widths[k] = j ? Math.max(width, widths[k]) : width;
+          }
         }
         // 只差几像素时，从小节线两旁等量收回间隙。不能靠压扁音符或牺牲字距来硬对齐。
         var gaps = hi.line.children.length - 1;
         var gap = parseFloat(win.getComputedStyle(hi.line).columnGap) || 0;
         var trim = gaps ? Math.max(0, need - hi.avail) / gaps : 0;
         if (need > hi.avail + 0.5 && (!gaps || gap - trim < Math.max(1, gap * 0.6))) return;
-        pair.gap = trim ? Math.max(0, gap - trim) + 'px' : '';
-        pair.widths = widths;
-        hi.target = lo.target = Math.min(hi.avail, Math.max(hi.target, lo.target, need));
+        group.gap = trim ? Math.max(0, gap - trim) + 'px' : '';
+        group.widths = widths;
+        group.target = Math.min(hi.avail, Math.max(target, need));
       });
-      pairs.forEach(function (pair) {
-        if (!pair.widths) return;
-        if (pair.gap) rows[pair.i - 1].line.style.columnGap = rows[pair.i].line.style.columnGap = pair.gap;
-        pair.widths.forEach(function (w, i) {
-          var a = pair.upper[i], b = pair.lower[i];
-          a.style.width = b.style.width = w + 'px';
-          b.style.flexGrow = a.style.getPropertyValue('--jp-notes');
+      groups.forEach(function (group) {
+        if (!group.widths) return;
+        group.measures.forEach(function (measures, j) {
+          rows[group.start + j].target = group.target;
+          if (group.gap) group.lines[j].style.columnGap = group.gap;
+          group.widths.forEach(function (width, k) {
+            measures[k].style.width = width + 'px';
+            if (j) measures[k].style.flexGrow = group.measures[0][k].style.getPropertyValue('--jp-notes');
+          });
         });
       });
     }
@@ -1275,12 +1391,12 @@
         if (r.width > w + 0.5) over.push(r);
       }
       for (i = 0; i < over.length; i++) over[i].line.style.setProperty('--jp-k', tightK);
-      pairs.forEach(function (pair) {
-        var hi = rows[pair.i - 1], lo = rows[pair.i];
-        if (hi && lo && (hi.width > hi.avail || lo.width > lo.avail)) {
-          hi.line.style.setProperty('--jp-k', tightK);
-          lo.line.style.setProperty('--jp-k', tightK);
-        }
+      groups.forEach(function (group) {
+        var tight = group.lines.some(function (line, j) {
+          var row = rows[group.start + j];
+          return row && row.width > row.avail + 0.5;
+        });
+        if (tight) group.lines.forEach(function (line) { line.style.setProperty('--jp-k', tightK); });
       });
 
       // 全曲统一字号，一轮只写一次。即使缩到下限也必须横滑的行，不再把其余行一起压到最小。
@@ -1312,7 +1428,7 @@
           r.target = Math.min(r.avail, widest * 1.28, r.width + r.line._jpCount * fs * 0.64);
         }
       });
-      if (pairs.length) alignVoices(rows);
+      if (groups.length) alignVoices(rows);
       var scrolling = false;
       rows.forEach(function (r) {
         if (r.width > r.avail + 0.5) {
@@ -1324,6 +1440,7 @@
           r.line.parentNode.classList.add('jp-row-center');
         }
       });
+      if (parts.length) alignParts(rows);
       if (scrolling && !scrollHint) {
         scrollHint = el('div', 'jp-scroll-hint', '较长的谱行可左右滑动');
         root.insertBefore(scrollHint, paras[0].el);
@@ -1343,14 +1460,19 @@
 
       // 批量复位后，谱行本身的实宽就是扣除左右页边和标签槽后的可用宽度。
       root.style.removeProperty('--jp-unit');
-      pairs.forEach(function (pair) {
-        lines[pair.i - 1].style.removeProperty('column-gap');
-        lines[pair.i].style.removeProperty('column-gap');
-        for (var j = 0; j < pair.upper.length; j++) {
-          pair.upper[j].style.removeProperty('width');
-          pair.lower[j].style.removeProperty('width');
-          pair.lower[j].style.removeProperty('flex-grow');
-        }
+      parts.forEach(function (p) {
+        p.line.style.removeProperty('transform');
+        p.line.style.removeProperty('column-gap');
+        for (var i = 0; i < p.dest.length; i++) p.dest[i].style.removeProperty('width');
+      });
+      groups.forEach(function (group) {
+        group.measures.forEach(function (measures, j) {
+          group.lines[j].style.removeProperty('column-gap');
+          for (var k = 0; k < measures.length; k++) {
+            measures[k].style.removeProperty('width');
+            if (j) measures[k].style.removeProperty('flex-grow');
+          }
+        });
       });
       for (var r = 0; r < lines.length; r++) {
         var ln = lines[r];
@@ -1413,7 +1535,16 @@
       if (opts.onLayout) opts.onLayout();
     }
 
-    function onLineScroll(e) { syncLineOverlay(e.target); }
+    function onLineScroll(e) {
+      var line = e.target;
+      syncLineOverlay(line);
+      if (!line.classList || !line.classList.contains('jp-line-scroll')) return;
+      parts.forEach(function (p) {
+        if (p.at || p.span || (line !== p.main && line !== p.line)) return;
+        var other = line === p.main ? p.line : p.main;
+        if (Math.abs(other.scrollLeft - line.scrollLeft) > 0.5) other.scrollLeft = line.scrollLeft;
+      });
+    }
     root.addEventListener('scroll', onLineScroll, true);
     if (win.ResizeObserver) {
       ro = new win.ResizeObserver(onResize);

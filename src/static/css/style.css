@@ -827,7 +827,8 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-load-error .jp-retry{background:var(--interactive-soft-bg);border-color:var(--interactive-soft-border);font-weight:600}
 /* 批注带按每一行的实际内容留在行内，跨段与段内的行距一致。只在两联之间分隔。 */
 .jp-sys{position:relative;display:block;font-size:var(--jp-unit,1em)}
-.jp-sys + .jp-sys,.jp-row + .jp-row{margin-top:var(--jp-gap)}
+.jp-sys + .jp-sys,.jp-row + .jp-row,.jp-response + .jp-row{margin-top:var(--jp-gap)}
+.jp-response{display:block;margin:.4em var(--jp-gutter) 0;text-align:center;color:var(--text-soft);font-size:max(.94em,13px);line-height:1.5;text-wrap:balance}
 .jp-sys + .jp-sys.jp-low-voice,.jp-row + .jp-row.jp-low-voice{margin-top:calc(var(--jp-gap) * .45)}
 .jp-sys + .jp-sys[data-verse]{padding-top:var(--jp-gap)}
 .jp-sys + .jp-sys[data-verse]::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--jp-rule)}
@@ -842,6 +843,11 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-line{--jp-k:.8;flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;column-gap:calc(.3em * var(--jp-k,1));padding-top:var(--jp-top)}
 .jp-line > *{flex-shrink:0}
 .jp-line.jp-paired{column-gap:.19em}
+.jp-line.jp-part{position:relative}
+.jp-line.jp-fill{font-size:.82em;color:var(--text-soft)}
+.jp-fill::before,.jp-fill::after{line-height:1.15}
+.jp-fill::before{content:'('}
+.jp-fill::after{content:')'}
 /* 左右对称留白使正文居中，标签与第一个歌词字保持间隙。 */
 .jp-sys.jp-has-gutter .jp-row{padding-right:var(--jp-gutter)}
 .jp-row-center{justify-content:center}

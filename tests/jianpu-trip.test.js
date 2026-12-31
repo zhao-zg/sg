@@ -65,10 +65,15 @@ test('孤立/不完整 trip 标记不生成括号（b/928）', () => {
   assert.deepEqual(spans, [[4, 6]]);
 });
 
-test('中心索引越界的 marks 直接忽略（q/234）', () => {
+test('中心索引越界的 marks 直接忽略', () => {
+  assert.deepEqual(tripGroups({ notes: [{ n: 1 }, { n: 2 }, { n: 3 }],
+    marks: [{ g: 'three', i: 0 }, { g: 'three', i: 2 }] }), []);
+});
+
+test('原谱补回行首漏音后，三连音括号覆盖前三个音（q/234）', () => {
   const data = loadSong('q/234');
-  assert.deepEqual(tripGroups(data.systems[6]), []);
-  assert.deepEqual(tripGroups(data.systems[9]), []);
+  assert.deepEqual(tripGroups(data.systems[6]), [[0, 2]]);
+  assert.deepEqual(tripGroups(data.systems[9]), [[0, 2]]);
 });
 
 test('全库一致性：蓝版 marks 中心与白版 trip 三连音分组一致（白版矢量转换已修正）', () => {

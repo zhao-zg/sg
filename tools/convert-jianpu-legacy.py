@@ -39,7 +39,7 @@ def load_templates(family):
         tpl[int(k)] = v / (np.linalg.norm(v) + 1e-6)
     return tpl
 
-def extract_pdf(path, tpl):
+def extract_pdf(path, tpl, *, with_positions=False):
     doc = pymupdf.open(path)
     systems = []
     for pno in range(len(doc)):
@@ -237,6 +237,8 @@ def extract_pdf(path, tpl):
                 d = base * (1.5 if dm[idx] else 1.0) + hd[idx] * 1.0
                 if idx in trip_set: d = d * 2.0 / 3.0
                 rec = {'n': g['num'], 'd': round(d, 3)}
+                if with_positions:  # 再识别歌词时用原页坐标对位，不改变既有原谱格式
+                    rec['cx'] = round(g['x'], 2)
                 if o: rec['o'] = o
                 if u: rec['u'] = u
                 if dm[idx]: rec['dot'] = 1
@@ -258,7 +260,41 @@ def extract_pdf(path, tpl):
             syls = [{'c': ch, 'i': i} for cx, ch, i in sraw]
             systems.append({'page': pno + 1, 'y': round(ly, 1),
                             'notes': notes, 'bars': bars, 'syls': syls})
+    doc.close()
     return systems
+
+
+def lyric_baselines(page, systems):
+    """旧白版没有可靠的 Unicode 映射，保留字框而不是把乱码当歌词。
+
+    一些页是 MingMedium/CID 字体，另一些整页转曲，每个汉字是一条复合路径。
+    返回每个谱行下方的文字基线；不假定第一行以后一定是下一节（可能是和弦）。
+    """
+    glyphs = []
+    for span in page.get_texttrace():
+        for uni, gid, (x, y), box in span['chars']:
+            w, h = box[2] - box[0], box[3] - box[1]
+            # 旧字库 520 是「十」；排除引号、括号、逗号等低编号字形。
+            if w >= 9 and h >= 7 and (CJK_RE.match(chr(uni)) or
+                    (uni == 0xfffd and (gid >= 600 or gid == 520))):
+                glyphs.append((x + w / 2, y - h * .37, gid))
+    for shape in page.get_drawings():
+        b = shape['rect']
+        # 单横的「一」也有独立字框。
+        if (9 <= b.width <= 23 and 6 <= b.height <= 23 and len(shape['items']) >= 5 or
+                9 < b.width < 21 and .5 < b.height < 2.2):
+            glyphs.append(((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, None))
+    for i, row in enumerate(systems):
+        y = row['y']
+        end = systems[i + 1]['y'] - 10 if i + 1 < len(systems) else y + 64
+        lines = []
+        for item in sorted(glyphs, key=lambda p: p[1]):
+            if not y + 11 < item[1] < end or item[0] < row['notes'][0]['cx'] - 10:
+                continue
+            if not lines or item[1] > lines[-1][0][1] + 5:
+                lines.append([])
+            lines[-1].append(item)
+        yield [sorted(line, key=lambda p: p[0]) for line in lines if len(line) > 1]
 
 def infer_time(systems):
     """按现有白版转换器同口径反推拍号并校验小节（返回 time, bad, sums）"""
