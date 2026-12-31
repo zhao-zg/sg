@@ -825,9 +825,8 @@
         var isCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform &&
                              window.Capacitor.isNativePlatform());
         var isAndroid = /Android/i.test(ua);
-        var isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
-        var isStandalone = (window.navigator.standalone === true) ||
-                           window.matchMedia('(display-mode: standalone)').matches;
+        var isStandalone = window.CX.isStandalonePWA ? window.CX.isStandalonePWA()
+            : navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 
         // ── 清理数据（所有页面）──────────────────────────
         var clearBtn = document.getElementById('clearDataBtn');
@@ -935,37 +934,12 @@
             }
         }
 
-        // ── 安装到桌面（PWA / iOS）────────────────────────
+        // 安装事件由首页提前捕获，面板重建时读取当前状态。
         var installBtn = document.getElementById('installBtn');
-        if (installBtn) {
-            if (isIOS && !isStandalone) {
-                // iOS：直接显示，点击给出操作指引
-                installBtn.style.display = 'inline-flex';
-                installBtn.addEventListener('click', function() {
-                    if (window.CX.installIOS) { window.CX.installIOS(); return; }
-                    if (statusEl) {
-                        statusEl.innerHTML = '请点击浏览器底部 <strong>分享按钮 ↑</strong>，然后选择 <strong>"添加到主屏幕"</strong>';
-                        statusEl.className = 'cache-status';
-                    }
-                });
-            } else {
-                // Chrome/Edge：等 beforeinstallprompt 后显示
-                window.addEventListener('beforeinstallprompt', function(e) {
-                    e.preventDefault();
-                    window._pwaInstallPrompt = e;
-                    installBtn.style.display = 'inline-flex';
-                });
-                installBtn.addEventListener('click', function() {
-                    if (window.CX.installPWA) { window.CX.installPWA(); return; }
-                    var p = window._pwaInstallPrompt;
-                    if (!p) return;
-                    window._pwaInstallPrompt = null;
-                    p.prompt();
-                    p.userChoice.then(function() { installBtn.style.display = 'none'; });
-                });
-            }
+        if (installBtn && window.CX.canInstallPWA && window.CX.canInstallPWA()) {
+            installBtn.style.display = 'inline-flex';
+            installBtn.addEventListener('click', window.CX.installPWA);
         }
-
     }
 
     // 清除数据对话框（所有页面共用）

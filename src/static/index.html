@@ -14,6 +14,60 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <script>
+    // 在 manifest 和动态脚本之前捕获；安装事件只能在用户手势中消费一次。
+    (function initPwaInstall(app) {
+        var installed = false, pending = null, prompting = false;
+        function mode(name) { return window.matchMedia && window.matchMedia('(display-mode: ' + name + ')').matches; }
+        app.isStandalonePWA = function() {
+            return navigator.standalone === true || mode('standalone') || mode('minimal-ui') ||
+                !!(mode('fullscreen') && !document.fullscreenElement && !document.webkitFullscreenElement);
+        };
+        app.canInstallPWA = function() {
+            var cap = window.Capacitor;
+            return !installed && !document.documentElement.classList.contains('cx-disguise') &&
+                !(cap && (cap.isNativePlatform ? cap.isNativePlatform() : cap.Plugins && cap.Plugins.App)) &&
+                window.location.protocol !== 'capacitor:' && !app.isStandalonePWA();
+        };
+        window.addEventListener('beforeinstallprompt', function(e) {
+            if (!app.canInstallPWA()) return;
+            e.preventDefault();
+            pending = e;
+        });
+        window.addEventListener('appinstalled', function() {
+            installed = true;
+            pending = null;
+            var btn = document.getElementById('installBtn');
+            if (btn) btn.style.display = 'none';
+        });
+        function guide() {
+            if (!app.canInstallPWA()) return;
+            var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                ((navigator.platform === 'MacIntel' || /Macintosh/.test(navigator.userAgent)) && navigator.maxTouchPoints > 1);
+            var msg = ios ? '请在 Safari 中点「分享」，选择「添加到主屏幕」，再点「添加」。'
+                : '请在浏览器菜单中选择「安装应用」或「添加到主屏幕」。若没有此选项，请检查是否已安装，或使用 Chrome、Edge 打开。';
+            if (!app.openDialog) return window.alert(msg);
+            var dlg = app.openDialog({
+                id: 'cxInstallGuide',
+                html: '<div class="cx-dialog"><div class="cx-dialog-title">发送桌面</div>' +
+                    '<div class="cx-dialog-desc">' + msg + '</div>' +
+                    '<div class="cx-dialog-actions"><button class="cx-dialog-cancel">知道了</button></div></div>'
+            });
+            if (dlg) dlg.mask.querySelector('button').addEventListener('click', dlg.close);
+        }
+        app.installPWA = function() {
+            if (prompting || !app.canInstallPWA()) return;
+            if (!pending) return guide();
+            var event = pending;
+            pending = null;
+            prompting = true;
+            function failed() { prompting = false; guide(); }
+            try {
+                Promise.all([event.prompt(), event.userChoice]).then(function() { prompting = false; }, failed);
+            } catch (err) { failed(); }
+        };
+    })(window.CX = window.CX || {});
+    </script>
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png">
@@ -543,7 +597,7 @@
             isIOS:/iPad|iPhone|iPod/.test(navigator.userAgent)&&!window.MSStream,
             isCapacitor:window.Capacitor!==undefined,
             isCapacitorScheme:window.location.protocol==='capacitor:'||window.location.hostname==='localhost',
-            isStandalone:window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches),
+            isStandalone:window.CX.isStandalonePWA(),
             get isInApp(){return this.isStandalone;},
             get isCapacitorApp(){return this.isCapacitor||this.isCapacitorScheme;}
         };
@@ -1390,14 +1444,6 @@
         if(typeof localforage!=='undefined')steps.push(localforage.clear().catch(function(){}));
         Promise.all(steps).then(goHome);
     }
-
-    // ── PWA 安装（供 theme-toggle.js 调用）──────────────────────────────
-    document.addEventListener('DOMContentLoaded',function(){
-        window.CX.installPWA=function(){
-            var p=window._pwaInstallPrompt;if(!p)return;
-            window._pwaInstallPrompt=null;p.prompt();
-        };
-    });
     </script>
 
     <!-- 使用统计：仅构建/远程配置开启时上报；异步且失败静默，不阻塞应用 -->
