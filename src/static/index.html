@@ -197,11 +197,12 @@
                 .jp-score.jp-anim-out{animation:jpFadeOut .16s ease both}
                 @keyframes jpFadeIn{from{opacity:0}to{opacity:1}}
                 @keyframes jpFadeOut{from{opacity:1}to{opacity:0}}
-                /* 长曲阅读辅助：右侧 2px 进度轨 + 回顶按钮 */
+                /* 长曲阅读辅助：只让进度轨浮在页边；回顶随顶栏显隐，避免盖住行末歌词。 */
                 .jp-progress{position:absolute;right:2px;top:12%;bottom:12%;width:2px;border-radius:1px;background:var(--border);pointer-events:none;z-index:6;opacity:.9}
                 .jp-progress i{display:block;width:100%;height:0%;border-radius:1px;background:var(--brand);transition:height .12s linear}
-                .jp-top-btn{position:absolute;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:7;width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--brand);font-size:17px;line-height:1;box-shadow:var(--shadow-md);cursor:pointer;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .18s,transform .18s;-webkit-tap-highlight-color:transparent}
-                .jp-top-btn.show{opacity:1;transform:none;pointer-events:auto}
+                .jp-top-btn{display:none;flex:0 0 44px;height:44px;margin:-6px 0;border-radius:10px;border:0;background:none;color:var(--brand);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .jp-top-btn.show{display:flex;align-items:center;justify-content:center}
+                .sg-viewer-bar:not(.visible) .jp-top-btn{visibility:hidden}
                 .jp-top-btn:active{background:var(--surface-alt)}
                 /* 简版加载骨架：3 行谱面占位（数字条 + 歌词条），避免白屏 */
                 .jp-skel{padding:26px 18px 10px;-webkit-user-select:none;user-select:none}

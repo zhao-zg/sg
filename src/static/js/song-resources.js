@@ -4709,7 +4709,7 @@ _buildExportZip(
 
   var _promptShown = {};
   // type: 'mp3' | 'pdf'（默认 'mp3'）
-  function promptDownload(bookLetter, type) {
+  function promptDownload(bookLetter, type, useScore) {
     var key = bookLetter + '-' + (type || 'mp3');
     if (_promptShown[key]) return;
     _promptShown[key] = true;
@@ -4722,14 +4722,21 @@ _buildExportZip(
       onClose: function () { _promptShown[key] = false; },
       html: '<div class="cx-dialog" style="max-width:320px;padding:20px 20px 16px">' +
         '<div style="font-size:15px;font-weight:600;margin-bottom:8px">📥 ' + bookName + ' ' + typeName + ' 未下载</div>' +
-        '<div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">此诗歌本的 ' + typeName + ' 尚未下载，<br>前往资源管理下载后可离线使用。</div>' +
-        '<div style="display:flex;gap:8px;justify-content:flex-end">' +
-          '<button id="sgResPromptCancel" class="action-btn">稍后</button>' +
-          '<button id="sgResPromptOk" class="action-btn primary">前往下载</button>' +
+        '<div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">' +
+          (useScore ? '这首诗歌有内置简谱，无需下载 PDF 即可查看。' :
+            '此诗歌本的 ' + typeName + ' 尚未下载，<br>前往资源管理下载后可离线使用。') + '</div>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">' +
+          (useScore ? '<button id="sgResUseScore" class="action-btn primary" style="min-height:44px">看简谱</button>' : '') +
+          '<button id="sgResPromptOk" class="action-btn' + (useScore ? '' : ' primary') + '" style="min-height:44px">前往下载</button>' +
+          '<button id="sgResPromptCancel" class="action-btn" style="min-height:44px">稍后</button>' +
         '</div>' +
       '</div>',
     });
     if (!dlg) return;
+    if (useScore) dlg.mask.querySelector('#sgResUseScore').addEventListener('click', function () {
+      dlg.close();
+      useScore();
+    });
     dlg.mask.querySelector('#sgResPromptCancel').addEventListener('click', function () {
       _promptShown[key] = false;
       dlg.close();

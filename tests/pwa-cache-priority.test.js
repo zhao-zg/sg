@@ -26,6 +26,7 @@ class MockResponse {
   }
   clone() { return new MockResponse(this._body, { status: this.status, type: this.type }); }
   text() { return Promise.resolve(this._body); }
+  async json() { return JSON.parse(this._body); }
 }
 
 class MockRequest {
@@ -146,5 +147,23 @@ test('全部缓存未命中时才回源网络', async () => {
 test('版本显示（注释占位符）已正确注入 APP_VERSION', () => {
   const src = fs.readFileSync(SW_SRC, 'utf8');
   assert.match(src, /const APP_VERSION = '\{\{APP_VERSION\}\}';/);
-  assert.match(src, /const prefer = \['cx-data-' \+ APP_VERSION, CACHE_NAME\];/);
+});
+
+test('离线简谱应优先读到热更后的逐联曲库，其次是当前数据桶，再到当前静态桶', async () => {
+  const book = ORIGIN + '/jianpu/c.json';
+  const index = ORIGIN + '/jianpu/index.json';
+  const sw = bootSW('0.7.0', {
+    'cx-data-0.6.5': { [book]: p('旧版单联'), [index]: p('旧索引') },
+    'cx-main-0.7.0': { [book]: p('当前静态谱'), [index]: p('当前索引') },
+    'cx-data-0.7.0': { [book]: p('当前数据谱') },
+    'hot-meta': { 'https://hot.local/meta': p(JSON.stringify({ app: 'sg', activeVersion: '0.7.1' })) },
+    'hot-sg-0.7.1': { [book]: p('六联完整谱') },
+  });
+  assert.equal(await (await sw.dispatchFetch(book)).text(), '六联完整谱');
+  assert.equal(await (await sw.dispatchFetch(index)).text(), '当前索引');
+  await sw.caches.delete('hot-sg-0.7.1');
+  assert.equal(await (await sw.dispatchFetch(book)).text(), '当前数据谱');
+  await sw.caches.delete('cx-data-0.7.0');
+  assert.equal(await (await sw.dispatchFetch(book)).text(), '当前静态谱');
+  assert.equal(sw.networkCalls.length, 0);
 });

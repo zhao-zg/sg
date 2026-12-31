@@ -2,6 +2,7 @@
 """pack-jianpu.py：verseTexts 清洗 / 按节合并 / 副歌拆分的回归测试
 运行：python -X utf8 tests/test_pack_jianpu_clean.py
 """
+import copy
 import importlib.util
 import json
 import unittest
@@ -121,6 +122,100 @@ class TestLyricsVerseTexts(unittest.TestCase):
         self.assertTrue(v1_txt.startswith('能否再爱你'))
 
 
+class TestStanzaLayout(unittest.TestCase):
+    @staticmethod
+    def words(rows):
+        return ''.join(y['c'] for row in rows for y in sorted(row.get('syls', []), key=lambda y: y['i']))
+
+    def test_独占行节号与正文副字(self):
+        raw = '一\n穿戴全副军装。\n副\n仍要站立\n二、都已全副武装\n注：另有唱法'
+        verses, choruses = PACK.split_verse_choruses(PACK.lyrics_verse_texts(raw))
+        self.assertEqual([v['text'] for v in verses], ['穿戴全副军装', '都已全副武装'])
+        self.assertEqual(choruses, ['仍要站立'])
+        self.assertEqual([v['chorus'] for v in verses], [0, 0])
+
+    def test_以印刷第二联作模板_保留拖音休止和低声部(self):
+        song = {'systems': [
+            {'notes': [{'n': n} for n in [3, 5, 0, 1]], 'slurs': [{'f': 0, 't': 1}],
+             'chords': [{'i': 0, 'c': 'C'}], 'syls': [{'i': 0, 'c': '颂'}, {'i': 3, 'c': '扬'}]},
+            {'notes': [{'n': 1}, {'n': 3}]},
+        ]}
+        indexed = PACK.lyrics_verse_texts('一、赞美\n二、颂扬\n三、欢唱')
+        origins = PACK.jianpu_stanzas.complete_stanzas('test', song, indexed, [])
+        self.assertEqual(origins, [0, 1] * 3)
+        rows = song['systems']
+        self.assertEqual(self.words(rows), '赞美颂扬欢唱')
+        self.assertEqual([r['verse'] for r in rows], [1, 1, 2, 2, 3, 3])
+        for row in rows[::2]:
+            self.assertEqual([y['i'] for y in row['syls']], [0, 3])
+            self.assertEqual(row['slurs'], [{'f': 0, 't': 1}])
+            self.assertEqual(row['chords'], [{'i': 0, 'c': 'C'}])
+        self.assertFalse(any(r.get('syls') or r.get('chords') for r in rows[1::2]))
+        self.assertIsNot(rows[0]['notes'], rows[2]['notes'])
+        before = copy.deepcopy(song)
+        PACK.jianpu_stanzas.complete_stanzas('test', song, indexed, [])
+        self.assertEqual(song, before, '再次处理已展开的谱面不能重复复制')
+
+    def test_异曲缺字或无锚点不臆造音位(self):
+        for printed, extra in [('不同', '欢唱'), ('颂扬', '来欢唱'), ('', '欢唱')]:
+            indexed = PACK.lyrics_verse_texts('一、颂扬\n二、' + extra)
+            song = {'systems': [{'notes': [{'n': 3}, {'n': 5}],
+                                 'syls': [{'c': c, 'i': i} for i, c in enumerate(printed)]}],
+                    'verseTexts': indexed}
+            before = copy.deepcopy(song)
+            self.assertIsNone(PACK.jianpu_stanzas.complete_stanzas('test', song, indexed, []))
+            self.assertEqual(song, before)
+
+    def test_第九联后按旋律恢复联号_不能误拆尾声(self):
+        for letter, stem, count, size in [('d', '152', 26, 2), ('b', '257', 16, 4)]:
+            rows = load_pack(letter, stem)['systems']
+            self.assertEqual([r['verse'] for r in rows], [v for v in range(1, count + 1) for _ in range(size)])
+            self.assertEqual(len(set(self.words(rows[i:i + size]) for i in range(0, len(rows), size))), count)
+        rows = [{'verse': min(i, 9), 'notes': [{'n': 1 if i < 10 else 5}]} for i in range(1, 11)]
+        PACK.repair_ninth_stanza(rows)
+        self.assertEqual(rows[-1]['verse'], 9)
+
+    def test_不同旋律的末联和复用谱同步保留(self):
+        a = load_pack('q', '209')['systems']
+        self.assertEqual([r['verse'] for r in a], [v for v in range(1, 6) for _ in range(4)])
+        self.assertEqual([len(self.words(a[i:i + 4])) for i in range(0, 20, 4)], [55, 54, 55, 55, 53])
+        self.assertEqual(PACK.pitch_seq(a[:4]), PACK.pitch_seq(a[12:16]))
+        self.assertNotEqual(PACK.pitch_seq(a[:4]), PACK.pitch_seq(a[-4:]))
+        self.assertEqual(self.words(a), self.words(load_pack('q', '-13')['systems']))
+        self.assertIn('上成为神但无分于神格', self.words(load_pack('q', '257')['systems']))
+
+    def test_副歌共行不覆盖主歌尾字_末联变词不丢(self):
+        r = load_pack('b', '466')['systems']
+        self.assertEqual([self.words(r[i:i + 6]).split('新的黎明')[0][-2:] for i in range(0, len(r), 6)],
+                         ['遁形', '荣华', '历史', '归神', '主前'])
+        self.assertEqual([i for i, row in enumerate(load_pack('b', '109')['systems']) if row.get('chorus')],
+                         [3, 10, 17])
+        q = load_pack('q', '263')
+        self.assertEqual([v['chorus'] for v in q['verseTexts']], [0, 0, 0, 1])
+        self.assertTrue(self.words(q['systems'][3:9]).startswith('你愿否选择'))
+        self.assertTrue(self.words(q['systems'][-6:]).startswith('主我今选择'))
+        self.assertEqual([r['verse'] for r in load_pack('q', '145')['systems'] if r.get('chorus')], [3, 5])
+
+    def test_全曲库歌词不能只剩首联且所有字位有效(self):
+        for letter in PACK.LETTER_MAP:
+            for stem, song in load_bundle(letter).items():
+                key = letter + '/' + stem
+                rows, cards = song['systems'], song.get('verseTexts', [])
+                labels = list(dict.fromkeys(row['verse'] for row in rows if 'verse' in row))
+                self.assertEqual(labels, list(range(1, len(labels) + 1)), key)
+                if any(row.get('syls') for row in rows):
+                    self.assertLessEqual(len(cards), max(len(labels), 1), key)
+                else:
+                    self.assertTrue(any(v['text'] for v in cards), key)
+                self.assertEqual(len(song['chordGen']['s']), len(rows), key)
+                for v in cards:
+                    if 'chorus' in v:
+                        self.assertTrue(0 <= v['chorus'] < len(song['choruses']), key)
+                for row in rows:
+                    for field in ('syls', 'chords', 'marks'):
+                        self.assertTrue(all(0 <= y['i'] < len(row['notes']) for y in row.get(field, [])), key)
+
+
 class TestAlignChordsFallback(unittest.TestCase):
     def _sys(self, seq, chords=None, octave=0):
         return {'notes': [{'n': n, 'o': octave} for n in seq],
@@ -177,10 +272,11 @@ class TestAlignChordsFallback(unittest.TestCase):
         pack_pitch = PACK.pitch_seq(PACK.slim_systems(pack, [4, 4]))
         white_pitch = PACK.pitch_seq(PACK.slim_systems(white, [4, 4]))
         blue_pitch = PACK.pitch_seq(PACK.slim_systems(blue, [4, 4]))
-        self.assertEqual(pack_pitch, white_pitch)
-        self.assertNotEqual(pack_pitch, blue_pitch)
-        # 白版 6 个系统均带和弦，歌词按白版 PDF 六行正确对应
-        self.assertEqual(len(pack['systems']), 6)
+        self.assertEqual(pack_pitch, white_pitch * 2)
+        self.assertNotEqual(white_pitch, blue_pitch)
+        # 两联分别使用白版的六个系统，不能借用同编号、不同曲的蓝版或索引歌词。
+        self.assertEqual([s['verse'] for s in pack['systems']], [1] * 6 + [2] * 6)
+        self.assertTrue(''.join(x['c'] for x in pack['systems'][6]['syls']).startswith('你这升天'))
         self.assertTrue(all(s.get('chords') for s in pack['systems']))
         self.assertEqual(''.join(x['c'] for x in pack['systems'][2]['syls']),
                          '内住同在亲爱无比时刻将你来供给')
@@ -207,15 +303,21 @@ class TestWhitePrimary(unittest.TestCase):
         j = load_pack('b', '421')
         wp = PACK.pitch_seq(PACK.slim_systems(w, [4, 4]))
         jp = PACK.pitch_seq([s for s in j['systems'] if s.get('notes')])
-        self.assertEqual(jp, wp)
+        # 第二联仅反复前 3 行，不能再唱一遍第一联的尾声。
+        self.assertEqual(jp, wp + PACK.pitch_seq(PACK.slim_systems(w, [4, 4])[:3]))
+        self.assertEqual([s['verse'] for s in j['systems']], [1] * 5 + [2] * 3)
         self.assertTrue(''.join(y['c'] for y in j['systems'][0]['syls'])
                         .startswith('我只有一个心志'))
 
     def test_白版和弦行漏识与双声部低声部无和弦(self):
-        # b/135：旧版按行号/窄带取和弦会漏第 2、3 行；修复后 6 行都有和弦
+        # b/135：第 2 行后接半行起唱的反复段；原 6 行与新增 2 行都要保留和弦。
         b135 = load_pack('b', '135')
         ss = [s for s in b135['systems'] if s.get('notes')]
-        self.assertEqual(len(ss), 6)
+        self.assertEqual(len(ss), 8)
+        white = json.loads((ROOT / 'resource' / 'jianpu-json' / '白版' / '补充本' / '135.json')
+                           .read_text(encoding='utf-8'))
+        melody = PACK.pitch_seq(PACK.slim_systems(white, [4, 4]))
+        self.assertEqual(PACK.pitch_seq(ss), melody[:27] + melody[2:24] + melody[27:])
         self.assertTrue(all(s.get('chords') for s in ss))
         self.assertEqual([c['c'] for c in ss[1]['chords']], ['G', 'Am', 'G', 'Am'])
         # b/815：白版双声部，低声部行不挂和弦/歌词，主旋律行都有和弦
