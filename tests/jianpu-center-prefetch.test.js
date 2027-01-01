@@ -71,14 +71,15 @@ test('短曲（内容不足一屏）：整页垂直居中 + 谱面行水平居�
   handle.destroy();
 });
 
-test('居中排版样式：谱行只以正文内容居中，序号/副标签留在行首并用对称留白抵消占位', () => {
+test('居中排版样式：联号和副标只占左侧窄槽，不重复占用右侧空间', () => {
   const css = fs.readFileSync(CSS_SRC, 'utf8');
   assert.match(css, /\.jp-line\{[^}]*justify-content:flex-start/);
-  // 居中：谱行内容 + 谱行整体居中（标签留在行首，右侧补等宽留白，正文轴心不被标签挤偏）
+  // 标签与谱行作为整体居中。
   assert.match(css, /\.jp-row-center\{justify-content:center\}/);
   assert.match(css, /\.jp-row-center \.jp-line\{flex:0 1 auto;justify-content:center\}/);
   assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-line-label\{width:var\(--jp-gutter\)\}/);
-  assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-row\{padding-right:var\(--jp-gutter\)\}/);
+  assert.doesNotMatch(css, /padding-right:var\(--jp-gutter\)/);
+  assert.match(css, /--jp-gutter:13px/);
   // 谱行固定原谱整行，不折行、不横滑。
   assert.match(css, /\.jp-line\{[^}]*flex-wrap:nowrap/);
   assert.doesNotMatch(css, /jp-line-scroll|jp-scroll-hint/);

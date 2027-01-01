@@ -86,6 +86,7 @@ test('先有独立副歌的诗歌，跳到第一联不应跳到开场副歌', ()
   const doc = renderSong(loadSong('b/317'));
   assert.equal(doc.querySelectorAll('.jp-label-fu').length, 4);
   assert.equal(doc.querySelectorAll('.jp-vt-fu-text').length, 3);
+  assert.equal(doc.querySelectorAll('.jp-vt-fu-text > .jp-vt-fu-label + .jp-vt-text').length, 3, '副标与歌词同行');
   assert.match(doc.querySelector('.jp-verse-select').options[1].textContent, /恶人和狂傲人/);
   assert.equal(doc.querySelector('.jp-vts-hd').getAttribute('aria-expanded'), 'false');
 });

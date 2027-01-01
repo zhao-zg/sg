@@ -1167,12 +1167,8 @@
       var shownChorus = {};
       var printedVerses = Object.keys(inline).map(function (v) { return lyricKey(inline[v]); });
       var addFu = function (chorusText) {
-        // 副 单独一行标签（与序号同样式）
-        var fuLabel = el('p', 'jp-vt jp-vt-fu-label');
-        fuLabel.appendChild(el('b', 'jp-vt-no', '\u526F'));
-        vtBody.appendChild(fuLabel);
-        // 副歌歌词缩进 + 左侧竖线（CSS）
         var fuText = el('p', 'jp-vt jp-vt-fu-text');
+        fuText.appendChild(el('b', 'jp-vt-no jp-vt-fu-label', '\u526F'));
         fuText.appendChild(el('span', 'jp-vt-text', chorusText));
         vtBody.appendChild(fuText);
       };
