@@ -842,7 +842,9 @@
       progress: true,
       noMaskDismiss: true,
       onClose: function () {
-        if (!finished && typeof cancelCb === 'function') cancelCb();
+        if (finished) return;
+        finished = true;
+        if (typeof cancelCb === 'function') cancelCb();
       }
     }, prefix);
     var barEl = overlay.mask.querySelector('#hotProgressBar');
@@ -866,6 +868,7 @@
       setCancellable: function (enabled) { if (cancelEl) cancelEl.disabled = !enabled; },
       onCancel: function (cb) { cancelCb = cb; },
       close: function () {
+        if (finished) return;
         finished = true;
         overlay.close();
       }
@@ -2219,7 +2222,7 @@
     if (typeof meta.size !== 'number' || !isFinite(meta.size) || meta.size <= 0) throw new Error('dev-apk.json size 无效');
     if (typeof meta.sha256 !== 'string' || !/^[0-9a-fA-F]{64}$/.test(meta.sha256)) throw new Error('dev-apk.json sha256 无效');
     if (meta.file !== undefined && meta.file !== null) {
-      if (typeof meta.file !== 'string' || !/\.apk$/i.test(meta.file)) throw new Error('dev-apk.json file 无效');
+      if (typeof meta.file !== 'string' || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.apk$/i.test(meta.file)) throw new Error('dev-apk.json file 无效');
     }
     return meta;
   }
@@ -2238,6 +2241,7 @@
         var json = null;
         try { json = JSON.parse(text); } catch (e) { throw new Error('dev-apk.json 解析失败'); }
         validateDevApkMeta(json);
+        if (json.file && json.file !== cfg.apkName) throw new Error('dev-apk.json 与配置的安装包文件名不匹配');
         return { meta: json, url: raw };
       } catch (e) {
         if (isCancelError(e)) throw e;
@@ -2467,6 +2471,15 @@
         zone.className = 'hot-dev-zone';
         zone.setAttribute('data-hot-dev-zone', '');
         zone.innerHTML = devZoneHtml();
+        // 检查结果会重新挂载弹框，在此之前只允许隐藏开发选项。
+        if (root.getAttribute('data-hot-checking') === '1') {
+          zone.querySelector('.hot-dev-head').textContent += ' · 检查更新完成后可用';
+          var buttons = zone.querySelectorAll('[data-dev]:not([data-dev="hide"])');
+          for (var i = 0; i < buttons.length; i++) {
+            buttons[i].disabled = true;
+            buttons[i].style.opacity = '0.5';
+          }
+        }
         root.appendChild(zone);
       } catch (e) { return; }
       zone.addEventListener('click', function (e) {
@@ -2519,7 +2532,7 @@
   }
 
   function beginDevTask(fn) {
-    if (currentOperation) return Promise.resolve({ status: 'busy' });
+    if (currentOperation || devFlowDepth > 0) return Promise.resolve({ status: 'busy' });
     if (activeTask) {
       var pending = activeTask;
       return Promise.resolve(pending).catch(function () {}).then(function () {
@@ -2691,14 +2704,23 @@
     var cfg = devChannelConfig();
     if (!cfg || !cfg.apkName) return devErrorDialog('开发通道未配置', new Error('缺少安装包地址配置'));
     var fetched = null;
+    var cancelled = false;
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     try {
       var overlay = (typeof document !== 'undefined') ? showProgressOverlay('检查开发版安装包', '正在获取安装包信息…') : null;
+      if (overlay) overlay.onCancel(function () {
+        cancelled = true;
+        if (ctrl) ctrl.abort();
+        overlay.close();
+      });
       try {
-        fetched = await fetchDevApkMeta(null);
+        fetched = await fetchDevApkMeta(ctrl ? ctrl.signal : null);
+        if (cancelled) return { status: 'cancelled' };
       } finally {
-        if (overlay) { try { overlay.close(); } catch (e) {} }
+        if (overlay && !cancelled) overlay.close();
       }
     } catch (e) {
+      if (cancelled || isCancelError(e)) return { status: 'cancelled' };
       var em = e && e.message ? e.message : String(e);
       if (/HTTP 404/.test(em)) {
         await showActionDialog({
@@ -2748,11 +2770,14 @@
     var AU = global.AppUpdate;
     var mirrors = (cfg.mirrors || []).slice();
     if (AU && typeof AU.downloadDevApk === 'function') {
-      try { AU.downloadDevApk(meta, { mirrors: mirrors, url: cfg.apkUrl }); } catch (e) { return devErrorDialog('下载开发版安装包失败', e); }
-      return { status: 'started', version: meta.version, meta: meta };
+      try {
+        var result = await AU.downloadDevApk(meta, { mirrors: mirrors, url: cfg.apkUrl });
+        if (result && result.status && result.status !== 'done') return result;
+        return { status: result && result.status || 'started', version: meta.version, meta: meta };
+      } catch (e) { return devErrorDialog('下载开发版安装包失败', e); }
     }
     if (AU && typeof AU.downloadApkWithUI === 'function') {
-      AU.downloadApkWithUI(cfg.apkUrl, meta.size, { dev: true, mirrors: mirrors, expectedSha256: meta.sha256, filename: meta.file || cfg.apkName });
+      await AU.downloadApkWithUI(cfg.apkUrl, meta.size, { dev: true, mirrors: mirrors, expectedSha256: meta.sha256, filename: meta.file || cfg.apkName });
       return { status: 'started', version: meta.version, meta: meta };
     }
     if (typeof global.open === 'function') {
@@ -2794,6 +2819,20 @@
       var baseUrls = getBaseUrls();
       if (!baseUrls.length) throw new Error('没有可用的正式站点地址');
       var fetched = await fetchRelease(baseUrls, null);
+      // 恢复允许同基线降低 Web 版本，但不能绕过原生安装包兼容性检查。
+      if (isNativePlatform()) {
+        var rel = fetched.release;
+        var localBase = state && (state.baseLine || baseLineOf(state.baseVersion));
+        if (!localBase || localBase !== rel.baseLine || localBase !== baseLineOf(rel.version) || isBelowMinBase(state, rel)) {
+          await showActionDialog({
+            title: '当前安装包无法恢复此正式版',
+            desc: '当前安装包基线：' + (localBase || '未知') + '，正式版基线：' + rel.baseLine +
+              (rel.minBase ? '，最低要求：' + rel.minBase : '') + '。请先安装兼容的正式版安装包。',
+            confirmText: '知道了', confirmValue: 'ok', cancelValue: 'ok'
+          });
+          return { status: 'base-mismatch', release: rel };
+        }
+      }
       var res = await reapplyUpdate(fetched.base, fetched.release, state || {}, {
         skipConfirm: true,
         progressTitle: '正在恢复正式版 v' + fetched.release.version
@@ -3127,20 +3166,24 @@
           if (vmeta && typeof vmeta.apk_size === 'number' && vmeta.apk_size > 0) {
             sizeLine = '\n安装包大小：' + formatBytes(vmeta.apk_size);
           }
+          // 「当前版本」必须取用户实际在跑的版本（热更版本），不能只取安装包版本：
+          // 0.8.6 = 安装包 0.8.0 + 第 6 次热更，若只显示 0.8.0，包更到 0.9.0 时会让人以为版本先退回去了
+          var runVersion = state.activeVersion || state.baseVersion || BUILD_VERSION;
+          var runBaseLine = state.baseLine || baseLineOf(runVersion) || BASE_LINE;
           var baseChoice = await askResult({
             title: nativeBase ? '需要更新安装包' : '需要更新应用',
             desc: nativeBase
-              ? ('发现新版本 v' + remoteVersion + '，需要先更新 App 安装包。\n当前安装包：' + (state.baseLine || BASE_LINE) +
-                '，新版本要求：' + requiredBase + '。' + sizeLine)
-              : ('发现新版本 v' + remoteVersion + '，当前基础版本过旧，需要先更新应用。\n当前基础版本：' + (state.baseLine || BASE_LINE) +
-                '，新版本要求：' + requiredBase + '。' + sizeLine),
+              ? ('发现新版本 v' + remoteVersion + '，需要先更新 App 安装包。\n当前版本：v' + runVersion + '（安装包 ' + runBaseLine +
+                '），新版本要求：' + requiredBase + '。' + sizeLine)
+              : ('发现新版本 v' + remoteVersion + '，当前基础版本过旧，需要先更新应用。\n当前版本：v' + runVersion + '（基础版本 ' + runBaseLine +
+                '），新版本要求：' + requiredBase + '。' + sizeLine),
             cancelText: '稍后',
             confirmText: '去更新',
             confirmValue: 'update',
             cancelValue: 'later',
             changelog: {
               load: loadChangelog,
-              current: state.baseVersion || BUILD_VERSION,
+              current: runVersion,
               latest: release.version,
               inline: 'between'
             }

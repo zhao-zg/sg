@@ -76,6 +76,7 @@ mask.addEventListener('click', function(e) {
 | 经文弹框 | `scripture-popup.js` | 低层 API（自有结构） |
 | App 更新对话框 | `app-update.js` | 低层 API（自有结构） |
 | APK 更新对话框 | `app-update.js` | 低层 API（自有结构） |
+| 开发版安装包下载进度 | `app-update.js` | ✅（`devApkProgress`，支持取消） |
 | 资源管理对话框 | `resource-pack.js` | ✅ |
 | 数据与同步（WebDAV） | `shared/sync/index.js` | ✅（`stmn-sync-mask`） |
 | 局域网同步 | `shared/sync/lan-sync-panel.js` | 全屏页面，接入 `CX.backStack` |

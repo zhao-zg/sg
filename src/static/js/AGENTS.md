@@ -119,6 +119,7 @@ mask.addEventListener('click', function(e) {
 | Theme/settings panel | `theme-toggle.js` | Low-level (panel shape) |
 | App update dialog | `app-update.js` | Low-level |
 | APK update dialog | `app-update.js` | Low-level |
+| 开发版安装包下载进度 | `app-update.js` | ✅（`devApkProgress`，支持取消） |
 | Resource manager | `resource-pack.js` → `song-resources.js` | ✅ |
 | 数据与同步（WebDAV） | `sync-adapter.js` → `shared/sync/index.js` | ✅（`stmn-sync-mask`） |
 | 局域网同步 | `shared/sync/lan-sync-panel.js` | 全屏页面，接入 `CX.backStack` |
