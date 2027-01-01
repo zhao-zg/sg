@@ -2,6 +2,8 @@
 
 ## OVERVIEW
 
+普通分支推送不发布。开发版仅通过 `dev-build.bat` 或手动运行 `dev-build.yml` 发布（`web` 热更、`apk` 安装包、`both` 两者）。正式版仅通过 `release.bat` 推送版本标签，签名 APK 发布成功后再部署同一提交的站点与热更。
+
 CI/CD 工作流、GitHub Copilot 代码规范指令、项目技能库、发布流程文档。
 
 ## STRUCTURE
@@ -9,7 +11,7 @@ CI/CD 工作流、GitHub Copilot 代码规范指令、项目技能库、发布�
 ```
 .github/
 ├── workflows/
-│   ├── deploy.yml                    # master 推送 → Cloudflare Pages + GitHub Pages
+│   ├── deploy.yml                    # 正式 Release 成功 → Cloudflare Pages + GitHub Pages
 │   └── android-release-offline.yml  # Tag 推送 → 混淆 → APK 构建 → Release
 ├── instructions/
 │   ├── js-modules.instructions.md   # 应用于 src/static/js/**/*.js
@@ -23,7 +25,7 @@ CI/CD 工作流、GitHub Copilot 代码规范指令、项目技能库、发布�
 ## WORKFLOWS
 
 ### deploy.yml
-- **触发**：`master` 分支推送（仅 `src/static/**`, `src/templates/**`, `main.py`, `tools/`, `resource/**` 变更时）或 `workflow_dispatch`
+- **触发**：仅由正式标签工作流通过 `workflow_call` 调用
 - **步骤**：`python main.py` → 从 Release 下载最新 APK → 部署到 Cloudflare Pages + GitHub Pages
 - **注意**：部署后 `output/version.json` 会包含 APK 文件名和大小信息
 

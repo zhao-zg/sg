@@ -16,6 +16,8 @@ AIGC:
 
 ## OVERVIEW
 
+普通分支推送不发布。开发版仅通过 `dev-build.bat` 或手动运行 `dev-build.yml` 发布（`web` 热更、`apk` 安装包、`both` 两者）。正式版仅通过 `release.bat` 推送版本标签，签名 APK 发布成功后再部署同一提交的站点与热更。
+
 PWA + Android (Capacitor) offline app for Chinese Christian hymns. Python build script (`main.py`) assembles a vanilla-JS static web app from `src/static/` into `output/`, deployed to Cloudflare Pages; the same `output/` is Capacitor's `webDir` for Android APK packaging.
 
 ## STRUCTURE
@@ -100,8 +102,8 @@ npm run android:build     # sync + gradlew assembleRelease
 ## DEPLOYMENT
 
 ```
-Local: python main.py → git push → GitHub Actions triggers deploy.yml
-Release: .\release.bat（按提示选择 1 热更 / 2 包更 / 3 不改版本号，1/2 自动调用 scripts/bump_version.py 递增版本）→ 分支推送由 deploy.yml 发布站点热更，tag 由 Actions 构建同名签名 APK
+Local: python main.py → git push（仅同步代码）
+Release: .\release.bat（按提示选择 1 热更 / 2 包更 / 3 不改版本号，1/2 自动调用 scripts/bump_version.py 递增版本）→ tag 触发签名 APK 发布，随后调用 deploy.yml 发布站点热更
 ```
 
 **`app-update.js` and `theme-toggle.js` are obfuscated by `main.py`** (via `javascript-obfuscator`) — only when `node_modules/.bin/javascript-obfuscator` is installed.

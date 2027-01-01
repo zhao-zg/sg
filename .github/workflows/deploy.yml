@@ -1,26 +1,8 @@
 name: 构建并部署到 Cloudflare Pages 和 GitHub Pages
 
 on:
-  push:
-    branches:
-      - master
-    paths:
-      - 'src/static/**'
-      - 'src/templates/**'
-      - 'src/boot/**'
-      - 'scripts/**'
-      - 'main.py'
-      - 'generate_version.py'
-      - 'sponsor_schedule.py'
-      - 'config.yaml'
-      - 'functions/**'
-      - 'tools/scan-songs.js'
-      - 'tools/merge-hymn-info.js'
-      - 'package.json'
-      - 'changelog.json'
-      - '.github/workflows/deploy.yml'
-      # - 'resource/**'  # sg-resource 已禁用自动部署，需本地手动发布
-  workflow_dispatch:
+  # 仅供正式 Release 成功后调用，检出同一标签提交。
+  workflow_call:
 
 # ── 全局配置 ──────────────────────────────────────────────────────────────────
 # 多账户部署说明：
@@ -109,7 +91,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "🔍 从 GitHub Release 获取最新 APK..."
-          RELEASE_INFO=$(gh api repos/zhao-zg/sg/releases/latest 2>/dev/null || echo "{}")
+          RELEASE_INFO=$(gh api repos/zhao-zg/sg/releases/tags/${GITHUB_REF_NAME} 2>/dev/null || echo "{}")
           if [ "$RELEASE_INFO" = "{}" ]; then
             echo "ℹ️ 没有找到 Release"
             exit 0
@@ -238,7 +220,7 @@ jobs:
           path: output/
 
       - name: 部署到 GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./output
