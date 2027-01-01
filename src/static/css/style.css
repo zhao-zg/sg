@@ -809,10 +809,12 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-head{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.18em .55em;font-size:.8em;color:var(--text-muted);letter-spacing:.035em;font-weight:500;margin:0 0 1.1em;line-height:1.5;text-align:center}
 .jp-meter{display:inline-flex;align-items:center;gap:.45em;white-space:nowrap}
 .jp-head-sep{display:inline-block;width:.24em;height:.24em;border-radius:50%;background:var(--jp-rule);flex:0 0 auto}
-.jp-head .jp-chord-note{display:inline-flex;align-items:center;margin:0;padding:.42em .95em;border-radius:999px;font:inherit;font-size:.98em;font-weight:600;letter-spacing:.04em;line-height:1.2;background:var(--interactive-soft-bg);color:var(--brand);border:1px solid var(--interactive-soft-border);cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
+/* 保留 44px 触控区，只收紧可见的胶囊；长指法说明换行时背景随文字增高。 */
+.jp-head .jp-chord-note{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:13px .65em;border:0;border-radius:999px;font:inherit;font-size:clamp(12px,.9em,13px);font-weight:500;letter-spacing:normal;line-height:1.35;background:none;color:var(--brand);cursor:pointer;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
+.jp-head .jp-chord-note::before{content:'';position:absolute;inset:8px 0;z-index:-1;border-radius:inherit;background:var(--interactive-soft-bg);border:1px solid var(--interactive-soft-border)}
 .jp-head .jp-chord-note:active{opacity:.75}
 .jp-head .jp-chord-note.jp-capo{color:var(--brand)}
-.jp-head .jp-chord-note.jp-chord-gen{border-style:dashed}
+.jp-head .jp-chord-note.jp-chord-gen::before{border-style:dashed}
 .jp-head .jp-chord-note,.jp-jump,.jp-lyrics-jump{min-height:44px;box-sizing:border-box}
 .jp-jump,.jp-lyrics-jump{position:relative;display:inline-flex;align-items:center;gap:.45em;border:0;background:none;padding:0 .5em;cursor:pointer;color:var(--brand);font:inherit;font-weight:600;letter-spacing:normal;white-space:nowrap}
 .jp-jump::after{content:"";width:.43em;height:.43em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
@@ -820,7 +822,7 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-jump:focus-within{outline:2px solid var(--brand);outline-offset:1px;border-radius:8px}
 @media(max-width:389px){
     .jp-head{column-gap:.45em;font-size:min(.8em,14px);letter-spacing:normal}
-    .jp-head .jp-chord-note{padding-inline:.65em;letter-spacing:normal}
+    .jp-head .jp-chord-note{padding-inline:.5em}
     .jp-jump,.jp-lyrics-jump{padding-inline:.25em}
 }
 .jp-load-error{padding:20vh 16px 20px;text-align:center;color:var(--text-soft)}
