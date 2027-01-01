@@ -12,10 +12,11 @@ const ROOT = path.join(__dirname, '..');
 const RENDERER = path.join(ROOT, 'src', 'static', 'js', 'jianpu-renderer.js');
 const DATA_DIR = path.join(ROOT, 'src', 'static', 'jianpu');
 
-function renderSong(data) {
+function renderSong(data, setup) {
   const dom = new JSDOM('<!doctype html><html><body><div id="host" style="width:420px"></div></body></html>',
     { runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window;
+  if (setup) setup(win);
   win.eval(fs.readFileSync(RENDERER, 'utf8'));
   win.CXJianpu.render(win.document.getElementById('host'), data, { chordMode: 'full' });
   return win.document;
@@ -82,6 +83,33 @@ test('每联先唱副歌时保留两种标签，跳联菜单按各联主歌区�
   assert.equal(doc.querySelector('.jp-jump').firstChild.textContent, '3 联');
   assert.equal(doc.querySelector('.jp-verse-select').getAttribute('aria-label'), '共 3 联，跳转到指定联');
   song.verseTexts.forEach((v, i) => assert.ok(choices[i + 1].textContent.includes(v.text.slice(0, 6))));
+});
+
+test('应用选联面板展示主歌开头，键盘可定位、退出及再次选择', () => {
+  const song = loadSong('b/614');
+  const doc = renderSong(song, win => {
+    win.CX = { openDialog(opts) {
+      const mask = win.document.createElement('div');
+      mask.innerHTML = opts.html;
+      win.document.body.appendChild(mask);
+      return { mask, close() { mask.remove(); opts.onClose(); } };
+    } };
+  });
+  const jump = doc.querySelector('button.jp-jump');
+  const key = value => doc.activeElement.dispatchEvent(new doc.defaultView.KeyboardEvent('keydown', { key: value, bubbles: true }));
+  jump.click();
+  assert.equal(jump.getAttribute('aria-expanded'), 'true');
+  const rows = doc.querySelectorAll('.jp-verse-option');
+  assert.equal(rows.length, 3);
+  song.verseTexts.forEach((v, i) => assert.ok(rows[i].textContent.includes(v.text.slice(0, 6))));
+  key('End');
+  assert.equal(doc.activeElement, rows[2]);
+  key('Escape');
+  assert.equal(doc.activeElement, jump);
+  jump.click();
+  doc.querySelector('.jp-verse-option').click();
+  assert.equal(doc.querySelector('.jp-verse-sheet'), null);
+  assert.equal(jump.getAttribute('aria-expanded'), 'false');
 });
 
 test('先有独立副歌的诗歌，跳到第一联不应跳到开场副歌', () => {

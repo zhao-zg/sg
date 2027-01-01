@@ -591,55 +591,55 @@
             <div class="theme-section">
                 <div class="theme-section-title">阅读模式</div>
                 <div class="theme-options">
-                    <div class="theme-option" data-theme="warm" onclick="setTheme('warm')">
-                        <div class="theme-preview warm"></div>
-                        <div class="theme-option-content">
-                            <div class="theme-radio"></div>
-                            <div class="theme-label">暖色</div>
-                        </div>
-                    </div>
-                    <div class="theme-option" data-theme="cool" onclick="setTheme('cool')">
-                        <div class="theme-preview cool"></div>
-                        <div class="theme-option-content">
-                            <div class="theme-radio"></div>
-                            <div class="theme-label">冷色</div>
-                        </div>
-                    </div>
-                    <div class="theme-option" data-theme="dark" onclick="setTheme('dark')">
-                        <div class="theme-preview dark"></div>
-                        <div class="theme-option-content">
-                            <div class="theme-radio"></div>
-                            <div class="theme-label">夜间</div>
-                        </div>
-                    </div>
+                    <button class="theme-option" data-theme="warm" onclick="setTheme('warm')">
+                        <span class="theme-preview warm"></span>
+                        <span class="theme-option-content">
+                            <span class="theme-radio"></span>
+                            <span class="theme-label">暖色</span>
+                        </span>
+                    </button>
+                    <button class="theme-option" data-theme="cool" onclick="setTheme('cool')">
+                        <span class="theme-preview cool"></span>
+                        <span class="theme-option-content">
+                            <span class="theme-radio"></span>
+                            <span class="theme-label">冷色</span>
+                        </span>
+                    </button>
+                    <button class="theme-option" data-theme="dark" onclick="setTheme('dark')">
+                        <span class="theme-preview dark"></span>
+                        <span class="theme-option-content">
+                            <span class="theme-radio"></span>
+                            <span class="theme-label">夜间</span>
+                        </span>
+                    </button>
                 </div>
             </div>
             <div class="theme-section" id="settingsActionsSection" style="display:none">
-                <div class="theme-section-title">操作</div>
+                <div class="theme-section-title">常用功能</div>
                 <div class="actions-grid">
                     <button class="action-btn" id="installBtn" style="display:none">
-                        <span class="cache-icon">📲</span><span class="cache-text">发送桌面</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 13v7h16v-7M12 3v12m-5-5 5 5 5-5"/></svg><span class="cache-text">添加到桌面</span>
                     </button>
                     <button class="action-btn" id="androidApkBtn" style="display:none">
-                        <span class="cache-icon">📱</span><span class="cache-text">安卓APK</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h12v18H6zM11 18h2"/></svg><span class="cache-text">安卓APK</span>
                     </button>
                     <button class="action-btn danger" id="clearDataBtn" style="display:none">
-                        <span class="cache-icon">🧹</span><span class="cache-text">清理数据</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span class="cache-text">清理数据</span>
                     </button>
                     <button class="action-btn" id="checkUpdateBtn" style="display:none">
-                        <span class="cache-icon">🔄</span><span class="cache-text">检查更新</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M20 10a8 8 0 1 0-1 6m1-12v6h-6"/></svg><span class="cache-text">检查更新</span>
                     </button>
                     <button class="action-btn sponsor" id="sponsorBtn" style="display:none">
-                        <span class="cache-icon">❤️</span><span class="cache-text">顾念微工</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21 4 13C-2 6 6 0 12 7c6-7 14-1 8 6Z"/></svg><span class="cache-text">顾念微工</span>
                     </button>
                     <button class="action-btn feedback" id="feedbackBtn">
-                        <span class="cache-icon">💬</span><span class="cache-text">问题反馈</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v13H9l-6 4zM7 9h10M7 13h6"/></svg><span class="cache-text">问题反馈</span>
                     </button>
                     <button class="action-btn" id="resourceMgrBtn">
-                        <span class="cache-icon">📦</span><span class="cache-text">资源管理</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7l9-4 9 4v11l-9 4-9-4zM3 7l9 4 9-4M12 11v11"/></svg><span class="cache-text">资源管理</span>
                     </button>
                     <button class="action-btn" id="dataSyncBtn" style="min-height:44px">
-                        <span class="cache-icon">🔁</span><span class="cache-text">数据与同步</span>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg><span class="cache-text">数据与同步</span>
                     </button>
                 </div>
                 <div class="cache-status" id="actionStatus"></div>
@@ -943,7 +943,7 @@
     }
 
     // 清除数据对话框（所有页面共用）
-    // 两个方向：remote — 远程下载的诗歌资源（PDF/MP3 离线包，IDB sg-resources）
+    // 两个方向：remote — 删除离线资源（PDF/MP3 离线包，IDB sg-resources）
     //           memory — 安装与记忆（本地设置/搜索缓存/高亮等，回到出厂态）
     // onConfirm(selected) selected = 'remote' | 'memory'
     function showClearDialog(onConfirm) {
@@ -953,26 +953,26 @@
             html: [
                 '<div class="cx-dialog">',
                 '  <div class="cx-dialog-title">清除数据</div>',
-                '  <div class="cx-dialog-desc">请选择要清除的方向：</div>',
+                '  <div class="cx-dialog-desc">选择一项清除，操作无法撤销。</div>',
                 '  <div class="cx-dialog-opts">',
-                '    <div class="cx-dialog-opt" data-value="memory">',
-                '      <span class="cx-dialog-opt-icon">⚙️</span>',
+                '    <button class="cx-dialog-opt" aria-pressed="false" data-value="memory">',
+                '      <span class="cx-dialog-opt-icon" aria-hidden="true"></span>',
                 '      <span class="cx-dialog-opt-body">',
-                '        <span class="cx-dialog-opt-title">安装与记忆设定</span>',
-                '        <span class="cx-dialog-opt-sub">清除本地缓存、搜索记录与设置，回到首次安装状态。</span>',
+                '        <span class="cx-dialog-opt-title">重置本机数据</span>',
+                '        <span class="cx-dialog-opt-sub">清除本地缓存、搜索记录、设置和本机同步副本。</span>',
                 '      </span>',
-                '    </div>',
-                '    <div class="cx-dialog-opt" data-value="remote">',
-                '      <span class="cx-dialog-opt-icon">📦</span>',
+                '    </button>',
+                '    <button class="cx-dialog-opt" aria-pressed="false" data-value="remote">',
+                '      <span class="cx-dialog-opt-icon" aria-hidden="true"></span>',
                 '      <span class="cx-dialog-opt-body">',
-                '        <span class="cx-dialog-opt-title">远程下载的诗歌资源</span>',
+                '        <span class="cx-dialog-opt-title">删除离线资源</span>',
                 '        <span class="cx-dialog-opt-sub">删除已下载的 PDF / MP3 等离线资源包，需重新下载。</span>',
                 '      </span>',
-                '    </div>',
+                '    </button>',
                 '  </div>',
                 '  <div class="cx-dialog-actions">',
                 '    <button class="cx-dialog-cancel" data-action="cancel">取消</button>',
-                '    <button class="cx-dialog-confirm" data-action="confirm">确定清除</button>',
+                '    <button class="cx-dialog-confirm" data-action="confirm" disabled>确定清除</button>',
                 '  </div>',
                 '</div>'
             ].join('')
@@ -991,8 +991,10 @@
                 var val = opt.getAttribute('data-value');
                 if (val) {
                     selected = val;
+                    dlg.mask.querySelector('.cx-dialog-confirm').disabled = false;
                     var opts = dlg.mask.querySelectorAll('.cx-dialog-opt');
                     for (var i = 0; i < opts.length; i++) {
+                        opts[i].setAttribute('aria-pressed', String(opts[i].getAttribute('data-value') === val));
                         if (opts[i].getAttribute('data-value') === val) {
                             opts[i].className = 'cx-dialog-opt selected';
                         } else {
@@ -1164,13 +1166,13 @@
             html: [
                 '<div class="cx-feedback-box">',
                 '  <div class="cx-feedback-header">',
-                '    <div class="cx-feedback-title">💬 反馈问题</div>',
-                '    <button class="cx-feedback-close" id="cxFeedbackClose">×</button>',
+                '    <div class="cx-feedback-title">问题反馈</div>',
+                '    <button class="cx-feedback-close" id="cxFeedbackClose" aria-label="关闭">×</button>',
                 '  </div>',
                 '  <div class="cx-feedback-body">',
-                '    <textarea class="cx-feedback-textarea" id="cxFeedbackText" maxlength="' + MAX_LEN + '" placeholder="请描述您遇到的问题或建议…"></textarea>',
+                '    <textarea class="cx-feedback-textarea" id="cxFeedbackText" aria-label="问题或建议" maxlength="' + MAX_LEN + '" placeholder="请描述您遇到的问题或建议…"></textarea>',
                 '    <div class="cx-feedback-count" id="cxFeedbackCount">0/' + MAX_LEN + '</div>',
-                '    <div class="cx-feedback-tip">⚠️ 请先确认已是最新版本，部分问题在新版中已修复。</div>',
+                '    <div class="cx-feedback-tip">请先检查更新，部分问题可能已在新版修复。</div>',
                 '    <div class="cx-feedback-status" id="cxFeedbackStatus"></div>',
                 '  </div>',
                 '  <div class="cx-feedback-actions">',
@@ -1468,6 +1470,7 @@
     // 更新主题UI状态
     function updateThemeUI(theme) {
         document.querySelectorAll('.theme-option').forEach(function(option) {
+            option.setAttribute('aria-pressed', String(option.getAttribute('data-theme') === theme));
             if (option.getAttribute('data-theme') === theme) {
                 option.classList.add('active');
             } else {

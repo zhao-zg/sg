@@ -679,12 +679,12 @@
       if (!items.length) return '';
       var h = '<div class="sg-cat-group-header">' + escHtml(label) + '</div>';
       items.forEach(function (item) {
-        h += '<div class="sg-cat-card" data-idx="' + item.idx + '">' +
-          '<span class="sg-cat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2 6a2 2 0 012-2h5l2 2h9a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg></span>' +
+        h += '<button class="sg-cat-card" data-idx="' + item.idx + '">' +
+          '<span class="sg-cat-icon">' + _toolIcon('M5 19V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12M9 8h6M9 12h4') + '</span>' +
           '<span class="sg-cat-name">' + escHtml(item.cat.name) + '</span>' +
           '<span class="sg-cat-count">' + item.cat.total + ' 首</span>' +
-          '<span class="sg-cat-arrow">›</span>' +
-          '</div>';
+          '<span class="sg-cat-arrow" aria-hidden="true">›</span>' +
+          '</button>';
       });
       return h;
     }
@@ -826,9 +826,9 @@
     if (!el) return;
     el.innerHTML =
       '<div class="sg-cat-bar">' +
-        '<button class="sg-cat-back-btn" id="sgCatBackBtn">← 首页</button>' +
+        '<button class="sg-cat-back-btn" id="sgCatBackBtn" aria-label="返回首页">' + _toolIcon('M15 5l-7 7 7 7') + '</button>' +
         '<span class="sg-cat-badge" id="sgCatBadge"></span>' +
-        '<button class="sg-cat-search-btn" id="sgCatSearchBtn">🔍</button>' +
+        '<button class="sg-cat-search-btn" id="sgCatSearchBtn" aria-label="搜索诗歌">' + _toolIcon('M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0M15 15l6 6') + '</button>' +
       '</div>' +
       '<div class="sg-cat-body">' +
         '<div class="sg-section-col" id="sgSectionCol"></div>' +
@@ -945,7 +945,7 @@
         var title = song.title || '';
         var firstLine = song.firstVerse || '';
         cardsHtml +=
-          '<div class="sg-song-card"' +
+          '<div class="sg-song-card" role="button" tabindex="0"' +
             ' data-path="' + escAttr(song.path) + '"' +
             ' data-label="' + escAttr(fullNo + (title ? ' ' + title : '')) + '"' +
             ' data-white-pdf="' + escAttr(song.whitePdf || '') + '">' +
@@ -980,7 +980,7 @@
         '<span class="sg-viewer-title" id="sgViewerTitle"></span>' +
         '<button type="button" class="jp-top-btn" id="sgJpTopBtn" aria-label="回到顶部" title="回到顶部">' +
           '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M6 14l6-6 6 6M12 8v13"/></svg></button>' +
-        '<button class="sg-viewer-gear" id="sgBtnGear" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6M1 12h6m6 0h6"/><path d="M4.2 4.2l4.3 4.3m5.5 5.5l4.3 4.3M4.2 19.8l4.3-4.3m5.5-5.5l4.3-4.3"/></svg></button>' +
+        '<button class="sg-viewer-gear" id="sgBtnGear" title="设置" aria-label="设置">' + _toolIcon('M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M6 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0') + '</button>' +
       '</div>' +
       '<div class="sg-canvas-wrap" id="sgCanvasWrap">' +
         '<div class="sg-carousel-track" id="sgCarouselTrack">' +
@@ -991,10 +991,10 @@
         '<div class="sg-jianpu-wrap" id="sgJianpuWrap">' + _jpWrapInnerHtml() + '</div>' +
       '</div>' +
       '<div class="sg-bottom-nav" id="sgBottomNav">' +
-        '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">📑</span><span class="sg-bottom-label">目录</span></button>' +
-        '<button class="sg-bottom-btn" id="sgBtnPlay" style="display:none"><span class="sg-bottom-icon">♪</span><span class="sg-bottom-label">播放</span></button>' +
-        '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">ⓘ</span><span class="sg-bottom-label">详情</span></button>' +
-        '<button class="sg-bottom-btn" id="sgBtnMore"><span class="sg-bottom-icon">⋯</span><span class="sg-bottom-label">更多</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnToc"><span class="sg-bottom-icon">' + _toolIcon('M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11') + '</span><span class="sg-bottom-label">目录</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnPlay" style="display:none"><span class="sg-bottom-icon">' + _toolIcon('M6 4l14 8-14 8z') + _toolIcon('M8 5v14M16 5v14') + '</span><span class="sg-bottom-label">播放</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnDetail"><span class="sg-bottom-icon">' + _toolIcon('M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 8v.3M12 12v5') + '</span><span class="sg-bottom-label">详情</span></button>' +
+        '<button class="sg-bottom-btn" id="sgBtnMore"><span class="sg-bottom-icon">' + _toolIcon('M5 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2M19 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2') + '</span><span class="sg-bottom-label">更多</span></button>' +
       '</div>';
 
     document.getElementById('sgBtnToc').addEventListener('click', function () {
@@ -1627,10 +1627,10 @@
     ['C', 'G'].forEach(function (sh) {
       var o = st.opts[sh];
       if (o && o.ok) parts.push(_jpCapoOptionLabel(sh, o.capo));
-      else parts.push(sh + ' 调指法不可用（需超 7 品）');
+      else parts.push(sh + ' 调需超过 7 品，不可用');
     });
-    var head = (st.minor ? '小调按关系大调换算（自动仍回退简化和弦）；' : '') + '手动只对当前曲目生效（按曲记忆），选「自动」恢复。';
-    return head + parts.join('；');
+    var head = st.minor ? '小调按关系大调换算，自动时使用简化和弦。' : '';
+    return head + parts.join('；') + '。';
   }
 
   /** 「指法设置」区块 HTML（选中「简单指法」档时展开；默认自动） */
@@ -1645,8 +1645,8 @@
         (dis ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' + it[1] + '</button>';
     }).join('');
     return '<div class="sg-more-section" id="sgJpCapoBox"' + (_chordMode === 'capo' ? '' : ' style="display:none"') + '>' +
-      '<div class="sg-more-section-title">指法设置</div>' +
-      '<div class="jp-seg" id="sgJpCapoSeg">' + seg + '</div>' +
+      '<div class="sg-more-section-title">指法设置<span class="jp-set-scope">仅记住本曲的选择</span></div>' +
+      '<div class="jp-seg" id="sgJpCapoSeg" role="group" aria-label="本曲指法">' + seg + '</div>' +
       '<div class="jp-set-note" id="sgJpCapoNote">' + _jpCapoNoteText(st) + '</div>' +
     '</div>';
   }
@@ -1798,16 +1798,16 @@
       var tagNames = (st.tags || []).filter(function (t) { return _CHORD_TAG_TEXT[t]; })
         .map(function (t) { return _CHORD_TAG_TEXT[t]; });
       if (tagNames.length) {
-        bits.push('原谱和弦来自' + tagNames.join('/') + '，可能有个别识别误差；可切换生成和弦');
+        bits.push('原谱和弦来自' + tagNames.join('/') + '，可能有误差。');
       }
     }
     if (st.src !== 'gen' && (st.tags || []).indexOf('partial') >= 0) {
       bits.push('部分谱行原谱未印和弦，可切「生成」获得全覆盖');
     }
     if (!bits.length) {
-      bits.push('完整和弦为原谱标注；简单指法会自动转成 C/G 调好按的指法并提示变调夹品数');
+      bits.push('使用原谱标注的和弦。');
     }
-    bits.push('自动：有可靠原谱时用原谱；无原谱或疑似有误时用脚本生成。');
+    if (_chordSrc === 'auto' && st.src !== 'none') bits.push('自动：无原谱或疑似有误时用脚本生成。');
     return bits.join(' ');
   }
 
@@ -1903,31 +1903,28 @@
       var on = _jpDensity === it[0];
       return '<button type="button" class="jp-seg-item' + (on ? ' on' : '') + '" data-jp-density="' + it[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + it[1] + '</button>';
     }).join('');
-    var html = '<div class="sg-more-sheet jp-settings-sheet">' +
+    var html = '<div class="sg-more-sheet jp-settings-sheet" role="dialog" aria-modal="true" aria-label="简谱显示">' +
       '<div class="sg-more-header">' +
         '<span class="sg-more-header-title">简谱显示</span>' +
         '<button class="sg-more-close" id="sgJpSetClose" aria-label="关闭">×</button>' +
       '</div>' +
-      '<div class="sg-more-section">' +
-        '<div class="sg-more-section-title">和弦来源</div>' +
-        '<div class="jp-seg" id="sgJpChordSrcSeg">' + _jpChordSrcSegHtml() + '</div>' +
-        '<div class="jp-set-note" id="sgJpChordSrcNote">' + _jpChordNoteText() + '</div>' +
+      '<div class="sg-more-section jp-reading-options">' +
+        '<div class="sg-more-section-title">谱面字号</div>' +
+        '<div class="jp-seg" id="sgJpFontSeg" role="group" aria-label="谱面字号">' + fontHtml + '</div>' +
+        '<div class="sg-more-section-title">行距</div>' +
+        '<div class="jp-seg" id="sgJpDensitySeg" role="group" aria-label="行距">' + densityHtml + '</div>' +
+        '<div class="jp-set-note">长谱行会自动缩小，保持整行显示。</div>' +
       '</div>' +
       '<div class="sg-more-section">' +
-        '<div class="sg-more-section-title">和弦</div>' +
-        '<div class="jp-seg" id="sgJpChordSeg">' + _jpChordSegHtml(!chordOk) + '</div>' +
-        '<div class="jp-set-note">简化和弦只保留三和弦。简单指法会推荐 C 或 G 调指法和变调夹品数，也可为本曲单独指定。</div>' +
+        '<div class="sg-more-section-title">和弦显示</div>' +
+        '<div class="jp-seg" id="sgJpChordSeg" role="group" aria-label="和弦显示">' + _jpChordSegHtml(!chordOk) + '</div>' +
+        (chordOk ? '<div class="jp-set-note">简化只保留三和弦，简单指法会推荐变调夹品数。</div>' : '') +
       '</div>' +
       _jpCapoBoxHtml() +
       '<div class="sg-more-section">' +
-        '<div class="sg-more-section-title">谱面字号</div>' +
-        '<div class="jp-seg" id="sgJpFontSeg">' + fontHtml + '</div>' +
-        '<div class="jp-set-note">各档字号都显示完整谱行，较长的行会自动缩小。</div>' +
-      '</div>' +
-      '<div class="sg-more-section">' +
-        '<div class="sg-more-section-title">行距</div>' +
-        '<div class="jp-seg" id="sgJpDensitySeg">' + densityHtml + '</div>' +
-        '<div class="jp-set-note">紧凑会缩小谱行和各联之间的间距，不改变原谱分行。</div>' +
+        '<div class="sg-more-section-title">和弦来源</div>' +
+        '<div class="jp-seg" id="sgJpChordSrcSeg" role="group" aria-label="和弦来源">' + _jpChordSrcSegHtml() + '</div>' +
+        '<div class="jp-set-note" id="sgJpChordSrcNote" aria-live="polite">' + _jpChordNoteText() + '</div>' +
       '</div>' +
     '</div>';
     var dlg = window.CX && window.CX.openDialog && window.CX.openDialog({
@@ -1959,9 +1956,9 @@
     _prefetchJpSong(song); // 打开切换面板即预热本曲简谱，点选「简版」时数据已就绪
     var cur = _currentVersion();
     var items = [
-      { v: 'blue',   label: '蓝版', icon: '♪' },
-      { v: 'white',  label: '白版', icon: '♭' },
-      { v: 'jianpu', label: '简版', icon: '♬' }
+      { v: 'blue',   label: '蓝版' },
+      { v: 'white',  label: '白版' },
+      { v: 'jianpu', label: '简版' }
     ];
     var html = '<div class="sg-more-sheet">' +
       '<div class="sg-more-header">' +
@@ -1974,9 +1971,8 @@
       var avail = _versionAvailable(song, it.v);
       var isCur = cur === it.v;
       html += '<button class="sg-more-item" data-ver="' + it.v + '"' +
-        (avail ? '' : ' disabled') + '>' +
-        '<span class="sg-more-item-icon">' + it.icon + '</span>' +
-        '<span class="sg-more-item-label"' + (isCur ? ' style="color:var(--brand);font-weight:700"' : '') + '>' +
+        (avail ? '' : ' disabled') + ' aria-pressed="' + isCur + '">' +
+        '<span class="sg-more-item-label">' +
           it.label + (isCur ? ' ✓' : '') +
         '</span>' +
         '</button>';
@@ -2125,8 +2121,8 @@
       function secHtml(id, title, content) {
         if (!content) return '';
         return '<div class="sg-detail-section">' +
-          '<button class="sg-detail-sec-hd" data-target="' + id + '">' +
-            '<span>' + title + '</span><span class="sg-detail-chevron">▾</span>' +
+          '<button class="sg-detail-sec-hd" aria-expanded="false" aria-controls="' + id + '" data-target="' + id + '">' +
+            '<span>' + title + '</span><span class="sg-detail-chevron">' + _toolIcon('M6 9l6 6 6-6') + '</span>' +
           '</button>' +
           '<div class="sg-detail-sec-bd" id="' + id + '">' +
             '<pre class="sg-detail-lyrics">' + escHtml(fmtText(content)) + '</pre>' +
@@ -2139,8 +2135,9 @@
         className: 'cx-dialog-mask sg-detail-mask',
       html:
         '<div class="sg-detail-panel">' +
-          '<div class="sg-detail-header">' +
-            '<span class="sg-detail-header-title">歌曲详情</span>' +
+          '<div class="sg-more-header">' +
+            '<span class="sg-more-header-title">歌曲详情</span>' +
+            '<button class="sg-more-close" aria-label="关闭">×</button>' +
           '</div>' +
           '<div class="sg-detail-body">' +
             '<div class="sg-detail-meta">' +
@@ -2157,11 +2154,13 @@
     });
       if (!dlg) return;
       dlg.mask.addEventListener('click', function (e) {
+        if (e.target.closest('.sg-more-close')) { dlg.close(); return; }
         var hd = e.target.closest('.sg-detail-sec-hd');
         if (!hd) return;
         var bd = document.getElementById(hd.getAttribute('data-target'));
         if (!bd) return;
         var isOpen = bd.classList.toggle('open');
+        hd.setAttribute('aria-expanded', String(isOpen));
         var chv = hd.querySelector('.sg-detail-chevron');
         if (chv) chv.style.transform = isOpen ? 'rotate(180deg)' : '';
       });
@@ -2223,6 +2222,7 @@
   function _showFpToast(msg) {
     var t = document.createElement('div');
     t.className = 'sg-fp-toast';
+    t.setAttribute('role', 'status');
     t.textContent = msg;
     document.body.appendChild(t);
     setTimeout(function() { t.classList.add('show'); }, 10);
@@ -2340,11 +2340,11 @@
             '<div class="sg-more-section-title">标记</div>',
             '<div class="sg-more-grid">',
               '<button class="sg-more-item" id="sgMoreFpAdd"' + dis + '>',
-                '<span class="sg-more-item-icon">📍</span>',
+                _toolIcon('M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5zM9 9h6M12 6v6'),
                 '<span class="sg-more-item-label">添加标记</span>',
               '</button>',
               '<button class="sg-more-item" id="sgMoreFpView">',
-                '<span class="sg-more-item-icon">📋</span>',
+                _toolIcon('M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5zM9 8h6M9 12h4'),
                 '<span class="sg-more-item-label">标记记录</span>',
               '</button>',
             '</div>',
@@ -2354,8 +2354,8 @@
               '<div class="sg-more-section-title">简谱显示</div>' +
               '<div class="sg-more-grid" style="grid-template-columns:1fr">' +
                 '<button class="sg-more-item" id="sgMoreJpDisplay">' +
-                  '<span class="sg-more-item-icon">♬</span>' +
-                  '<span class="sg-more-item-label">和弦 / 字号 / 行距…</span>' +
+                  _toolIcon('M3 6h6m4 0h8M3 18h11m4 0h3M9 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0') +
+                  '<span class="sg-more-item-label">字号、行距与和弦</span>' +
                 '</button>' +
               '</div>' +
             '</div>'
@@ -2364,11 +2364,11 @@
             '<div class="sg-more-section-title">分享</div>',
             '<div class="sg-more-grid">',
               '<button class="sg-more-item" id="sgMoreSharePdf"' + dis + '>',
-                '<span class="sg-more-item-icon">📄</span>',
+                _toolIcon('M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4'),
                 '<span class="sg-more-item-label">PDF 乐谱</span>',
               '</button>',
               '<button class="sg-more-item" id="sgMoreShareMp3"' + dis + '>',
-                '<span class="sg-more-item-icon">🎵</span>',
+                _toolIcon('M9 17V6l11-3v12M9 17a3 2.5 0 1 0-6 0a3 2.5 0 1 0 6 0M20 15a3 2.5 0 1 0-6 0a3 2.5 0 1 0 6 0'),
                 '<span class="sg-more-item-label">MP3 音频</span>',
               '</button>',
             '</div>',
@@ -2415,7 +2415,14 @@
     });
   }
 
+  // 阅读工具共用线条图标，避免系统字体将符号替换为彩色表情。
+  function _toolIcon(path) {
+    return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+  }
+
   function openFootprintList() {
+    var previous = document.querySelectorAll('.sg-fp-toast');
+    for (var i = 0; i < previous.length; i++) previous[i].remove();
     var selectMode = false;
     var selected = {}; // 显示索引 → true
 
@@ -2429,7 +2436,9 @@
       if (!listEl) return;
       var selBtn = document.getElementById('sgFpSelectBtn');
       if (!fps.length) {
-        listEl.innerHTML = '<div class="sg-fp-empty">暂无标记，去浏览诗歌吧～</div>';
+        selectMode = false;
+        selected = {};
+        listEl.innerHTML = '<div class="sg-fp-empty"><strong>还没有标记</strong>阅读时点「更多 → 添加标记」，就能在这里找到诗歌。</div>';
         if (selBtn) selBtn.style.visibility = 'hidden';
         return;
       }
@@ -2445,10 +2454,10 @@
         html += '<div class="sg-fp-item' + (selectMode && selected[i] ? ' selected' : '') +
           '" data-idx="' + i + '">' +
           chk +
-          '<div class="sg-fp-info">' +
-            '<div class="sg-fp-time">' + _formatFpTime(fp.addedAt) + '</div>' +
-            '<div class="sg-fp-title">' + (fp.label || fp.path) + '</div>' +
-          '</div>' +
+          '<button class="sg-fp-info"' + (selectMode ? ' aria-pressed="' + !!selected[i] + '"' : '') + '>' +
+            '<span class="sg-fp-time">' + _formatFpTime(fp.addedAt) + '</span>' +
+            '<span class="sg-fp-title">' + escHtml(fp.label || fp.path) + '</span>' +
+          '</button>' +
           del +
         '</div>';
       });
@@ -2462,7 +2471,7 @@
       bar.style.display = 'flex';
       var n = Object.keys(selected).length;
       var delBtn = document.getElementById('sgFpDelSelBtn');
-      if (delBtn) delBtn.textContent = n ? '删除 ' + n + ' 条' : '删除';
+      if (delBtn) { delBtn.disabled = !n; delBtn.textContent = n ? '删除 ' + n + ' 条' : '删除'; }
       var fps = getLatestFps();
       var allBtn = document.getElementById('sgFpAllBtn');
       if (allBtn) allBtn.textContent = (Object.keys(selected).length === fps.length && fps.length > 0) ? '取消全选' : '全选';
@@ -2473,10 +2482,10 @@
       className: 'cx-dialog-mask sg-fp-bottom-mask',
       html: [
         '<div class="sg-fp-panel">',
-          '<div class="sg-fp-header">',
-            '<button class="sg-fp-hd-btn" id="sgFpClose">×</button>',
-            '<div class="sg-fp-hd-title">标记记录</div>',
+          '<div class="sg-more-header">',
+            '<div class="sg-more-header-title">标记记录</div>',
             '<button class="sg-fp-hd-btn" id="sgFpSelectBtn">选择</button>',
+            '<button class="sg-more-close" id="sgFpClose" aria-label="关闭">×</button>',
           '</div>',
           '<div class="sg-fp-list" id="sgFpList"></div>',
           '<div class="sg-fp-act-bar" id="sgFpActBar" style="display:none">',
@@ -2516,6 +2525,8 @@
       if (selectMode) {
         if (selected[idx]) { delete selected[idx]; } else { selected[idx] = true; }
         renderList();
+        var activeItem = dlg.mask.querySelector('.sg-fp-item[data-idx="' + idx + '"] .sg-fp-info');
+        if (activeItem) activeItem.focus({ preventScroll: true });
         updateActionBar();
         return;
       }
@@ -4850,15 +4861,16 @@
     if (!_searchResultsEl) return;
     var list = _getSearchHistory();
     if (!list.length) {
-      _searchResultsEl.innerHTML = '<div class="sg-search-hint">输入序号（如 1）/ 歌词关键词 / 简谱（如 5553）</div>';
+      _searchResultsEl.innerHTML = '<div class="sg-search-hint">试试按以下方式搜索</div><div class="sg-search-examples">' +
+        '<button data-example="001">序号 <b>001</b></button><button data-example="荣耀">歌词 <b>荣耀</b></button><button data-example="5553">简谱 <b>5553</b></button></div>';
       return;
     }
     var html = '<div class="sg-search-history-header"><span>搜索历史</span><button class="sg-search-history-clear" data-action="clear-history">清空</button></div>';
     list.forEach(function (q) {
       html +=
         '<div class="sg-search-history-item" data-history="' + escAttr(q) + '">' +
-          '<span class="sg-search-history-icon">🕐</span>' +
-          '<span class="sg-search-history-text">' + escHtml(q) + '</span>' +
+          '<span class="sg-search-history-icon">' + _toolIcon('M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 7v5l4 2') + '</span>' +
+          '<button class="sg-search-history-text">' + escHtml(q) + '</button>' +
           '<button class="sg-search-history-del" data-action="del-history" data-query="' + escAttr(q) + '" aria-label="删除">×</button>' +
         '</div>';
     });
@@ -4872,6 +4884,12 @@
     if (!_searchResultsEl || !_searchInputEl) return;
 
     document.getElementById('sgSearchViewBack').addEventListener('click', closeSearchOverlay);
+    document.getElementById('tocOverlay').addEventListener('keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sg-song-card,.sg-search-result-item')) {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
     _searchInputEl.addEventListener('input', function () { onSearchInput(_searchInputEl.value.trim()); });
     // iOS Safari 原生清除按钮（×）可能只触发 search 事件，补一个监听兜底
     _searchInputEl.addEventListener('search', function () { onSearchInput(_searchInputEl.value.trim()); });
@@ -4911,6 +4929,12 @@
       item.click();                             // 手动派发，preventDefault 已阻止合成 click，无双触发
     }, { passive: false });
     _searchResultsEl.addEventListener('click', function (e) {
+      var example = e.target.closest('[data-example]');
+      if (example) {
+        _searchInputEl.value = example.getAttribute('data-example');
+        onSearchInput(_searchInputEl.value);
+        return;
+      }
       // 清空历史按钮
       var clearBtn = e.target.closest('[data-action="clear-history"]');
       if (clearBtn) { _clearSearchHistory(); _renderSearchHistory(); return; }
@@ -4989,10 +5013,15 @@
   var _searchToken = 0;
   function onSearchInput(q) {
     clearTimeout(_searchTimer);
-    if (!q) { _renderSearchHistory(); return; }
     var token = ++_searchToken;
+    _searchResultsEl.scrollTop = 0;
+    if (!q) { _renderSearchHistory(); return; }
     // 先用已缓存的分类立即出结果，避免等待全量加载时界面空白
     var cached = searchSongs(q);
+    if (songsData && songsData.categories.every(function (cat) { return catCache[cat.name]; })) {
+      renderSearchResults(cached, q);
+      return;
+    }
     if (cached.length) {
       renderSearchResults(cached, q);
     } else if (_searchResultsEl) {
@@ -5012,7 +5041,7 @@
 
   function searchSongs(q) {
     var noMatch = parseInt(q, 10);
-    var isNum = !isNaN(noMatch) && String(noMatch) === q;
+    var isNum = /^\d+$/.test(q);
     var isJianpu = /^[1-7]{3,}$/.test(q);
     // 归一化搜索词：繁体→简体，使简繁互搜
     var nq = _normText(q);
@@ -5035,7 +5064,7 @@
             jianpuSnippet: getSnippet(song.jianpu, q),
             snippet: escHtml((song.firstVerse || '').slice(0, 60))
           });
-        } else if (!isNum && !isJianpu && q.length >= 1) {
+        } else if ((!isNum || /^0\d/.test(q)) && !isJianpu && q.length >= 1) {
           // 在完整歌词+歌名中搜索（lyrics 包含所有歌词，不仅是第一节）
           // 归一化后匹配，实现简繁不敏感
           var lyrics = song.lyrics || song.firstVerse || '';
@@ -5052,7 +5081,7 @@
       });
     });
     // 序号优先，其次简谱，最后歌词
-    return numResults.concat(jianpuResults).concat(textResults).slice(0, 60);
+    return numResults.concat(jianpuResults).concat(textResults);
   }
 
   function getSnippet(rawText, query) {
@@ -5066,16 +5095,32 @@
   function renderSearchResults(results, query) {
     if (!_searchResultsEl) return;
     if (!results.length) {
-      _searchResultsEl.innerHTML = '<div class="sg-search-hint">没有找到「' + escHtml(query) + '」相关诗歌</div>';
+      _searchResultsEl.innerHTML = '<div class="sg-search-hint" role="status">没有找到「' + escHtml(query) + '」相关诗歌<br>试试更短的歌词或诗歌序号。</div>';
       return;
     }
-    var html = '<div class="sg-search-count">找到 ' + results.length + ' 首</div>';
-    results.forEach(function (r) {
+    _searchResultsEl.innerHTML = '<div class="sg-search-count" role="status">找到 ' + results.length + ' 首</div>';
+    // 分批插入，保留已浏览的结果和滚动位置。
+    var shown = 0;
+    var more = document.createElement('button');
+    more.className = 'sg-search-more';
+    _searchResultsEl.appendChild(more);
+    function appendPage() {
+      var page = results.slice(shown, shown + 60);
+      var anchor = more.previousElementSibling;
+      var hadFocus = document.activeElement === more;
+      more.insertAdjacentHTML('beforebegin', page.map(resultHtml).join(''));
+      shown += page.length;
+      if (hadFocus) anchor.nextElementSibling.focus({ preventScroll: true });
+      if (shown === results.length) more.remove();
+      else more.textContent = '查看更多（剩余 ' + (results.length - shown) + ' 首）';
+    }
+    more.addEventListener('click', appendPage);
+    appendPage();
+    function resultHtml(r) {
       var fullNo = songFullNo(r.cat.name, r.song);
       var title = r.song.title || '';
       var label = fullNo + (title ? ' ' + title : '');
-      html +=
-        '<div class="sg-search-result-item"' +
+      return '<div class="sg-search-result-item" role="button" tabindex="0"' +
           ' data-path="' + escAttr(r.song.path) + '"' +
           ' data-label="' + escAttr(label) + '"' +
           ' data-white-pdf="' + escAttr(r.song.whitePdf || '') + '"' +
@@ -5088,8 +5133,7 @@
           (r.jianpuSnippet ? '<div class="sg-search-jianpu">♩ ' + r.jianpuSnippet + '</div>' : '') +
           (r.snippet ? '<div class="sg-search-snippet">' + r.snippet + '</div>' : '') +
         '</div>';
-    });
-    _searchResultsEl.innerHTML = html;
+    }
   }
 
   // ── 全局导航 ────────────────────────────────────────────────────────────

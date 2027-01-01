@@ -1937,7 +1937,7 @@
       var totalMB = states.reduce(function (s, st) { return s + (st.pack.sizeBytes || 0); }, 0);
       var sizeTxt = totalMB ? '约 ' + (totalMB / 1024 / 1024).toFixed(0) + ' MB' : '';
       if (installedCount === total && incomplete.length === 0) {
-        var _s = 'min-height:24px;padding:2px 8px;font-size:11px';
+        var _s = 'width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px';
         // 更新检测：清单包 version 与已安装记录 version 对比。
         // rec.version 与清单不一致（或迁移后仍无 version，说明本地文件数对不上）→ 可更新。
         // pack.version 为空（旧清单）时无法判断，保持"已下载"不变。
@@ -1962,7 +1962,7 @@
         // 离线打开诗歌会提示未下载。给出修复入口：重新下载只补缺失文件。
         var _have = states.reduce(function (s, st) { return s + (st.count || 0); }, 0);
         var _need = states.reduce(function (s, st) { return s + (st.pack.fileCount || 0); }, 0);
-        var _s4 = 'min-height:24px;padding:2px 8px;font-size:11px';
+        var _s4 = 'width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px';
         statusEl.textContent = '⚠️ 文件不全（' + _have + '/' + _need + '）' + (sizeTxt ? '（' + sizeTxt + '）' : '');
         statusEl.style.color = '#e53e3e';
         actionsEl.innerHTML  =
@@ -1983,7 +1983,7 @@
             }
           }
         });
-        var _s2 = 'min-height:24px;padding:2px 8px;font-size:11px';
+        var _s2 = 'width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px';
         if (pausedPct >= 0) {
           var pctTxt = pausedPct > 0 ? pausedPct + '%' : '部分';
           statusEl.textContent = '⏸ 已暂停（续传 ' + pctTxt + (sizeTxt ? '，' + sizeTxt : '') + '）';
@@ -1999,7 +1999,7 @@
           actionsEl.innerHTML  = '<button class="action-btn" data-action="download" data-rowkey="' + rowKey + '" style="' + _s2 + '">下载</button>';
         }
       } else {
-        var _s3 = 'min-height:24px;padding:2px 8px;font-size:11px';
+        var _s3 = 'width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px';
         statusEl.textContent = '部分下载（' + installedCount + '/' + total + ' 包' + (sizeTxt ? '，' + sizeTxt : '') + '）';
         statusEl.style.color = 'var(--text-secondary)';
         actionsEl.innerHTML  =
@@ -2300,7 +2300,7 @@
         var dlgSel = win.CX.openDialog({
           id: 'sgBackupSelectDlg',
           html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
-            '<div style="font-size:15px;font-weight:600;margin-bottom:12px">💾 选择要备份的资源<br><small style="font-weight:400;color:var(--text-muted)">可多选，默认全选；全部备份一次带走</small></div>' +
+            '<div style="font-size:15px;font-weight:600;margin-bottom:8px">选择要备份的资源<br><small style="font-weight:400;color:var(--text-muted)">默认全选，可取消不需要的资源。</small></div>' +
             // 主控行：反映子项状态（全选=勾选 / 部分=半选 / 全不选=空），点击一键全选或取消全选
             '<label id="sgBackupSelAll" style="display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer;border-bottom:1px solid var(--border)">' +
               '<input type="checkbox" id="sgBackupSelAllChk" style="width:16px;height:16px">' +
@@ -3209,14 +3209,14 @@
 
     var dlg = win.CX.openDialog({
       id: 'sgResourcesDlg',
-      html: '<div class="cx-dialog" style="max-width:440px;padding:0 0 8px">' +
+      html: '<div class="cx-dialog" role="dialog" aria-modal="true" aria-labelledby="sgResDlgTitle" style="max-width:440px;padding:0 0 8px">' +
         '<div id="sgResDlgTitle" style="padding:14px 16px 0;font-size:16px;font-weight:600;color:var(--heading)">资源管理</div>' +
         '<div id="sgResDlgBody" style="padding:8px 16px;max-height:60vh;overflow-y:auto">' +
           '<div style="text-align:center;padding:20px;color:var(--text-muted)">加载中…</div>' +
         '</div>' +
         '<div style="padding:8px 16px;display:flex;gap:8px;border-top:1px solid var(--border)">' +
-          '<button id="sgResDlgBackup" class="action-btn" style="flex:1">💾 备份</button>' +
-          '<button id="sgResDlgRestore" class="action-btn" style="flex:1">📂 恢复</button>' +
+          '<button id="sgResDlgBackup" class="action-btn" style="flex:1">备份</button>' +
+          '<button id="sgResDlgRestore" class="action-btn" style="flex:1">恢复</button>' +
           '<button id="sgResDlgClose" class="action-btn primary" style="flex:1">关闭</button>' +
         '</div>' +
       '</div>',
@@ -3289,7 +3289,7 @@
           return '<div style="padding:10px 0' + (isLast ? '' : ';border-bottom:1px solid var(--border)') + '">' +
             '<div style="display:flex;align-items:center;gap:8px">' +
               '<span style="font-size:13px;font-weight:600;flex:1">' + label + '</span>' +
-              '<span style="font-size:11px;color:var(--text-secondary);background:var(--bg-card,#f0f0f0);padding:1px 6px;border-radius:10px">' + typeBadge + '</span>' +
+              '<span style="font-size:12px;color:var(--text-secondary);background:var(--surface-alt);padding:2px 7px;border-radius:10px">' + typeBadge + '</span>' +
             '</div>' +
             '<div style="display:flex;align-items:center;gap:8px;margin-top:4px">' +
               '<span id="sgResStatus-' + rowKey + '" style="flex:1;font-size:12px;color:var(--text-muted)">检查中…</span>' +
@@ -3412,7 +3412,7 @@
       if (action === 'delete-ask') {
         var actEl2 = dlg.mask.querySelector('#sgResActions-' + rowKey);
         if (actEl2) {
-          var _sc = 'min-height:24px;padding:2px 8px;font-size:11px';
+          var _sc = 'width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px';
           actEl2.innerHTML =
             '<div style="display:inline-flex;gap:4px">' +
             '<button class="action-btn danger" data-action="delete" data-rowkey="' + rowKey + '" style="' + _sc + '">确认删除</button>' +
@@ -3749,11 +3749,11 @@
     var isPaused = state.paused;
     var pauseBtnHtml = '<button class="action-btn" data-action="' +
       (isPaused ? 'resume-download' : 'pause-download') +
-      '" data-rowkey="' + rowKey + '" style="min-height:24px;padding:2px 8px;font-size:11px;margin-left:4px">' +
+      '" data-rowkey="' + rowKey + '" style="width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px;margin-left:4px">' +
       (isPaused ? '▶' : '⏸') + '</button>';
     // 下载中 / 暂停状态下也提供删除入口（需二次确认）
     var delBtnHtml = '<button class="action-btn danger" data-action="delete-ask" data-rowkey="' + rowKey +
-      '" style="min-height:24px;padding:2px 8px;font-size:11px;margin-left:4px">删除</button>';
+      '" style="width:auto;white-space:nowrap;min-height:44px;padding:4px 8px;font-size:12px;margin-left:4px">删除</button>';
     actionsEl.innerHTML =
       '<progress id="sgResProg-' + rowKey + '" max="100" value="' + state.progress +
       '" style="width:70px;vertical-align:middle"></progress>' + pauseBtnHtml + delBtnHtml;

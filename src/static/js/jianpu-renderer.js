@@ -1124,27 +1124,84 @@
     }
     // 两联也可能带长副歌及多套反复房，跨几屏时同样提供直达入口。
     var longScore = ed.systems.length >= 12;
+    var verseDialog = null;
     if (verseCount >= 3 || (verseCount === 2 && longScore)) {
-      var picker = el('label', 'jp-jump', verseCount + ' 联');
-      var select = el('select', 'jp-verse-select');
-      select.setAttribute('aria-label', '共 ' + verseCount + ' 联，跳转到指定联');
-      select.appendChild(el('option', '', '跳转到…'));
-      verseStarts.forEach(function (p) {
+      var previews = verseStarts.map(function (p) {
         var text = inline[p.verse] || '';
         var card = vts[p.verse - 1];
         var start = card && card.text && text.indexOf(card.text) !== -1 ? card.text : text;
-        start = start.slice(0, 8);
-        var option = el('option', '', '第 ' + p.verse + ' 联' + (start ? ' · ' + start : ''));
-        option.value = String(p.verse);
-        select.appendChild(option);
+        return start.replace(/\s+/g, ' ').trim().slice(0, 32);
       });
-      select.addEventListener('change', function () {
-        var chosen = verseStarts[select.selectedIndex - 1];
-        if (chosen) jumpTo(chosen.el);
-        select.selectedIndex = 0;
-      });
+      var hasSheet = win.CX && win.CX.openDialog;
+      var picker = el(hasSheet ? 'button' : 'label', 'jp-jump', verseCount + ' 联');
+      var jumpLabel = '共 ' + verseCount + ' 联，跳转到指定联';
       picker.addEventListener('click', function (e) { e.stopPropagation(); });
-      picker.appendChild(select);
+      if (hasSheet) {
+        picker.type = 'button';
+        picker.setAttribute('aria-label', jumpLabel);
+        picker.setAttribute('aria-haspopup', 'dialog');
+        picker.setAttribute('aria-expanded', 'false');
+        picker.addEventListener('click', function () {
+          if (verseDialog || destroyed) return;
+          var dlg = win.CX.openDialog({
+            id: 'sgVerseMask', className: 'cx-dialog-mask sg-fp-bottom-mask',
+            html: '<div class="sg-more-sheet jp-verse-sheet" role="dialog" aria-modal="true" aria-labelledby="sgVerseTitle">' +
+              '<div class="sg-more-header"><span class="sg-more-header-title" id="sgVerseTitle">选择联次</span>' +
+              '<button type="button" class="sg-more-close" aria-label="关闭">×</button></div>' +
+              '<div class="jp-verse-list"></div></div>',
+            onClose: function () {
+              verseDialog = null;
+              picker.setAttribute('aria-expanded', 'false');
+              if (!destroyed) picker.focus({ preventScroll: true });
+            }
+          });
+          if (!dlg) return;
+          verseDialog = dlg;
+          picker.setAttribute('aria-expanded', 'true');
+          var list = dlg.mask.querySelector('.jp-verse-list');
+          var close = dlg.mask.querySelector('.sg-more-close');
+          close.addEventListener('click', dlg.close);
+          verseStarts.forEach(function (p, i) {
+            var row = el('button', 'jp-verse-option');
+            row.type = 'button';
+            row.appendChild(el('span', 'jp-verse-number', '第 ' + p.verse + ' 联'));
+            if (previews[i]) row.appendChild(el('span', 'jp-verse-preview', previews[i]));
+            row.addEventListener('click', function () { dlg.close(); jumpTo(p.el); });
+            list.appendChild(row);
+          });
+          var buttons = dlg.mask.querySelectorAll('button');
+          dlg.mask.addEventListener('keydown', function (e) {
+            var i = Array.prototype.indexOf.call(buttons, e.target);
+            if (e.key === 'Escape') { e.preventDefault(); dlg.close(); return; }
+            if (e.key === 'Tab') i += e.shiftKey ? -1 : 1;
+            else if (e.key === 'ArrowDown') i = i === buttons.length - 1 ? 1 : i + 1;
+            else if (e.key === 'ArrowUp') i = i <= 1 ? buttons.length - 1 : i - 1;
+            else if (e.key === 'Home') i = 1;
+            else if (e.key === 'End') i = buttons.length - 1;
+            else return;
+            e.preventDefault();
+            buttons[(i + buttons.length) % buttons.length].focus();
+          });
+          (list.firstChild || close).focus({ preventScroll: true });
+        });
+      } else {
+        // 独立嵌入渲染器时没有应用弹层，仍可使用系统选择器。
+        var select = el('select', 'jp-verse-select');
+        select.setAttribute('aria-label', jumpLabel);
+        select.appendChild(el('option', '', '跳转到…'));
+        verseStarts.forEach(function (p, i) {
+          var start = previews[i].slice(0, 8);
+          var option = el('option', '', '第 ' + p.verse + ' 联' + (start ? ' · ' + start : ''));
+          option.value = String(p.verse);
+          select.appendChild(option);
+        });
+        select.addEventListener('change', function () {
+          var chosen = verseStarts[select.selectedIndex - 1];
+          if (chosen) jumpTo(chosen.el);
+          select.selectedIndex = 0;
+        });
+        picker.appendChild(select);
+      }
       appendHeadControl(picker);
     }
 
@@ -1535,6 +1592,7 @@
       destroy: function () {
         if (destroyed) return;
         destroyed = true;
+        if (verseDialog) verseDialog.close();
         if (ro) { try { ro.disconnect(); } catch (e) {} ro = null; }
         else win.removeEventListener('resize', onResize);
         if (root.parentNode) root.parentNode.removeChild(root);

@@ -97,7 +97,7 @@
     var seek = _seekEl();
     if (!seek) return;
     var pct = seek.max > 0 ? (seek.value / seek.max * 100) : 0;
-    seek.style.background = 'linear-gradient(to right,var(--brand) ' + pct + '%,var(--border) ' + pct + '%)';
+    seek.style.setProperty('--played', pct + '%');
   }
 
   // ── 变调控制 ─────────────────────────────────────────────────────────────
@@ -426,8 +426,8 @@
     var icon = navBtn.querySelector('.sg-bottom-icon');
     var lbl  = navBtn.querySelector('.sg-bottom-label');
     var paused = _audio.paused;
-    if (icon) icon.textContent = paused ? '♪' : '⏸';
-    if (lbl)  lbl.textContent  = paused ? '播放' : '暫停';
+    if (icon) icon.classList.toggle('is-playing', !paused);
+    if (lbl)  lbl.textContent  = paused ? '播放' : '暂停';
   }
 
   function _showBar() {
