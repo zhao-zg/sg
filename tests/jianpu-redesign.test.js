@@ -305,11 +305,11 @@ test('歌词噪声防御：渲染器跳过旧数据里的调号/括号/空行条
   assert.deepEqual(texts, ['第一行歌词']);
 });
 
-test('原谱整行布局契约：渲染器不再写行内 font-size，支持横滑行', () => {
+test('原谱整行布局契约：超长行自适应，不横滑', () => {
   const src = fs.readFileSync(RENDERER, 'utf8');
   assert.doesNotMatch(src, /\.style\.fontSize\s*=\s*[0-9a-zA-Z_]+/, '不得再逐行写 font-size 数值');
   assert.doesNotMatch(src, /lineRowsInfo|寡行兜底|jp-layout-wrap/, '自动折行相关代码应已移除');
-  assert.match(src, /jp-line-scroll/);
+  assert.doesNotMatch(src, /jp-line-scroll|jp-scroll-hint/);
   assert.match(src, /var MIN_LINE_FS = 9\.5/, '原谱整行应有最小字号下限，避免把密集谱压到不可读');
   const css = fs.readFileSync(CSS_SRC, 'utf8');
   assert.match(css, /\.jp-sys\{[^}]*font-size:var\(--jp-unit,1em\)/, '每一段都从根继承全曲字号');
@@ -397,7 +397,10 @@ test('真正的一音多字保留和弦并加宽；反复段的叠印字不应�
   assert.match(css, /\.jp-abv\{position:relative;[^}]*margin:-1\.2em \.12em 0/, '和弦按真实宽度留白，不能挤在一起');
   assert.match(css, /\.jp-n-hold \.jp-abv\{margin-right:[^}]*var\(--jp-tail\)/, '长音和弦右侧留出增时线的宽度');
   assert.match(css, /\.jp-syl\{[^}]*width:auto[^}]*white-space:nowrap/, '歌词不再固定窄宽裁切/重叠');
-  assert.match(css, /\.jp-line\{[^}]*padding-top:var\(--jp-top\)/, '横滑行也保留实际批注带，避免和弦被裁掉');
+  assert.match(css, /\.jp-line\{[^}]*padding-top:var\(--jp-top\)/, '缩小后仍保留实际批注带，避免和弦被裁掉');
+  assert.match(css, /\.jp-dot\{[^}]*margin:0 \.12em 0 \.16em/, '附点与前后音符都留出间距');
+  assert.match(css, /\.jp-n-hold\{--jp-beat:max\(\.82em,/, '密集行的连续增时线保留最小拍格');
+  assert.match(css, /\.jp-hold-u\{[^}]*width:var\(--jp-beat\)/, '短横和起音按同一拍格定位');
 });
 
 test('八度点只锚定数字；低音点避开减时线，复拍增时线按实际横数而非时值分格', () => {

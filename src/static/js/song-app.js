@@ -1922,7 +1922,7 @@
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">谱面字号</div>' +
         '<div class="jp-seg" id="sgJpFontSeg">' + fontHtml + '</div>' +
-        '<div class="jp-set-note">小字和标准优先显示完整谱行。大字优先放大谱面，较长的行可左右滑动查看。</div>' +
+        '<div class="jp-set-note">各档字号都显示完整谱行，较长的行会自动缩小。</div>' +
       '</div>' +
       '<div class="sg-more-section">' +
         '<div class="sg-more-section-title">行距</div>' +
@@ -4202,8 +4202,7 @@
     el.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { rollback(); return; }
       if (_jpCommitting || _jpDrag) { tracking = false; return; }
-      // 超宽谱行交还原生横向滚动，不能把读到行末的动作当成切歌。
-      if (e.target.closest && e.target.closest('.jp-line-scroll, button, select')) { tracking = false; return; }
+      if (e.target.closest && e.target.closest('button, select')) { tracking = false; return; }
       sx = e.touches[0].clientX; sy = e.touches[0].clientY;
       decided = false; tracking = true;
     }, { passive: true });

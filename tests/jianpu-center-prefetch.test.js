@@ -79,12 +79,12 @@ test('居中排版样式：谱行只以正文内容居中，序号/副标签留�
   assert.match(css, /\.jp-row-center \.jp-line\{flex:0 1 auto;justify-content:center\}/);
   assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-line-label\{width:var\(--jp-gutter\)\}/);
   assert.match(css, /\.jp-sys\.jp-has-gutter \.jp-row\{padding-right:var\(--jp-gutter\)\}/);
-  // 谱行固定原谱整行（不折行）；低于字号下限的行横向可滑
+  // 谱行固定原谱整行，不折行、不横滑。
   assert.match(css, /\.jp-line\{[^}]*flex-wrap:nowrap/);
-  assert.match(css, /\.jp-line\.jp-line-scroll\{[^}]*overflow-x:auto/);
+  assert.doesNotMatch(css, /jp-line-scroll|jp-scroll-hint/);
 });
 
-test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持左对齐', () => {
+test('固定宽度内容仍可完整居中，屏幕变宽后解除缩放', () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>',
     { runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window;
@@ -123,26 +123,26 @@ test('谱行居中：原谱整行未超宽谱行整体居中、超宽行保持�
     assert.ok(contentW <= lineW, `e/1038 第 ${i + 1} 行应未超宽`);
     assert.ok(ln.parentNode.classList.contains('jp-row-center'), `原谱整行第 ${i + 1} 行应整体居中`);
   });
-  // 行宽变窄后，只有内容不超过可用宽度的行仍居中，超宽行保持左对齐
+  // 固定像素内容不随字号缩小，验证最后的横向适配。
   lineW = CHILD_W * 1.5;
   win.dispatchEvent(new win.Event('resize'));
   lines.forEach((ln, i) => {
-    const fits = ln.children.length * CHILD_W <= lineW + 0.5;
-    assert.equal(ln.parentNode.classList.contains('jp-row-center'), fits,
-      `变窄后第 ${i + 1} 行居中状态应与是否超宽一致`);
-    assert.equal(ln.classList.contains('jp-line-scroll'), !fits);
-    assert.equal(ln.hasAttribute('tabindex'), !fits);
+    const natural = ln.children.length * CHILD_W;
+    assert.ok(ln.parentNode.classList.contains('jp-row-center'));
+    const scale = ln.style.transform.match(/scaleX\(([\d.]+)\)/);
+    assert.ok(natural * (scale ? Number(scale[1]) : 1) <= lineW + 0.5, `第 ${i + 1} 行应完整显示`);
   });
-  assert.ok(root.querySelector('.jp-line-scroll'));
+  assert.ok(lines.some(ln => ln.style.transform.includes('scaleX')));
   h1.refresh();
-  assert.equal(root.querySelectorAll('.jp-scroll-hint').length, 1, '重排不能重复提示');
+  assert.equal(root.querySelector('.jp-scroll-hint, .jp-line-scroll, .jp-line[tabindex]'), null);
   lineW = 400;
   win.dispatchEvent(new win.Event('resize'));
+  assert.ok(lines.every(ln => !ln.style.transform && !ln.parentNode.style.getPropertyValue('--jp-row-unit')));
   assert.equal(root.querySelector('.jp-scroll-hint, .jp-line-scroll, .jp-line[tabindex]'), null);
   h1.destroy();
 });
 
-test('亚像素测宽：多行只取一次最小字号，大字保留下限，短尾句不跟着横滑', () => {
+test('亚像素测宽：大字档仅超长行继续缩小，短尾句保留全曲字号', () => {
   const dom = new JSDOM('<div id="host"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });
   const win = dom.window, host = win.document.getElementById('host');
   win.eval(fs.readFileSync(RENDERER, 'utf8'));
@@ -152,7 +152,7 @@ test('亚像素测宽：多行只取一次最小字号，大字保留下限，�
     let width = available;
     if (this.classList.contains('jp-m')) {
       const root = this.closest('.jp-score');
-      const fs = parseFloat(root.style.getPropertyValue('--jp-unit') || root.style.fontSize) || 18;
+      const fs = parseFloat(this.closest('.jp-row').style.getPropertyValue('--jp-row-unit') || root.style.getPropertyValue('--jp-unit') || root.style.fontSize) || 18;
       width = this.children.length * fs * (this.parentNode.style.getPropertyValue('--jp-k') ? 1 : 1.2);
     }
     return { left: 0, top: 0, right: width, bottom: 0, width, height: 0 };
@@ -168,7 +168,8 @@ test('亚像素测宽：多行只取一次最小字号，大字保留下限，�
   h.el.style.fontSize = '20px';
   h.refresh();
   assert.equal(h.el.style.getPropertyValue('--jp-unit'), '16px');
-  assert.deepEqual(rows.map(r => r.classList.contains('jp-line-scroll')), [true, true, false]);
+  assert.deepEqual(rows.map(r => r.parentNode.style.getPropertyValue('--jp-row-unit')), [available / 20 + 'px', available / 19 + 'px', '']);
+  assert.ok(rows.every(r => !r.style.transform));
   available = 540;
   h.refresh();
   assert.equal(h.el.style.getPropertyValue('--jp-unit'), '');
