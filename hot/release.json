@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "app": "sg",
+  "version": "0.8.0",
+  "baseLine": "0.8",
+  "builtAt": "2027-01-01T07:47:47Z",
+  "manifest": {
+    "file": "hot/manifest.json",
+    "sha256": "1f64d3e4c7802f4b48f08e3c8181a7797ac1b9d3b66407395ae9da6623a5fbce",
+    "size": 40800
+  }
+}

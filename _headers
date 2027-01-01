@@ -1,0 +1,9 @@
+# Cloudflare Pages 响应头配置（统一热更 v3）
+# 版本清单与发布入口禁止缓存，允许原生 WebView 跨域拉取
+/hot/*
+  Cache-Control: no-store
+  Access-Control-Allow-Origin: *
+
+# 旧 /app/ scope PWA 兼容跳转页与自毁 SW
+/app/*
+  Cache-Control: no-cache
