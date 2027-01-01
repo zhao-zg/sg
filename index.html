@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="诗歌 - 诗歌集">
+    <meta name="theme-color" content="#fafbff">
+    <meta name="training-title" content="">
+    <meta name="app-version" content="0.8.0">
+    <!-- 防止主题跳色：在渲染前设置主题 -->
+    <script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="theme-color"]'),s=null,t='cool';try{s=localStorage.getItem('readingTheme')}catch(e){}if(s==='cool'||s==='warm'||s==='dark'){t=s}else{try{t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'cool'}catch(e){t='cool'}}d.setAttribute('data-theme',t);if(m){m.setAttribute('content',t==='warm'?'#fdf8f2':(t==='dark'?'#101319':'#fafbff'));}})();</script>
+    <!-- 伪装检测 -->
+    <script>(function(){var ok=false;try{if(document.cookie.indexOf('cx_access=ok')!==-1)ok=true;}catch(e){}if(!ok){try{if(sessionStorage.getItem('cx_access')==='ok')ok=true;}catch(e){}}if(!ok&&window.location.search.indexOf('zzg')!==-1){try{sessionStorage.setItem('cx_access','ok');}catch(e){}try{document.cookie='cx_access=ok;path=/;max-age=31536000;samesite=lax';}catch(e){}ok=true;}if(!ok&&window.location.hash&&window.location.hash.length>2){ok=true;}if(!ok){var isCap=window.Capacitor!==undefined||window.location.protocol==='capacitor:'||window.location.hostname==='localhost';var isPwa=window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);if(!isCap&&!isPwa)document.documentElement.classList.add('cx-disguise');}})();</script>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <script>
+    // 在 manifest 和动态脚本之前捕获；安装事件只能在用户手势中消费一次。
+    (function initPwaInstall(app) {
+        var installed = false, pending = null, prompting = false;
+        function mode(name) { return window.matchMedia && window.matchMedia('(display-mode: ' + name + ')').matches; }
+        app.isStandalonePWA = function() {
+            return navigator.standalone === true || mode('standalone') || mode('minimal-ui') ||
+                !!(mode('fullscreen') && !document.fullscreenElement && !document.webkitFullscreenElement);
+        };
+        app.canInstallPWA = function() {
+            var cap = window.Capacitor;
+            return !installed && !document.documentElement.classList.contains('cx-disguise') &&
+                !(cap && (cap.isNativePlatform ? cap.isNativePlatform() : cap.Plugins && cap.Plugins.App)) &&
+                window.location.protocol !== 'capacitor:' && !app.isStandalonePWA();
+        };
+        window.addEventListener('beforeinstallprompt', function(e) {
+            if (!app.canInstallPWA()) return;
+            e.preventDefault();
+            pending = e;
+        });
+        window.addEventListener('appinstalled', function() {
+            installed = true;
+            pending = null;
+            var btn = document.getElementById('installBtn');
+            if (btn) btn.style.display = 'none';
+        });
+        function guide() {
+            if (!app.canInstallPWA()) return;
+            var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                ((navigator.platform === 'MacIntel' || /Macintosh/.test(navigator.userAgent)) && navigator.maxTouchPoints > 1);
+            var msg = ios ? '请在 Safari 中点「分享」，选择「添加到主屏幕」，再点「添加」。'
+                : '请在浏览器菜单中选择「安装应用」或「添加到主屏幕」。若没有此选项，请检查是否已安装，或使用 Chrome、Edge 打开。';
+            if (!app.openDialog) return window.alert(msg);
+            var dlg = app.openDialog({
+                id: 'cxInstallGuide',
+                html: '<div class="cx-dialog"><div class="cx-dialog-title">发送桌面</div>' +
+                    '<div class="cx-dialog-desc">' + msg + '</div>' +
+                    '<div class="cx-dialog-actions"><button class="cx-dialog-cancel">知道了</button></div></div>'
+            });
+            if (dlg) dlg.mask.querySelector('button').addEventListener('click', dlg.close);
+        }
+        app.installPWA = function() {
+            if (prompting || !app.canInstallPWA()) return;
+            if (!pending) return guide();
+            var event = pending;
+            pending = null;
+            prompting = true;
+            function failed() { prompting = false; guide(); }
+            try {
+                Promise.all([event.prompt(), event.userChoice]).then(function() { prompting = false; }, failed);
+            } catch (err) { failed(); }
+        };
+    })(window.CX = window.CX || {});
+    </script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png">
+    <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
+    <link rel="apple-touch-icon" sizes="120x120" href="icons/icon-120.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16.png">
+    <title>诗歌</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- 伪装页不预加载 JS（静态 preload 会被预解析器提前触发，改为动态注入以支持拦截） -->
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;var h=document.head;[['preload','js/jianpu-renderer.js'],['preload','js/song-app.js'],['preload','js/theme-toggle.js'],['preload','js/song-resources.js'],['preload','js/speech.js'],['preload','js/image-utils.js'],['preload','js/dev-console.js'],['preload','js/nav-stack.js'],['preload','js/resource-pack.js'],['preload','js/song-player.js'],['preload','vendor/audio-pitch-shifter.min.js'],['preload','vendor/localforage.min.js'],['preload','vendor/fflate.min.js'],['preload','vendor/pdfjs/pdf.min.js'],['preload','vendor/pdfjs/pdf.worker.min.js']].forEach(function(r){var l=document.createElement('link');l.rel=r[0];l.as='script';l.href=r[1];h.appendChild(l);});})();</script>
+    <style>
+        body{padding-bottom:16px}
+        .container{padding:0;overflow:hidden}
+        .header{color:var(--header-text);margin-bottom:20px}
+        .content{padding:0}
+        @media(min-width:768px) and (min-height:501px){.header{margin-bottom:30px}}
+        .trainings-grid{display:flex;flex-direction:column;gap:1px;margin:0;background:var(--group-divider-bg);overflow:hidden;border-radius:12px}
+        .training-card{background:var(--surface);overflow:hidden;transition:background-color .2s}
+        .training-card:hover{background:var(--nav-hover)}
+        .training-card-wrapper{display:flex;align-items:stretch;gap:0}
+        .training-link{display:block;padding:14px 16px;text-decoration:none;color:inherit;flex:1;min-width:0;transition:background-color .2s;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+        .training-link:active{background:var(--nav-hover)}
+        .training-info{position:relative}
+        .training-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px}
+        .skeleton-item{padding:16px;border-bottom:1px solid var(--border)}
+        .skeleton-line{height:18px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:4px;margin-bottom:8px;will-change:background-position}
+        .skeleton-line.short{width:30%;height:14px}
+        @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+        .training-card .year-season{font-size:17px;color:var(--brand);font-weight:600;flex-shrink:0;line-height:1.3}
+        .training-card .info{color:var(--text-muted);font-size:16px;white-space:nowrap;flex-shrink:0}
+        .training-title-row{display:flex;align-items:center;gap:6px;margin-bottom:0}
+        .training-card .title{font-size:1.05em;color:var(--text);line-height:1.6;font-weight:500;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;border-radius:4px;min-height:32px;flex:1}
+        .training-title-row .arrow{margin-left:auto;color:var(--text-muted);font-weight:600;flex-shrink:0}
+        .logo-trigger{cursor:pointer;user-select:none}
+        .footer-meta{margin-top:10px;font-size:.9em}
+        .home-status{padding:40px 20px;text-align:center;background:var(--surface);color:var(--text-muted)}
+        .home-status.error{color:var(--danger-text)}
+        .home-status-icon{font-size:24px;margin-bottom:10px}
+        .home-retry-btn{margin-top:20px;padding:10px 20px;background:var(--btn-primary-bg);color:var(--btn-primary-text);border:1px solid var(--btn-primary-border);border-radius:6px;cursor:pointer;font:inherit;font-weight:600;box-shadow:var(--shadow-sm)}
+        .home-retry-btn:active{transform:scale(.98)}
+        .footer{text-align:center;padding:16px;color:var(--text-muted);background:var(--surface-alt);border-top:1px solid var(--border)}
+        /* 首页 */
+                .sg-home-top{padding:20px 16px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+                .sg-home-logo{margin:0 0 14px;font-size:22px;font-weight:700;color:var(--text);cursor:pointer;user-select:none}
+                .sg-home-search-bar{font:inherit;text-align:left;min-height:44px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface-alt);border:1.5px solid var(--border);border-radius:24px;cursor:pointer;-webkit-tap-highlight-color:transparent;margin-bottom:0}
+                .sg-home-search-icon{font-size:16px;flex-shrink:0;color:var(--brand);display:flex;align-items:center}
+                .sg-home-search-placeholder{flex:1;font-size:14px;color:var(--text-muted)}
+                .sg-home-search-note{font-size:18px;color:var(--brand);flex-shrink:0;display:flex;align-items:center}
+                /* 分类卡片网格 */
+                .sg-cat-grid{display:flex;flex-direction:column;gap:1px;background:var(--group-divider-bg,var(--border));margin:0 0 16px}
+                .sg-cat-group-header{padding:7px 16px 4px;font-size:12px;font-weight:600;color:var(--text-muted);background:var(--surface-alt);letter-spacing:.05em}
+                .sg-cat-card{border:0;font:inherit;text-align:left;display:flex;align-items:center;gap:12px;padding:11px 16px;background:var(--surface);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+                .sg-cat-card:active{background:var(--nav-hover)}
+                .sg-cat-icon{flex-shrink:0;width:34px;height:34px;border-radius:50%;background:var(--interactive-soft-bg);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--brand);line-height:1}
+                .sg-cat-name{flex:1;font-size:15px;font-weight:500;color:var(--text)}
+                .sg-cat-count{font-size:12px;color:var(--text-muted);flex-shrink:0}
+                .sg-cat-arrow{color:var(--text-muted);font-size:16px;flex-shrink:0}
+                /* 首页分类冷启动骨架屏（复用 @keyframes shimmer） */
+                .sg-cat-skel{padding:8px 0;background:var(--surface)}
+                .sg-cat-skel-row{display:flex;align-items:center;gap:12px;padding:11px 16px}
+                .sg-cat-skel-icon{flex-shrink:0;width:34px;height:34px;border-radius:50%;background:var(--surface-alt)}
+                .sg-cat-skel-line{flex:1;height:14px;border-radius:4px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;will-change:background-position}
+                .sg-cat-skel-line.short{width:42px;height:12px;flex:0 0 auto}
+                /* 分类内歌曲列表加载骨架（模仿卡片行布局） */
+                .sg-list-skel{padding:8px 0;background:var(--surface)}
+                .sg-list-skel-row{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;gap:2px 10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+                .sg-list-skel-no{grid-row:1/3;width:40px;height:14px;border-radius:4px;background:var(--surface-alt);align-self:center}
+                .sg-list-skel-line{height:14px;border-radius:4px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;will-change:background-position}
+                .sg-list-skel-line.title{width:60%}
+                .sg-list-skel-line.lyrics{width:85%;height:12px}
+                /* 滚动容器渲染隔离：缩小长列表滚动时的重绘范围 */
+                .sg-cat-grid,.sg-song-cards,.sg-section-col,.sg-search-view-results,.sg-fp-list{contain:paint}
+                /* 首页分类卡片入场（尊重 prefers-reduced-motion，全局已禁用动画） */
+                @keyframes sgCardIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+                .sg-cat-card{animation:sgCardIn .35s ease both}
+                .sg-cat-card:nth-child(2){animation-delay:.03s}
+                .sg-cat-card:nth-child(3){animation-delay:.06s}
+                .sg-cat-card:nth-child(4){animation-delay:.09s}
+                .sg-cat-card:nth-child(5){animation-delay:.12s}
+                .sg-cat-card:nth-child(n+6){animation-delay:.15s}
+                /* 目录弹框（底部浮层） */
+                #tocOverlay{display:none;position:fixed;inset:0;z-index:200;align-items:flex-end}
+                #tocOverlay.open{display:flex}
+                #tocOverlay>.toc-bg{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+                .toc-panel{position:relative;z-index:1;width:100%;max-height:88vh;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -4px 24px rgba(0,0,0,.15)}
+                /* 搜索视图为固定高面板：矮面板时输入条落在键盘遮挡区，iOS 主屏 PWA 聚焦瞬间
+                   WKWebView 会整体上移页面以露出输入框，position:fixed 的本面板跟着被抬起——
+                   顶部越过屏幕顶、最上面几条结果被切掉。固定 88vh（与 max-height 一致）后输入条
+                   恒在屏顶，聚焦时系统无需上移；顺带消除「出结果时面板从矮长高」的跳变。 */
+                #tocOverlay.search-open .toc-panel{min-height:88vh}
+                /* 隐藏 theme-toggle.js 注入的浮动按鈕（齿轮已移至内容页工具栏） */
+                .theme-toggle-btn{display:none!important}
+                #tocHomeLevel{display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+                #tocHomeLevel>.sg-home-search-bar{margin:12px 12px 8px}
+                #catView{display:none;flex:1;flex-direction:column;min-height:0}
+                #tocOverlay.cat-open #tocHomeLevel{display:none}
+                #tocOverlay.cat-open #catView{display:flex}
+                #tocOverlay.search-open #tocHomeLevel{display:none}
+                #tocOverlay.search-open #catView{display:none !important}
+                #tocOverlay.search-open #searchView{display:flex}
+                #searchView{display:none;flex:1;flex-direction:column;min-height:0}
+                .sg-search-view-bar{flex-shrink:0;display:flex;align-items:center;gap:4px;padding:8px 12px 8px 4px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
+                .sg-search-view-back{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
+                .sg-search-view-input-wrap{min-height:44px;flex:1;display:flex;align-items:center;gap:6px;background:var(--surface-alt);border:1px solid var(--border);border-radius:18px;padding:5px 12px;min-width:0}
+                .sg-search-view-icon{font-size:14px;flex-shrink:0;color:var(--brand);display:flex;align-items:center}
+                .sg-search-view-back,.sg-cat-back-btn,.sg-cat-search-btn{display:grid;place-items:center;min-width:44px;min-height:44px;color:var(--brand)}
+                .sg-search-view-input-wrap:focus-within{border-color:var(--brand)}
+                #sgSearchViewInput:focus{outline:none;box-shadow:none}
+                .sg-search-view-input{flex:1;border:none;background:none;font:inherit;font-size:16px;color:var(--text);outline:none;min-width:0}
+                .sg-search-view-results{overflow-y:auto;flex:1}
+                .sg-cat-bar{flex-shrink:0;display:flex;align-items:center;gap:4px;padding:5px 8px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
+                .sg-cat-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
+                .sg-cat-badge{flex:1;text-align:center;padding:4px 10px;background:none;color:var(--text);border-radius:12px;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 4px}
+                .sg-cat-search-btn{padding:6px 10px;background:none;border:none;font-size:20px;cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;line-height:1}
+                .sg-cat-search-btn{color:var(--brand)}
+                .sg-cat-body{display:flex;flex:1;min-height:0;overflow:hidden}
+                .sg-section-col{width:50px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--border);background:var(--surface-alt);display:flex;flex-direction:column;align-items:center;padding:4px 0}
+                .sg-section-btn{width:100%;min-height:44px;flex-shrink:0;padding:9px 0;background:none;border:none;font-size:13px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;font-weight:500}
+                .sg-section-btn.active{color:var(--brand);font-weight:700;background:var(--interactive-soft-bg);box-shadow:inset 2px 0 0 var(--brand)}
+                .sg-song-cards{flex:1;overflow-y:auto;min-width:0}
+                .sg-section{border-bottom:2px solid var(--border)}
+                .sg-song-card{min-height:44px;display:grid;grid-template-columns:auto minmax(0,1fr);overflow-wrap:anywhere;grid-template-rows:auto auto;gap:2px 10px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--surface);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+                .sg-song-card:active{background:var(--nav-hover)}
+                .sg-song-card-no{grid-row:1/3;font-size:13px;font-weight:700;color:var(--brand);align-self:center;min-width:40px;text-align:right;padding-right:4px}
+                .sg-song-card-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.3}
+                .sg-song-card-lyrics{font-size:13px;color:var(--text-muted);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+                /* PDF 查看器（常驻，初始透明，首帧后淡入） */
+                /* 高度用 --app-h（JS 写入实测 window.innerHeight）。不能用 100vh/100% 链：
+                   iOS 主屏 PWA 的 100vh 解析为 large viewport(852)，而实际可见视口只有
+                   793（诊断实测 innerHeight=793 vs 100vh=852）——容器会比屏幕高 59px，
+                   底部 59px 永久不可见也不可滚到（真机诊断：bottom−innerHeight=59）。 */
+                #app{position:fixed;inset:0;height:var(--app-h,100dvh);overflow:hidden;opacity:0;transition:opacity .25s;background:var(--page-bg)}
+                .sg-viewer-bar{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm);opacity:0;pointer-events:none;transition:opacity .25s}
+                .sg-viewer-bar.visible{opacity:1;pointer-events:auto}
+                .sg-viewer-back-btn{padding:6px 10px;background:none;border:none;font-size:14px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--brand);flex-shrink:0;line-height:1.5}
+                .sg-viewer-title{flex:1;font-size:14px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+                .sg-white-toggle{padding:5px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;background:var(--surface-alt);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0}
+                .sg-white-toggle.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+                .sg-viewer-gear{background:none;border:none;padding:4px 2px;cursor:pointer;color:var(--text-muted);line-height:0;-webkit-tap-highlight-color:transparent;flex-shrink:0}
+                .sg-viewer-bar{padding:4px 6px 4px 12px;gap:4px}
+                .sg-white-toggle{position:relative;min-width:44px}
+                .sg-white-toggle::after{content:'';position:absolute;inset:-7px 0}
+                .sg-viewer-gear{display:grid;place-items:center;width:44px;height:44px;color:var(--text-secondary)}
+                .sg-viewer-gear:active{opacity:.6}
+                .sg-viewer-gear svg{width:22px;height:22px;display:block}
+                .sg-action-bar{display:flex;justify-content:space-around;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+                .sg-action-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 16px;background:none;border:none;font:inherit;cursor:pointer;opacity:.4;-webkit-tap-highlight-color:transparent}
+                .sg-action-btn:disabled{cursor:default}
+                .sg-action-icon{font-size:22px;color:var(--text)}
+                .sg-action-label{font-size:11px;color:var(--text-muted)}
+                .sg-canvas-wrap{position:absolute;inset:0;overflow:hidden;background:var(--page-bg);transform:translateZ(0);touch-action:pan-y}
+                /* 三页常驻轮播轨道：左/中/右三槽横向排布，各槽独立纵向滚动 */
+                .sg-carousel-track{position:absolute;inset:0;display:flex;flex-direction:row;will-change:transform}
+                /* 导航冻结层：程序化跳转到未预热新歌时，旧页位图快照盖住骨架窗口 */
+                .sg-nav-freeze{position:absolute;inset:0;z-index:5;overflow:hidden;pointer-events:none;animation:sg-freeze-in .18s ease-out}
+                .sg-freeze-shot{display:block;width:100%;height:100%}
+                .sg-nav-freeze::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,.08);pointer-events:none}
+                /* 揭层淡出：新歌已完整渲染，与旧页快照做 160ms 交叉过渡，避免硬切 */
+                .sg-nav-freeze.sg-freeze-out{animation:none;opacity:0;transition:opacity .16s ease-out}
+                /* 等待指示：3 个呼吸点，延迟 300ms 淡入（短跳转不闪出）。
+                   底部抬高到 150px，避开底部导航（60px）与播放条（叠在其上约 60px） */
+                .sg-freeze-tip{position:absolute;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:5px;opacity:0;animation:sg-freeze-tip-in .22s ease-out .3s forwards}
+                .sg-freeze-tip i{width:6px;height:6px;border-radius:50%;background:var(--brand,#007aff);opacity:.3;animation:sg-freeze-dot 1s ease-in-out infinite}
+                .sg-freeze-tip i:nth-child(2){animation-delay:.16s}
+                .sg-freeze-tip i:nth-child(3){animation-delay:.32s}
+                @keyframes sg-freeze-in{from{opacity:.98}to{opacity:1}}
+                @keyframes sg-freeze-tip-in{to{opacity:1}}
+                @keyframes sg-freeze-dot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:.9;transform:translateY(-3px)}}
+                /* 安全居中：不用 flex auto margin 或 justify-content:center/safe center。
+                   flex 滚动容器在内容溢出时，Safari/旧内核可能把 ::before/::after 的
+                   auto margin 按负剩余空间分配成负 margin：多页时内容总高被压低，
+                   滚到尽头最后一页底部仍差一截（iOS PWA 反馈的“最下面拉不下去”）。
+                   改为块级排列，居中由 JS（_syncInnerCenter）用 padding-top 补偿，
+                   滚动范围直接等于真实内容高度；底部留白由 .sg-tail-spacer 占位元素撑出
+                   （条显示时留出条高，条隐藏时贴屏幕最底），见下方占位元素说明。 */
+                .sg-pdf-inner{width:100%;flex-shrink:0;height:100%;display:block;background:var(--page-bg,#fff);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+                /* 简谱视图容器（CXJianpu，静态打包数据 jianpu/<letter>.json，按书合集，页面按 stem 切片）：
+                   与轨道并列占满画布区，独立纵向滚动（三槽轨道以 display:none 隐藏）。
+                   纸面用 --jp-sheet（= --surface，随三主题），与页面底分出一层“纸”。 */
+                .sg-jianpu-wrap{position:absolute;inset:0;display:none;overflow:hidden;background:var(--jp-sheet,var(--surface));transition:opacity .2s ease}
+                /* 简谱三槽轮播：左/中/右并排，拖动时平移，松手吸附（同 PDF 轮播） */
+                .jp-track{display:flex;width:300%;height:100%;transform:translateX(-33.3333%);transition:transform 240ms cubic-bezier(.25,.46,.45,.94);will-change:transform}
+                .jp-slot{width:33.3333%;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+                /* 进入/离开简版时整层淡入淡出（离开后由 JS 延迟隐藏 display:none） */
+                .sg-jianpu-wrap.sg-jp-hidden{opacity:0}
+                /* 简版内切歌：内容淡入淡出（渲染器挂载后加 jp-anim-in，旧内容先 jp-anim-out） */
+                .jp-score.jp-anim-in{animation:jpFadeIn .22s ease both}
+                .jp-score.jp-anim-out{animation:jpFadeOut .16s ease both}
+                @keyframes jpFadeIn{from{opacity:0}to{opacity:1}}
+                @keyframes jpFadeOut{from{opacity:1}to{opacity:0}}
+                /* 长曲阅读辅助：只让进度轨浮在页边；回顶随顶栏显隐，避免盖住行末歌词。 */
+                .jp-progress{position:absolute;right:2px;top:12%;bottom:12%;width:2px;border-radius:1px;background:var(--border);pointer-events:none;z-index:6;opacity:.9}
+                .jp-progress i{display:block;width:100%;height:0%;border-radius:1px;background:var(--brand);transition:height .12s linear}
+                .jp-top-btn{display:none;flex:0 0 44px;height:44px;margin:-6px 0;border-radius:10px;border:0;background:none;color:var(--brand);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .jp-top-btn.show{display:flex;align-items:center;justify-content:center}
+                .sg-viewer-bar:not(.visible) .jp-top-btn{visibility:hidden}
+                .jp-top-btn:active{background:var(--surface-alt)}
+                /* 简版加载骨架：3 行谱面占位（数字条 + 歌词条），避免白屏 */
+                .jp-skel{padding:26px 18px 10px;-webkit-user-select:none;user-select:none}
+                .jp-skel-title{height:20px;width:56%;margin:0 auto 10px;border-radius:6px}
+                .jp-skel-meta{height:11px;width:28%;margin:0 auto 28px;border-radius:5px}
+                .jp-skel-sys{margin:0 0 26px}
+                .jp-skel-line{height:13px;margin:0 0 9px;border-radius:4px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:jpSkel 1.4s ease-in-out infinite}
+                .jp-skel-lyric{height:10px;width:68%;margin:0 0 0 6px;border-radius:4px;background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:jpSkel 1.4s ease-in-out infinite}
+                .jp-skel-title,.jp-skel-meta{background:linear-gradient(90deg,var(--surface-alt) 25%,var(--muted) 50%,var(--surface-alt) 75%);background-size:200% 100%;animation:jpSkel 1.4s ease-in-out infinite}
+                @keyframes jpSkel{0%{background-position:200% 0}100%{background-position:-200% 0}}
+                /* 底部留白用真实 DOM 占位元素（.sg-tail-spacer，由 JS 维护在 .sg-pdf-inner 末尾），
+                   不用 padding-bottom 也不用 ::after 伪元素：iOS -webkit-overflow-scrolling:touch
+                   容器上，padding-bottom 与伪元素都不计入真实滚动上限（真机诊断：scrollH 含 74px
+                   伪元素，但实际只能滚到 内容底−clientH，74px 拉不到）。真实元素一定计入。
+                   高度 = --sg-tail-base + --sg-tail-extra：
+                   base 由 JS 按条状态写——条显示时 2px+env+bars-pad（内容末尾抬到条上沿），
+                   条隐藏时 0（内容贴屏幕最底，用户确认不留白）；
+                   extra 由 _ensureTailReach 兜底：到底仍被裁时按差额补高（不移动 scrollTop）。 */
+                .sg-tail-spacer{display:block;width:100%;height:calc(var(--sg-tail-base,0px) + var(--sg-tail-extra,0px));margin:0;padding:0;border:0;flex-shrink:0}
+                /* width:calc(100% + 2px) 用于修复 Android WebView/Chrome 的 subpixel 渲染缝隙（右侧一像素白边漏底） */
+                .sg-pdf-page{display:block;width:calc(100% + 2px);margin-left:-1px;height:auto;border-bottom:0}
+                .sg-loading{padding:40px 20px;text-align:center;color:var(--text-muted);font-size:14px}
+                .sg-loading.error{color:var(--danger-text,#c00)}
+                /* 骨架屏：模拟一张空白纸页 */
+                .sg-pdf-skeleton{display:flex;flex-direction:column;align-items:center;padding:16px 0 8px}
+                .sg-skel-page{width:94%;aspect-ratio:0.707;background:var(--page-bg);border:1px solid var(--border);border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+                /* 播放条 */
+                .sg-player-bar{position:fixed;bottom:calc(60px + env(safe-area-inset-bottom,0px));bottom:calc(60px + min(12px,env(safe-area-inset-bottom,0px)));left:0;right:0;z-index:99;display:none;flex-direction:column;padding:5px 8px 6px;background:var(--surface);border-top:1px solid var(--border);transform:translateY(4px);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+                .sg-player-bar.visible{transform:translateY(0);opacity:1;pointer-events:auto}
+                .sg-player-row-info{display:flex;align-items:center;gap:3px}
+                .sg-player-title{min-width:0;flex:1;font-size:13px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+                .sg-player-btn{display:grid;place-items:center;width:44px;height:44px;padding:0;background:none;border:none;font:inherit;font-size:20px;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--text);line-height:1;flex-shrink:0}
+                .sg-player-btn:active{opacity:.6}
+                .sg-player-mode-btn{padding:2px 8px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:11px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;white-space:nowrap;line-height:1.5}
+                .sg-player-mode-btn:active{opacity:.7}
+                .sg-player-mode-toggle{padding:2px 8px;border-radius:10px;background:var(--surface-alt);border:1px solid var(--border);font:inherit;font-size:11px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent;flex-shrink:0;white-space:nowrap;line-height:1.5;transition:background .15s,color .15s,border-color .15s}
+                .sg-player-mode-toggle:active{opacity:.7}
+                .sg-player-mode-toggle.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+                .sg-player-pitch-row{display:none;align-items:center;flex-shrink:0}
+                .sg-player-pitch-row.visible{display:flex}
+                .sg-player-pitch-btn,.sg-player-mode-btn,.sg-player-mode-toggle{min-width:44px;height:44px;padding:0 5px;background:var(--surface-alt);background-clip:padding-box;border:solid transparent;border-width:7px 0;border-radius:16px;font:inherit;font-size:12px;color:var(--text);cursor:pointer}
+                .sg-player-mode-toggle.active{background-clip:padding-box;border-color:transparent}
+                .sg-player-pitch-btn{background:none;color:var(--brand);font-size:20px}
+                .sg-player-pitch-btn:active{opacity:.7}
+                .sg-player-pitch-display{font-size:12px;color:var(--text-muted);min-width:32px;text-align:center;line-height:1;white-space:nowrap}
+                .sg-player-row-controls{display:flex;align-items:center;gap:5px;margin-top:0}
+                .sg-player-time{font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-muted);flex-shrink:0;width:34px;line-height:1}
+                .sg-player-time.end{text-align:right}
+                .sg-player-seek{min-width:44px;width:44px;flex:1;height:44px;-webkit-appearance:none;appearance:none;outline:none;border:none;border-radius:2px;cursor:pointer;background:linear-gradient(to right,var(--brand) var(--played,0%),var(--border) var(--played,0%)) center/100% 3px no-repeat}
+                .sg-player-seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--brand);margin-top:-6.5px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+                .sg-player-seek::-webkit-slider-runnable-track{height:3px;border-radius:2px}
+                .sg-player-seek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--brand);border:none;cursor:pointer}
+                .sg-player-seek::-moz-range-track{height:3px;border-radius:2px;background:transparent}
+                /* 底部工具栏：安全区只用 12px（iPhone 全面屏 env=34px），避免图标下方
+                   空出整条 34px 空白带；home indicator 仍在下方，文字距底约 24px 不压手势条。
+                   先写 env 版做旧内核回退，再用 min() 覆盖。 */
+                .sg-bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;height:calc(60px + env(safe-area-inset-bottom,0px));height:calc(60px + min(12px,env(safe-area-inset-bottom,0px)));padding-bottom:env(safe-area-inset-bottom,0px);padding-bottom:min(12px,env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .25s}
+                .sg-bottom-nav.visible{opacity:1;pointer-events:auto}
+                .sg-bottom-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:60px;padding:0;background:none;border:none;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;color:var(--text-muted)}
+                .sg-bottom-btn:active{background:var(--nav-hover)}
+                .sg-bottom-btn:disabled{opacity:.3;cursor:default}
+                .sg-bottom-btn.active .sg-bottom-icon,.sg-bottom-btn.active .sg-bottom-label{color:var(--brand)}
+                .sg-bottom-btn{color:var(--text-secondary);gap:5px}
+                .sg-bottom-icon{display:flex;line-height:1}
+                .sg-bottom-icon svg{width:22px;height:22px}
+                #sgBtnPlay .sg-bottom-icon:not(.is-playing) svg:last-child,#sgBtnPlay .is-playing svg:first-child{display:none}
+                .sg-bottom-label{font-size:12px;line-height:1.2}
+                /* 足迹 */
+                .sg-fp-panel{display:flex;flex-direction:column;width:100%;max-height:85vh;background:var(--surface);border-radius:16px 16px 0 0;overflow:hidden}
+                .sg-fp-panel{max-width:480px;padding-bottom:env(safe-area-inset-bottom,0px)}
+                .sg-fp-panel .sg-more-header,.sg-detail-panel .sg-more-header{flex-shrink:0}
+                .sg-fp-bottom-mask{align-items:flex-end !important;padding:0 !important}
+                /* 更多菜单（内部组件对齐设置面板：轻量分组标题 + 分隔线 + 满宽等宽网格） */
+                /* 小屏/横屏时面板不超出视口，内部可滚动（头部的关闭按钮始终可达） */
+                .sg-more-sheet{width:100%;max-width:420px;margin:0 auto;background:var(--surface);border-radius:16px 16px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+                .sg-more-sheet{box-sizing:border-box;scroll-padding-top:60px}
+                .sg-more-header{position:sticky;top:0;z-index:2;background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:6px 8px 6px 18px;border-bottom:1px solid var(--border)}
+                .sg-more-header-title{font-size:16px;font-weight:600;color:var(--heading)}
+                .sg-more-close{width:44px;height:44px;border-radius:50%;border:none;background:radial-gradient(circle,var(--surface-alt) 14px,transparent 15px);color:var(--text-secondary);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;-webkit-tap-highlight-color:transparent}
+                .sg-more-close:active{background:var(--surface-alt);color:var(--heading)}
+                .sg-more-section{padding:14px 16px;border-bottom:1px solid var(--border)}
+                .sg-more-section:last-child{border-bottom:none}
+                .sg-more-section-title{font-size:12px;font-weight:500;color:var(--text-secondary);margin-bottom:10px;letter-spacing:.5px;text-transform:uppercase}
+                .sg-more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+                .sg-more-item{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;font:inherit;font-size:14px;font-weight:500;color:var(--text);cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent;min-height:48px;line-height:1.35;box-sizing:border-box;transition:transform .1s}
+                .sg-more-item:active{transform:scale(.98)}
+                .sg-more-item:disabled{opacity:.35;cursor:default}
+                .sg-more-item svg{flex:none;color:var(--brand)}
+                .sg-more-item[aria-pressed=true]{font-weight:600;color:var(--heading);border-color:var(--brand);background:var(--interactive-soft-bg)}
+                .sg-fp-hd-btn{margin-left:auto;width:56px;height:44px;background:none;border:none;font:inherit;font-size:14px;color:var(--text-secondary);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-fp-hd-btn:active{color:var(--brand)}
+                .sg-fp-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+                .sg-fp-empty{padding:32px 24px 48px;text-align:center;color:var(--text-secondary);font-size:13px;line-height:1.7;text-wrap:balance}
+                .sg-fp-empty strong{display:block;margin-bottom:6px;font-size:16px;color:var(--heading)}
+                .sg-fp-item{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent;gap:10px}
+                .sg-fp-item:active{background:var(--nav-hover)}
+                .sg-fp-item.selected{background:var(--surface-alt)}
+                .sg-fp-chk{font-size:20px;color:var(--brand);flex-shrink:0;width:24px;text-align:center}
+                .sg-fp-info{flex:1;min-width:0;min-height:44px;border:0;background:none;padding:0;text-align:left;font:inherit;cursor:pointer}
+                .sg-fp-info span{display:block}
+                .sg-fp-time{font-size:11px;color:var(--text-muted);margin-bottom:2px}
+                .sg-fp-title{font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+                .sg-fp-del{flex-shrink:0;padding:5px 10px;background:none;border:1px solid var(--border);border-radius:6px;font:inherit;font-size:12px;color:var(--text-muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-fp-del:active{background:var(--nav-hover)}
+                .sg-fp-add-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface-alt);border-bottom:1px solid var(--border);flex-shrink:0}
+                .sg-fp-add-label{flex:1;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+                .sg-fp-add-btn{flex-shrink:0;padding:6px 14px;background:var(--brand);color:#fff;border:none;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-fp-add-btn:active{opacity:.8}
+                .sg-fp-act-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--surface);border-top:1px solid var(--border);flex-shrink:0}
+                .sg-fp-act-btn{flex:1;padding:10px 0;background:none;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:14px;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-fp-act-btn:active{background:var(--nav-hover)}
+                .sg-fp-act-btn,.sg-fp-del,.sg-fp-add-btn{min-height:44px;min-width:44px}
+                .sg-fp-act-btn.danger{color:var(--danger-text);border-color:currentColor}
+                .sg-fp-act-btn:disabled{opacity:.45;cursor:default}
+                .sg-fp-act-btn.danger:active{background:rgba(229,62,62,.08)}
+                .sg-fp-toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%) translateY(8px);background:rgba(0,0,0,.75);color:#fff;font-size:14px;padding:8px 18px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity .2s,transform .2s;z-index:9999}
+                .sg-fp-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+                /* 搜索结果公共样式 */
+                .sg-search-hint{padding:28px 16px 12px;text-align:center;color:var(--text-muted);font-size:14px;overflow-wrap:anywhere;line-height:1.7}
+                .sg-search-examples{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:0 8px}
+                .sg-search-examples button,.sg-search-more{border:0;border-radius:12px;padding:0 9px;background:var(--interactive-soft-bg);color:var(--brand);font:inherit;font-size:13px;min-height:44px;cursor:pointer}
+                .sg-search-more{display:block;margin:10px auto 20px;padding:0 20px}
+                .sg-search-count{padding:8px 16px;font-size:12px;color:var(--text-muted);background:var(--surface-alt);border-bottom:1px solid var(--border)}
+                .sg-search-result-item{display:block;padding:10px 16px;border-bottom:1px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-search-result-item:active{background:var(--nav-hover)}
+                .sg-search-result-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+                .sg-search-cat{font-size:11px;color:#fff;background:var(--brand);border-radius:10px;padding:1px 7px;flex-shrink:0}
+                .sg-search-no{font-size:14px;font-weight:600;color:var(--brand);flex-shrink:0}
+                .sg-search-title{flex:1;font-size:14px;color:var(--text);font-weight:500}
+                .sg-song-arrow{color:var(--text-muted);font-size:16px;flex-shrink:0}
+                .sg-search-snippet{margin-top:4px;font-size:13px;color:var(--text-soft,#888);line-height:1.5;word-break:break-all}
+                .sg-search-snippet mark{background:#ffe89c;color:#493400;border-radius:2px;padding:0 1px}
+                .sg-search-jianpu{margin-top:3px;font-size:11px;font-family:monospace;color:var(--brand);line-height:1.5;word-break:break-all}
+                .sg-search-jianpu mark{background:rgba(0,122,255,.15);color:var(--brand);border-radius:2px;padding:0 1px}
+                .sg-search-history-header{min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:10px 16px 4px;font-size:12px;color:var(--text-muted)}
+                .sg-search-history-clear{min-width:44px;min-height:44px;border:none;background:none;font-size:12px;color:var(--text-muted);cursor:pointer;padding:2px 6px;border-radius:4px;-webkit-tap-highlight-color:transparent}
+                .sg-search-history-clear:active{background:var(--nav-hover);color:var(--brand)}
+                .sg-search-history-item{display:flex;align-items:center;padding:2px 6px 2px 16px;border-bottom:1px solid var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent}
+                .sg-search-history-item:active{background:var(--nav-hover)}
+                .sg-search-history-icon{font-size:14px;color:var(--text-muted);margin-right:10px;flex-shrink:0;opacity:.5}
+                .sg-search-history-text{border:0;background:none;padding:0;font:inherit;min-height:44px;text-align:left;cursor:pointer;flex:1;font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+                .sg-search-history-del{min-width:44px;min-height:44px;border:none;background:none;font-size:16px;color:var(--text-muted);cursor:pointer;padding:4px 6px;margin-left:8px;border-radius:4px;line-height:1;flex-shrink:0;-webkit-tap-highlight-color:transparent;opacity:.8}
+                .sg-search-history-del:active{opacity:1;color:var(--brand)}
+
+        /* 伪装页 */
+        .cx-dialog-opts{display:flex;flex-direction:column;gap:8px;padding:0 16px 14px}
+        .cx-dialog-opt{display:flex;align-items:flex-start;gap:11px;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;cursor:pointer;background:var(--surface-alt);transition:border-color .15s,background .15s;-webkit-tap-highlight-color:transparent}
+        .cx-dialog-opt.selected{border-color:var(--brand);background:var(--interactive-soft-bg)}
+        .cx-dialog-opt-icon{font-size:20px;flex-shrink:0;margin-top:1px}
+        .cx-dialog-opt-body{flex:1}
+        .cx-dialog-opt-title{font-size:13px;font-weight:600;color:var(--heading);margin-bottom:2px}
+        .cx-dialog-opt-sub{font-size:11px;color:var(--text-muted);line-height:1.5}
+        .cx-dialog-actions{display:flex;border-top:1px solid var(--border)}
+        .cx-dialog-cancel{flex:1;padding:13px;background:none;border:none;font-size:14px;color:var(--text-muted);cursor:pointer;border-right:1px solid var(--border)}
+        .cx-dialog-confirm{flex:1;padding:13px;background:none;border:none;font-size:14px;font-weight:600;color:var(--danger-text);cursor:pointer}
+        .cx-dialog-confirm:active,.cx-dialog-cancel:active{background:var(--surface-alt)}
+        .cache-status{margin-top:6px;font-size:12px;color:var(--text-muted);text-align:center;min-height:14px;padding:0}
+        .cache-status.success{color:var(--success-text)}
+        .cache-status.error{color:var(--danger-text)}
+        .cache-status.warning{color:var(--warning-text)}
+        /* 详情底部面板 */
+        .sg-detail-mask{align-items:flex-end !important;padding:0 !important}
+        .sg-detail-panel{width:100%;max-height:85vh;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden}
+        .sg-detail-panel{max-width:640px}
+        .sg-detail-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom,0)}
+        .sg-detail-meta{padding:10px 16px 6px;border-bottom:1px solid var(--border)}
+        .sg-detail-row{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:14px}
+        .sg-detail-lbl{color:var(--text-muted);font-size:12px;min-width:36px;flex-shrink:0}
+        .sg-detail-val{color:var(--text);flex:1;word-break:break-word}
+        .sg-detail-muted{color:var(--text-muted) !important}
+        .sg-detail-section{border-bottom:1px solid var(--border)}
+        .sg-detail-sec-hd{width:100%;display:flex;align-items:center;justify-content:space-between;padding:13px 16px;background:none;border:none;font:inherit;font-size:14px;font-weight:600;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left}
+        .sg-detail-chevron{color:var(--text-secondary);flex-shrink:0;display:flex;transition:transform .2s ease}
+        .sg-detail-sec-hd[aria-expanded=true]{background:var(--interactive-soft-bg)}
+        .sg-detail-sec-bd{display:none}
+        .sg-detail-sec-bd.open{display:block}
+        .sg-detail-lyrics{margin:0;padding:14px 16px 20px;font:inherit;font-size:14px;color:var(--text);line-height:1.85;white-space:pre-wrap;word-break:break-word;background:var(--surface-alt)}
+        .sg-detail-none{padding:14px 16px;font-size:14px;color:var(--text-muted);font-style:italic}
+        /* 伪装页 */
+        html.cx-disguise .container,html.cx-disguise .footer,html.cx-disguise #app,html.cx-disguise #sgSplash{display:none!important}
+        #cxMaintenance{display:none;position:fixed;inset:0;z-index:9999;background:var(--surface,#fff);flex-direction:column;align-items:center;justify-content:center;padding:40px 24px;box-sizing:border-box}
+        html.cx-disguise #cxMaintenance{display:flex}
+        .cx-maint-icon{font-size:64px;margin-bottom:24px;cursor:default;-webkit-tap-highlight-color:transparent;user-select:none}
+        .cx-maint-title{font-size:20px;font-weight:600;color:var(--text,#333);margin-bottom:12px}
+        .cx-maint-sub{font-size:14px;color:var(--text-muted,#999);text-align:center;line-height:1.7;max-width:280px}
+        /* PWA 强制安装遮罩 */
+        .cx-install-mask{display:flex;position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+        .cx-install-box{background:var(--surface,#fff);border-radius:16px;width:min(320px,calc(100vw - 40px));box-shadow:0 8px 40px rgba(0,0,0,.35);overflow:hidden;text-align:center;padding:28px 24px 22px}
+        .cx-install-icon{font-size:44px;margin-bottom:10px}
+        .cx-install-title{font-size:17px;font-weight:700;color:var(--heading,#111);margin-bottom:6px}
+        .cx-install-sub{font-size:12px;color:var(--text-muted,#888);margin-bottom:18px;line-height:1.65}
+        .cx-install-progress{height:4px;background:var(--border,#e0e0e0);border-radius:2px;margin-bottom:14px;overflow:hidden}
+        .cx-install-progress-bar{height:100%;background:var(--brand,#007aff);border-radius:2px;width:0%;transition:width .3s ease}
+        .cx-install-status{font-size:12px;color:var(--text-muted,#666);min-height:16px;margin-bottom:14px;line-height:1.5}
+        .cx-install-retry{display:none;padding:9px 22px;background:var(--brand,#007aff);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
+        /* 离线横幅 */
+        #cxOfflineBanner{display:none;position:fixed;top:0;left:0;right:0;z-index:8000;background:#e65100;color:#fff;padding:11px 16px;font-size:13px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);line-height:1.5}
+        #cxOfflineBanner.show{display:block}
+        #cxOfflineBanner .cx-banner-dismiss{background:rgba(255,255,255,.25);border:none;color:#fff;padding:3px 10px;border-radius:4px;margin-left:8px;font-size:12px;cursor:pointer;vertical-align:middle;-webkit-tap-highlight-color:transparent}
+        /* 章节/批次视图容器 */
+        #app{min-height:var(--app-h,100dvh)}        /* 冷启动加载面：同上，不用 100vh */
+        #sgSplash{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:var(--surface,#fafbff);transition:opacity .45s ease;pointer-events:none}
+        #sgSplash.hide{opacity:0}
+        .sg-splash-inner{text-align:center;padding:20px 18px;max-width:320px}
+        .sg-splash-ref{font-size:15px;color:var(--brand,#007aff);font-weight:600;letter-spacing:.08em;margin-bottom:10px;text-transform:uppercase}
+        .sg-splash-text{font-size:17px;color:var(--text,#1a1a1a);line-height:2;font-weight:400}
+        /* 平板横屏：目录面板改为侧边栏（手机横屏高度不足，保持底部弹出） */
+        @media(min-width:768px) and (min-height:501px) and (orientation:landscape){
+            #tocOverlay{align-items:stretch}
+            .toc-panel{width:340px;max-width:40vw;max-height:100vh;border-radius:0 16px 16px 0;box-shadow:4px 0 24px rgba(0,0,0,.15)}
+        }
+    </style>
+</head>
+<body>
+    <!-- 冷启动加载面 -->
+    <div id="sgSplash">
+        <div class="sg-splash-inner">
+            <div class="sg-splash-ref">诗篇 28:7</div>
+            <div class="sg-splash-text">耶和华是我的力量，是我的盾牌；<br>我的心信靠祂，我就得帮助；<br>所以我的心欢乐；<br>我必用诗歌称谢祂。</div>
+        </div>
+    </div>
+    <!-- 原生 SplashScreen 接力：#sgSplash 已在 DOM 中可见，立即隐藏原生启动画面 -->
+    <script>(function(){try{var sp=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SplashScreen;if(sp)sp.hide();}catch(e){}})();</script>
+    <!-- 阅读进度条 -->
+    <div id="cxReadingProgress" class="cx-reading-progress"></div>
+    <!-- 伪装维护页 -->
+    <div id="cxMaintenance">
+        <div class="cx-maint-icon" id="cxMaintTrigger">📱</div>
+        <div class="cx-maint-title" id="cxMaintTitle"></div>
+        <div class="cx-maint-sub" id="cxMaintSub"></div>
+    </div>
+    <script>(function(){
+        var isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)&&!window.MSStream;
+        var icon=document.getElementById('cxMaintTrigger');
+        var title=document.getElementById('cxMaintTitle');
+        var sub=document.getElementById('cxMaintSub');
+        if(isIOS){if(icon)icon.textContent='📲';if(title)title.textContent='添加到主屏幕';if(sub)sub.textContent='请发送到桌面缓存使用，在线版已不支持，请谅解';}
+        else{if(icon)icon.textContent='📦';if(title)title.textContent='请下载 APK 离线使用';if(sub)sub.textContent='请下载APK离线使用，在线版已不支持，请谅解';}
+        var cnt=0,t=0;
+        if(icon)icon.addEventListener('click',function(){clearTimeout(t);cnt++;if(cnt>=20){try{sessionStorage.setItem('cx_access','ok');}catch(e){}try{document.cookie='cx_access=ok;path=/;max-age=31536000;samesite=lax';}catch(e){}location.reload();}else{t=setTimeout(function(){cnt=0;},999);}});
+    })();</script>
+
+    <!-- PWA 离线提示横幅 -->
+    <div id="cxOfflineBanner">
+        📶 需要网络连接才能首次安装缓存
+        <button class="cx-banner-dismiss">知道了</button>
+    </div>
+
+    <!-- ── PDF 查看器（常驻） -->
+    <div id="app"></div>
+    <!-- ── 目录弹框（浮在 PDF 上方） -->
+    <div id="tocOverlay">
+        <div class="toc-bg"></div>
+        <div class="toc-panel">
+            <div id="tocHomeLevel">
+                <button class="sg-home-search-bar" id="sgHomeSearchBar">
+                    <span class="sg-home-search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+                    <span class="sg-home-search-placeholder">搜索诗歌…</span>
+                    <span class="sg-home-search-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9 18V5l12-2v13M9 18c0 1.66-1.34 3-3 3s-3-1.34-3-3 1.34-3 3-3 3 1.34 3 3zM21 16c0 1.66-1.34 3-3 3s-3-1.34-3-3 1.34-3 3-3 3 1.34 3 3z"/></svg></span>
+                </button>
+                <div class="sg-cat-grid" id="sgCatGrid">
+                    <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:60%"></div></div>
+                    <div class="sg-cat-card skeleton-item"><div class="skeleton-line" style="width:50%"></div></div>
+                </div>
+            </div>
+            <div id="catView"></div>
+            <div id="searchView">
+                <div class="sg-search-view-bar">
+                    <button class="sg-search-view-back" id="sgSearchViewBack" aria-label="返回"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+                    <div class="sg-search-view-input-wrap">
+                        <span class="sg-search-view-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+                        <input class="sg-search-view-input" id="sgSearchViewInput" aria-label="搜索诗歌" placeholder="序号、歌名、歌词或简谱" type="search" autocomplete="off">
+                    </div>
+                </div>
+                <div class="sg-search-view-results" id="sgSearchViewResults">
+                    <div class="sg-search-hint">输入序号（如 1）或歌词关键词（≥2字）</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- ── 播放条（常驻，有 MP3 时显示） -->
+    <div id="sgPlayerBar" class="sg-player-bar">
+      <div class="sg-player-row-info">
+        <span class="sg-player-title" id="sgPlayerTitle"></span>
+        <button id="sgPlayerModeToggle" class="sg-player-mode-toggle" title="欣赏模式：纯净播放" style="display:none">欣赏</button>
+        <div class="sg-player-pitch-row" id="sgPlayerPitchRow">
+          <button id="sgPlayerPitchDown" class="sg-player-pitch-btn" title="降调">−</button>
+          <span class="sg-player-pitch-display" id="sgPlayerPitchDisplay">原调</span>
+          <button id="sgPlayerPitchUp" class="sg-player-pitch-btn" title="升调">+</button>
+        </div>
+        <button id="sgPlayerMode" class="sg-player-mode-btn" title="单次">单次</button>
+      </div>
+      <div class="sg-player-row-controls">
+        <button id="sgPlayerPrev" class="sg-player-btn" title="上一首"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5h2v14H5zM19 5v14L8 12z"/></svg></button>
+        <span class="sg-player-time" id="sgPlayerCurTime">0:00</span>
+        <input type="range" class="sg-player-seek" id="sgPlayerSeek" aria-label="播放进度" min="0" max="100" step="0.1" value="0">
+        <span class="sg-player-time end" id="sgPlayerDuration">-:--</span>
+        <button id="sgPlayerNext" class="sg-player-btn" title="下一首"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 5h2v14h-2zM5 5v14l11-7z"/></svg></button>
+      </div>
+    </div>
+
+    <!-- 脚本 -->
+    <!-- 服务器配置始终先注入（只设置变量，无网络请求，伪装页无害） -->
+    <script src="js/remote-config.js"></script>
+    <!-- 构建注入 APP_VERSION（main.py 替换），供 pwaCache 无网络建桶 -->
+    <script>window.CX_APP_VERSION = '0.8.0';</script>
+    <!-- 统一热更配置（main.py 注入 window.__CX_HOT__） -->
+    <script>window.__CX_HOT__ = {"app":"sg","version":"0.8.1010-dev.10.daecd809","baseLine":"0.8","autoCheckDefault":true,"releasePath":"hot/release.json","channel":"dev","devBuildId":10,"devCommit":"daecd809","devBuiltAt":"2027-01-01T07:47:42Z"};</script>
+    <!-- 非伪装页才加载应用脚本；静态 src 会被预解析器提前触发，故改为动态注入彻底拦截 -->
+    <script>(function(){if(document.documentElement.classList.contains('cx-disguise'))return;['vendor/audio-pitch-shifter.min.js','js/image-utils.js','vendor/localforage.min.js','js/dev-console.js','js/sponsor-schedule.js','js/sponsor-core.js','js/theme-toggle.js','js/sync-adapter.js','js/shared/sync/index.js','vendor/fflate.min.js','js/resource-pack.js','js/speech.js','js/nav-stack.js','js/song-resources.js','js/song-player.js','js/jianpu-renderer.js','js/song-app.js','js/usage-stats-core.js','js/shared/hot-update.js'].forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});})();</script>
+
+    <!-- APK 更新（APP / PWA / 安卓浏览器 均加载） -->
+    <script>(function(){
+        var isCapacitor=window.Capacitor!==undefined;
+        var isCapacitorScheme=window.location.protocol==='capacitor:'||window.location.hostname==='localhost';
+        var isPwaStandalone=!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||!!navigator.standalone;
+        var isAndroidBrowser=/Android/i.test(navigator.userAgent)&&!isCapacitor&&!isCapacitorScheme&&!isPwaStandalone;
+        if(isCapacitor||isCapacitorScheme||isPwaStandalone||isAndroidBrowser){
+            var s=document.createElement('script');s.src='js/app-update.js';document.head.appendChild(s);
+        }
+    })();</script>
+
+    <script>
+    // ── 全局变量 ──────────────────────────────────────────────────────────
+    window.CX_ROOT = './';
+    window.CX = window.CX || {};
+    // CX_APP_VERSION_INJECT 占位符被 main.py 替换为 window.CX_APP_VERSION = 'x.y.z';
+    // 未注入时默认空字符串，pwaCache 会降级到 fetchRemoteVersion
+
+    // ── 核心资源 URL 列表（用于 PWA 缓存校验）────────────────────────────
+    window.__cxCoreUrls = [
+        './','./manifest.json','./sw.js',
+        './version.json','./songs/index.json','./jianpu/index.json',
+        './css/style.css',
+        './js/song-app.js','./js/dev-console.js','./js/sponsor-schedule.js','./js/sponsor-core.js','./js/theme-toggle.js','./js/speech.js',
+        './js/image-utils.js','./js/nav-stack.js','./js/resource-pack.js','./js/song-resources.js','./js/song-player.js','./js/jianpu-renderer.js','./js/app-update.js','./js/usage-stats-core.js','./js/shared/hot-update.js',
+        './js/sync-adapter.js','./js/shared/sync/index.js','./js/shared/sync/records.js','./js/shared/sync/dav.js',
+        './js/shared/sync/lan-sync-panel.js','./js/shared/sync/lan-sync-webrtc.js','./js/shared/sync/lan-sync-webrtc-ui.js',
+        './js/shared/sync/qrcode.min.js','./js/shared/sync/lz-string.min.js','./js/shared/sync/jsqr.min.js',
+        './js/shared/sync/css-lan-sync.css','./js/shared/sync/sync.css',
+        './vendor/localforage.min.js','./vendor/fflate.min.js','./vendor/audio-pitch-shifter.min.js',
+        './vendor/pdfjs/pdf.min.js','./vendor/pdfjs/pdf.worker.min.js',
+        './icons/icon-192.png','./icons/icon-512.png'
+    ];
+
+    // ── 环境检测 ──────────────────────────────────────────────────────────
+    var CX_ENV = (function(){
+        return {
+            isAndroid:/Android/i.test(navigator.userAgent),
+            isIOS:/iPad|iPhone|iPod/.test(navigator.userAgent)&&!window.MSStream,
+            isCapacitor:window.Capacitor!==undefined,
+            isCapacitorScheme:window.location.protocol==='capacitor:'||window.location.hostname==='localhost',
+            isStandalone:window.CX.isStandalonePWA(),
+            get isInApp(){return this.isStandalone;},
+            get isCapacitorApp(){return this.isCapacitor||this.isCapacitorScheme;}
+        };
+    })();
+
+    // ── Capacitor 版本获取 ────────────────────────────────────────────────
+    (function(){
+        var isCapacitor=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+        if(isCapacitor){
+            window.Capacitor.Plugins.App.getInfo().then(function(info){
+                if(info.version)localStorage.setItem('cx_apk_version',info.version);
+            }).catch(function(){});
+        }
+    })();
+
+    // ── 隐藏管理面板（Logo 连点 5 次 + 密码）────────────────────────────
+    (function(){
+        var logo=document.getElementById('mainLogo');
+        if(!logo)return;
+        var cnt=0,tmr=null;
+        logo.addEventListener('click',function(){
+            cnt++;
+            if(tmr)clearTimeout(tmr);
+            tmr=setTimeout(function(){cnt=0;},3000);
+            if(cnt>=5){
+                cnt=0;if(tmr)clearTimeout(tmr);
+                var pw=prompt('请输入管理密码：');
+                if(pw===null)return;
+                if(pw!=='1189'){alert('密码错误');return;}
+                showAdminPanel();
+            }
+        });
+
+        function showAdminPanel(){
+            if(document.getElementById('cxAdminMask'))return;
+
+            var isCapacitorApp=CX_ENV.isCapacitorApp;
+            var isPwaStandalone=CX_ENV.isStandalone&&!isCapacitorApp&&('caches' in window);
+            var canUpdate=isCapacitorApp||isPwaStandalone;
+
+            var _ver='';
+            try {
+                _ver=(window.CX&&typeof window.CX.getAppVersionSync==='function')?window.CX.getAppVersionSync():'';
+                if(!_ver)_ver=localStorage.getItem('cx_pwa_version')||localStorage.getItem('cx_apk_version')||'';
+            }catch(e){}
+            var mask=document.createElement('div');
+            mask.id='cxAdminMask';
+            mask.className='cx-dialog-mask';
+            mask.innerHTML=[
+                '<div class="cx-dialog" style="padding:0 0 4px">',
+                '  <div style="padding:14px 16px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px">',
+                '    <span style="font-size:15px;font-weight:600;color:var(--text-primary)">🔧 管理面板</span>',
+                _ver?'<span style="font-size:11px;color:var(--text-secondary);background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;padding:2px 7px;white-space:nowrap">v'+_ver+'</span>':'',
+                '  </div>',
+                '  <div style="padding:4px 16px 12px">',
+                // 检查更新行（按需显示）
+                canUpdate?[
+                    '  <div class="pref-row" style="border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:2px">',
+                    '    <div class="pref-label-wrap">',
+                    '      <span class="pref-title">检查更新</span>',
+                    '      <span class="pref-desc">'+(isCapacitorApp?'检查并安装最新 APK':'检查 PWA 缓存是否最新')+'</span>',
+                    '    </div>',
+                    '    <button id="cxAdminUpdateBtn" class="action-btn feedback icon">检查</button>',
+                    '  </div>',
+                ].join(''):'',
+                '  </div>',
+                '  <div style="padding:4px 16px 14px">',
+                '    <button id="cxAdminClose" class="action-btn">关闭</button>',
+                '  </div>',
+                '</div>'
+            ].join('');
+            document.body.appendChild(mask);
+            if(window.CX&&window.CX.lockOverlayScroll)window.CX.lockOverlayScroll(mask,close);
+
+            // 关闭
+            function close(){if(mask.parentNode)mask.parentNode.removeChild(mask);if(window.CX&&window.CX.backStack)window.CX.backStack.pop();}
+            if(window.CX&&window.CX.backStack)window.CX.backStack.push(function(){if(mask.parentNode)mask.parentNode.removeChild(mask);});
+            document.getElementById('cxAdminClose').addEventListener('click',close);
+            mask.addEventListener('click',function(e){if(e.target===mask){e.stopPropagation();close();}});
+
+            // 检查更新
+            if(canUpdate){
+                document.getElementById('cxAdminUpdateBtn').addEventListener('click',function(){
+                    close();
+                    if(isCapacitorApp){
+                        if(window.AppUpdate&&window.AppUpdate.showCloudflareUpdateDialog)window.AppUpdate.showCloudflareUpdateDialog();
+                        else if(window.AppUpdate&&window.AppUpdate.showGitHubUpdateDialog)window.AppUpdate.showGitHubUpdateDialog();
+                    } else {
+                        // PWA
+                        var root=window.CX_ROOT||'./';
+                        if(window.AppUpdate&&window.AppUpdate.showPwaUpdateDialog)
+                            window.AppUpdate.showPwaUpdateDialog({root:root});
+                    }
+                });
+            }
+
+        }
+    })();
+
+    // ── 页面记忆：保存 ────────────────────────────────────────────────────
+    (function(){
+        function savePage(){
+            try{var href=window.location.href;localStorage.setItem('cx_last_page',href);localStorage.setItem('cx_last_page_time',Date.now());}catch(e){}
+        }
+        window.addEventListener('beforeunload',savePage);
+        document.addEventListener('visibilitychange',function(){if(document.hidden)savePage();});
+    })();
+
+    // ── 页面记忆：恢复（APP / PWA 内） ──────────────────────────────────
+    (function(){
+        try{
+            var isApp=CX_ENV.isInApp||CX_ENV.isCapacitorApp;
+            if(!isApp){ console.log('[页面记忆] 非 App/PWA，跳过恢复'); return; }
+            var hasRestored=sessionStorage.getItem('cx_has_restored');
+            // 如果当前 hash 已有非主页路由，不再额外跳转
+            var curHash=window.location.hash;
+            var curHashIsMain=!curHash||curHash==='#'||curHash==='#/';
+            console.log('[页面记忆] isApp=true hasRestored=' + hasRestored + ' curHash="' + curHash + '" curHashIsMain=' + curHashIsMain);
+            if(hasRestored||!curHashIsMain){
+                sessionStorage.setItem('cx_has_restored','true');
+                console.log('[页面记忆] 已恢复或当前非主页，直接 initHomePage');
+                if(window.CXNavStack)window.CXNavStack.initHomePage();
+                return;
+            }
+            var lastPage=localStorage.getItem('cx_last_page');
+            var lastPageTime=localStorage.getItem('cx_last_page_time');
+            console.log('[页面记忆] lastPage=' + lastPage);
+            if(lastPage&&lastPageTime){
+                var timeDiff=Date.now()-parseInt(lastPageTime);
+                if(timeDiff<7*24*60*60*1000){
+                    var lastHash='';
+                    try{lastHash=new URL(lastPage).hash;}catch(e){}
+                    var lastPageIsMain=!lastHash||lastHash==='#'||lastHash==='#/';
+                    console.log('[页面记忆] lastHash="' + lastHash + '" lastPageIsMain=' + lastPageIsMain + ' timeDiff=' + timeDiff);
+                    if(!lastPageIsMain){
+                        sessionStorage.setItem('cx_has_restored','true');
+                        sessionStorage.setItem('cx_restore_scroll','true');
+                        // skipNext()：抑制 Android Chrome PWA hash 赋值时触发的虚假 popstate
+                        if(window.CX&&window.CX.backStack&&window.CX.backStack.skipNext)window.CX.backStack.skipNext();
+                        console.log('[页面记忆] 恢复至 lastHash="' + lastHash + '"');
+                        window.location.hash=lastHash;
+                        // 提前 return 前必须注册返回键处理，否则 PWA fallback 永远为 null
+                        if(window.CXNavStack)window.CXNavStack.initHomePage();
+                        return;
+                    }
+                }
+            }
+            sessionStorage.setItem('cx_has_restored','true');
+            console.log('[页面记忆] 无历史页或已在主页，initHomePage');
+            if(window.CXNavStack)window.CXNavStack.initHomePage();
+        }catch(e){console.error('[页面记忆]',e);}
+    })();
+
+    // ── 离线横幅 dismiss ─────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded',function(){
+        var banner=document.getElementById('cxOfflineBanner');
+        if(banner){
+            var dismiss=banner.querySelector('.cx-banner-dismiss');
+            if(dismiss)dismiss.addEventListener('click',function(){banner.classList.remove('show');});
+        }
+    });
+
+    // ── 注册 Service Worker ───────────────────────────────────────────────
+    if('serviceWorker' in navigator){
+        var _isNativeApp=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+        if(!_isNativeApp){
+            navigator.serviceWorker.register('./sw.js').then(function(reg){
+                // 主动检查 SW 更新受统一自动检查开关控制；关闭时跳过 reg.update()
+                try {
+                    if (window.CXHotUpdate && typeof window.CXHotUpdate.getAutoCheckSetting === 'function') {
+                        if (!window.CXHotUpdate.getAutoCheckSetting()) return;
+                    } else if (localStorage.getItem('hot_auto_check_update') === '0') {
+                        return;
+                    }
+                } catch(e) {}
+                reg.update().catch(function(){});
+            }).catch(function(e){console.error('[SW]',e);});
+        }
+    }
+
+    // ── Capacitor 前后台切换：统一恢复（防白屏核心）──────────────────────────
+    // Android 内存压力下 WebView 渲染内容可能被回收，切回前台时需主动恢复，
+    // 仅依赖 visibilitychange 在 Capacitor WebView 中不可靠，故监听 appStateChange。
+    (function(){
+        if(!(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App)) return;
+        window.Capacitor.Plugins.App.addListener('appStateChange', function(state){
+            if(!state||!state.isActive) return; // 仅处理回前台
+            try{
+                // 恢复 PDF 渲染（canvas 像素被系统回收时重绘）
+                if(window.CX&&window.CX.resumeViewer) window.CX.resumeViewer();
+                // 恢复音频（Blob URL 可能失效，重新解析续播）
+                if(window.SongPlayer&&window.SongPlayer.onResume) window.SongPlayer.onResume();
+            }catch(e){ console.warn('[appStateChange] 恢复失败', e); }
+        });
+    })();
+
+    // ── 共享 version.json 请求（全局单例去重）──────────────────────────────
+    // 同一会话内所有调用方共享同一次 fetch 结果，避免重复网络请求
+    // 错误不会抛出，返回 null 表示获取失败，不影响任何调用方正常使用
+    // force=true：跳过 60 秒复用缓存强制回源（手动「检查更新」用，避免刚部署后
+    // 仍拿到启动时缓存的旧 version.json，出现「已是最新版本」的假象）
+    window.CX._versionJsonPromise = null;
+    window.CX._versionJsonTimestamp = 0;
+    window.CX.getVersionJson = function(force) {
+        var CACHE_TTL = 60 * 1000; // 60秒内复用同一结果
+        var now = Date.now();
+        if (!force && window.CX._versionJsonPromise && (now - window.CX._versionJsonTimestamp < CACHE_TTL)) {
+            return window.CX._versionJsonPromise;
+        }
+        var root = window.CX_ROOT || './';
+        window.CX._versionJsonTimestamp = now;
+        var p = fetch(root + 'version.json?t=' + now, { cache: 'no-cache' })
+            .then(function(r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .then(function(d) {
+                // 检查更新顺带维护远程赞助开关与日程（sponsor_enabled / sponsor_schedule）
+                if (d && window.CX && window.CX.applySponsorState) window.CX.applySponsorState(d);
+                return d;
+            })
+            .catch(function() {
+                // 获取失败时清空 Promise，下次调用可重试（仅当自己仍是当前 Promise，
+                // 避免 force 重发后旧请求失败把新请求的缓存清掉）
+                if (window.CX._versionJsonPromise === p) {
+                    window.CX._versionJsonPromise = null;
+                    window.CX._versionJsonTimestamp = 0;
+                }
+                return null;
+            });
+        window.CX._versionJsonPromise = p;
+        return p;
+    };
+
+    // ── PWA 缓存管理（数据缓存版本化，切换桶更新）─────────────────────────
+    // 数据缓存桶名带版本号：cx-data-{version}，每次更新写新桶，成功后删旧桶。
+    // SW 全局 caches.match() 自动跨桶搜索，切换桶后离线请求自然命中新桶。
+    // SW 不参与数据桶管理——activate 零清理，只做 clients.claim()。
+    window.CX.pwaCache = (function(){
+        var LS_VERSION = 'cx_pwa_version';
+        var LS_BUCKET = 'cx_pwa_bucket';   // 记录当前数据桶名
+        var LS_DATA_VERSION = 'cx_pwa_data_version'; // 记录当前内容数据版本（version.json 的 data_version）
+        var root = './';
+
+        function dataCacheName(ver){ return 'cx-data-' + ver; }
+
+        // 全量缓存文件列表（含 songs/ 所有 JSON + jianpu/ 按书合集）
+        // 分类清单不再硬编码：从 songs/index.json 的 categories 推导，避免新增分类
+        //（唱诗人选辑/特会标语诗歌/毕业诗歌曾因遗漏而离线打开即「加载失败」）。
+        // authors/verses 是详情页与搜索依赖的引用数据，离线缺失会静默降级为空。
+        // 简谱按书合集（jianpu/<letter>.json，共约 30MB）纳入安装清单：首次安装完成后
+        // 全部简谱离线可用，无需逐曲懒加载；字母表取自 jianpu/index.json 的 books，读不到时用兜底。
+        function fallbackBooks(){
+            return ['大本','补充本','唱诗人','儿童诗歌','青年诗歌','新歌颂咏',
+                    '唱诗人选辑','特会标语诗歌','毕业诗歌'];
+        }
+        function fallbackJpLetters(){
+            return ['d','b','x','q','e','c','xuanji','tehui','biye'];
+        }
+        function buildUrlList(catNames, jpLetters, coreUrls){
+            // 核心资源清单优先用远端新版 core-urls.json：旧页面内联的 __cxCoreUrls 可能是
+            // 旧版清单，新版新增/改名的文件会漏缓存；取不到远端清单时回退本地列表
+            var base = (coreUrls && coreUrls.length ? coreUrls : (window.__cxCoreUrls || [])).slice();
+            var books = (catNames && catNames.length) ? catNames : fallbackBooks();
+            books.forEach(function(b){ base.push('./songs/'+encodeURIComponent(b)+'.json'); });
+            base.push('./songs/authors.json');
+            base.push('./songs/verses.json');
+            var letters = (jpLetters && jpLetters.length) ? jpLetters : fallbackJpLetters();
+            letters.forEach(function(l){ base.push('./jianpu/'+encodeURIComponent(l)+'.json'); });
+            // app-update.js 实际存在；search.js/font-control.js/highlight.js 已不存在，剔除幽灵引用
+            ['app-update.js'].forEach(function(f){
+                if(base.indexOf('./js/'+f)===-1) base.push('./js/'+f);
+            });
+            return base.filter(function(u,i,a){ return a.indexOf(u)===i; });
+        }
+
+        // 读取 songs/index.json 的分类名单（安装时用它生成缓存清单）
+        // 必须带超时中止：首次安装对话框不可关闭，这里若被半断网连接挂住，
+        // 「准备中…」永远出不来（cacheAllInto 的 30s 兜底在它之后才生效）。
+        function fetchCatNames(){
+            var TIMEOUT_MS = 10000;
+            var ctrl = ('AbortController' in window) ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+            var init = {cache:'no-cache'};
+            if(ctrl) init.signal = ctrl.signal;
+            return fetch('./songs/index.json', init)
+                .then(function(r){ return r.ok ? r.json() : null; })
+                .then(function(d){
+                    var cats = (d && d.categories) ? d.categories : [];
+                    var names = cats.map(function(c){ return c.name; }).filter(Boolean);
+                    return names.length ? names : null;
+                })
+                .catch(function(){ return null; })
+                .then(function(names){ if(timer) clearTimeout(timer); return names; });
+        }
+
+        // 读取 jianpu/index.json 的书字母表（安装时生成简谱合集清单）
+        // 超时中止同上：避免半断网连接挂住首次安装的「准备中…」
+        function fetchJpLetters(){
+            var TIMEOUT_MS = 10000;
+            var ctrl = ('AbortController' in window) ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+            var init = {cache:'no-cache'};
+            if(ctrl) init.signal = ctrl.signal;
+            return fetch('./jianpu/index.json', init)
+                .then(function(r){ return r.ok ? r.json() : null; })
+                .then(function(d){
+                    var books = (d && d.books) ? Object.keys(d.books) : [];
+                    return books.length ? books : null;
+                })
+                .catch(function(){ return null; })
+                .then(function(ls){ if(timer) clearTimeout(timer); return ls; });
+        }
+
+        // 读取远端最新核心资源清单 core-urls.json（构建时由 main.py 从 __cxCoreUrls 导出）
+        // cache-busting + 超时中止：绕过 HTTP 缓存拿旧版清单，也不能拖住安装进度
+        function fetchRemoteCoreUrls(){
+            var TIMEOUT_MS = 10000;
+            var ctrl = ('AbortController' in window) ? new AbortController() : null;
+            var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+            var init = {cache:'no-cache'};
+            if(ctrl) init.signal = ctrl.signal;
+            return fetch('./core-urls.json?t=' + Date.now(), init)
+                .then(function(r){ return r.ok ? r.json() : null; })
+                .then(function(list){
+                    if(!Array.isArray(list)) return null;
+                    var clean = list.filter(function(u){ return typeof u === 'string' && u; });
+                    return clean.length ? clean : null;
+                })
+                .catch(function(){ return null; })
+                .then(function(list){ if(timer) clearTimeout(timer); return list; });
+        }
+
+        // 缓存全部 URL 到指定桶，返回 Promise<{ok,total,failed}>
+        // 三态兜底：fetch 失败(reject) 计失败继续；fetch 挂起由超时 abort 兜底；
+        //          非 200 响应（如 404）计失败不再静默吞掉。
+        // 弱网适配：单文件超时 15s→30s（3G/弱信号下 15s 必然超时，整桶被判失败），
+        // 首轮失败的文件再串行重试一轮，仍失败才计入 failed。
+        // 简谱按书合集（最大约 12MB）需要更宽裕的单文件预算：300s；小文件 30s。
+        // 并发：壳层/索引小文件 4 路并发缩短总时长；简谱合集串行，独占带宽避免
+        // 并行时各自超时。整体预算 15 分钟（原 5 分钟）：39 个小文件 + 约 30MB 简谱包，
+        // 预算耗尽后剩余文件快速计失败、跳过重试，给出明确的 ❌ 结果。
+        function cacheAllInto(cacheName, onProgress, catNames, jpLetters, coreUrls) {
+            if(!('caches' in window)) return Promise.resolve({ok:0,total:0,failed:0});
+            var urls = buildUrlList(catNames, jpLetters, coreUrls);
+            var total = urls.length, done = 0, failed = 0;
+            var failedUrls = [];
+            var TIMEOUT_MS = 30000; // 小文件单文件超时：覆盖 TCP 已连接但永不响应的挂起场景
+            var BUNDLE_TIMEOUT_MS = 300000; // 简谱整书包（jianpu/<letter>.json）单文件超时
+            var DEADLINE_MS = 900000; // 整体预算（含重试）
+            var SMALL_CONCURRENCY = 4; // 小文件并发数
+            var t0 = Date.now();
+            function overBudget(){ return Date.now() - t0 > DEADLINE_MS; }
+            function isBundleUrl(url){
+                return url.indexOf('./jianpu/') === 0 && url.indexOf('./jianpu/index.json') !== 0;
+            }
+            function fetchOne(cache, url, timeoutMs){
+                var tmo = timeoutMs || TIMEOUT_MS;
+                var ctrl = ('AbortController' in window) ? new AbortController() : null;
+                var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, tmo) : null;
+                var fetchInit = {cache:'no-cache'};
+                if(ctrl) fetchInit.signal = ctrl.signal; // 超时信号必须传入 fetch 才能真正中断挂起请求
+                var p = fetch(url, fetchInit).then(function(r){
+                    if(r && r.status===200) return cache.put(url, r);
+                    // 非 200：视为失败，避免「全成功」但文件缺失的静默隐患
+                    return Promise.reject(new Error('HTTP ' + (r ? r.status : '?')));
+                });
+                if(ctrl) p = p.catch(function(e){
+                    // abort 超时统一转为网络错误语义，与 reject 场景同路径计失败
+                    if(e && e.name === 'AbortError') throw new TypeError('timeout after ' + tmo + 'ms');
+                    throw e;
+                });
+                return p.then(function(){ if(timer) clearTimeout(timer); },
+                              function(e){ if(timer) clearTimeout(timer); throw e; });
+            }
+            return caches.open(cacheName).then(function(cache){
+                var smallUrls = [], bundleUrls = [];
+                urls.forEach(function(u){ (isBundleUrl(u) ? bundleUrls : smallUrls).push(u); });
+                function runPool(list, limit, timeoutMs) {
+                    var idx = 0;
+                    function work(){
+                        if(idx >= list.length) return Promise.resolve();
+                        var u = list[idx++];
+                        if(overBudget()){
+                            // 预算耗尽：当前与剩余文件快速计失败（不再逐个等超时），也不重试
+                            failedUrls.push(u); done++;
+                            while(idx < list.length){ failedUrls.push(list[idx++]); done++; }
+                            if(onProgress) onProgress(done/total, done, total);
+                            return Promise.resolve();
+                        }
+                        return fetchOne(cache, u, timeoutMs).then(function(){
+                            done++;
+                            if(onProgress) onProgress(done/total, done, total);
+                        }, function(){
+                            failedUrls.push(u); done++;
+                            if(onProgress) onProgress(done/total, done, total);
+                        }).then(work);
+                    }
+                    var workers = [];
+                    for(var w=0; w<limit; w++) workers.push(work());
+                    return Promise.all(workers);
+                }
+                // 先小文件并发（壳层/索引先就绪），再简谱合集串行（避免并行抢带宽各自超时）
+                return runPool(smallUrls, SMALL_CONCURRENCY, TIMEOUT_MS)
+                    .then(function(){ return runPool(bundleUrls, 1, BUNDLE_TIMEOUT_MS); })
+                    .then(function(){
+                        if(!failedUrls.length || overBudget()) return; // 预算耗尽不再重试
+                        // 弱网首轮失败的再试一轮（顺序执行，避免并发抢带宽）
+                        var retry = failedUrls.slice();
+                        var idx = 0;
+                        function nextRetry(){
+                            if(idx >= retry.length || overBudget()) return Promise.resolve();
+                            var url = retry[idx++];
+                            var tmo = isBundleUrl(url) ? BUNDLE_TIMEOUT_MS : TIMEOUT_MS;
+                            return fetchOne(cache, url, tmo).then(function(){
+                                var pos = failedUrls.indexOf(url);
+                                if(pos !== -1) failedUrls.splice(pos, 1);
+                            }).catch(function(){ /* 仍失败，保留在 failedUrls */ }).then(function(){
+                                if(onProgress) onProgress(1, total, total, 'retry', idx, retry.length);
+                                return nextRetry();
+                            });
+                        }
+                        return nextRetry();
+                    });
+            }).then(function(){
+                failed = failedUrls.length;
+                return {ok: total - failed, total: total, failed: failed};
+            });
+        }
+
+        // 删除所有旧版数据桶（保留 currentBucket）
+        function deleteOldBuckets(currentBucket){
+            if(!('caches' in window)) return Promise.resolve();
+            return caches.keys().then(function(keys){
+                return Promise.all(
+                    keys.filter(function(k){
+                        return k.indexOf('cx-data-') === 0 && k !== currentBucket;
+                    }).map(function(k){ return caches.delete(k).catch(function(){}); })
+                );
+            }).catch(function(){});
+        }
+
+        // 启动自愈：清理历史遗留的旧版数据桶（cx-data-* 孤儿桶）
+        // 为什么必须清：SW 的 caches.match 按缓存桶创建顺序搜索，孤儿旧桶排在当前桶
+        // 之前时会一直优先命中，把新版本的 index.html / JS 一直遮蔽掉——表现为
+        // 「升级成功、检查更新显示已是最新，界面还是老样子」。
+        // 孤儿桶来源：升级中断（写新桶后未删旧桶）、本地存储被清空后重新安装等。
+        // 保护规则：不删 LS_BUCKET / 本地版本对应的当前桶；不删版本号高于本地版本的桶
+        // （可能是另一标签页/进程正在写入的更新新桶）；正在安装/更新时跳过。
+        function sweepStaleBuckets(){
+            if(!('caches' in window) || _installing) return Promise.resolve();
+            var local = getLocalVersion();
+            var cur = null;
+            try { cur = localStorage.getItem(LS_BUCKET) || null; } catch(e) {}
+            var curFromVer = local ? dataCacheName(local) : null;
+            if(!cur && !curFromVer) return Promise.resolve();
+            return caches.keys().then(function(keys){
+                return Promise.all(keys.filter(function(k){
+                    if(k.indexOf('cx-data-') !== 0) return false;
+                    if(k === cur || k === curFromVer) return false;
+                    var v = k.slice(8).replace(/^v/, '');
+                    var localClean = local.replace(/^v/, '');
+                    if(localClean && /^\d+(\.\d+)*$/.test(v) && _compareVer(v, localClean) > 0) return false;
+                    return true;
+                }).map(function(k){ return caches.delete(k).catch(function(){}); }));
+            }).catch(function(){});
+        }
+
+// 读/写本地版本
+        function getLocalVersion(){ try{return localStorage.getItem(LS_VERSION)||'';}catch(e){return '';} }
+        function setLocalVersion(v){ try{localStorage.setItem(LS_VERSION,v);}catch(e){} }
+
+        // 读/写本地内容数据版本（version.json 的 data_version）
+        function getLocalDataVersion(){ try{return localStorage.getItem(LS_DATA_VERSION)||'';}catch(e){return '';} }
+        function setLocalDataVersion(v){
+            try{
+                if(v) localStorage.setItem(LS_DATA_VERSION, v);
+                else localStorage.removeItem(LS_DATA_VERSION);
+            }catch(e){}
+        }
+
+        // 更新完成后重载：先等新 SW 接管（换静态桶）再 reload。
+        // 当前页面若由旧 SW 控制，直接 reload 会从旧静态桶缓存优先命中旧 JS；
+        // 发送 SKIP_WAITING 让等待中的新 SW 立即 activate（activate 会清理旧桶），
+        // controllerchange 后 reload，重载后的请求全部落入新版本桶。
+        // 若 1.5s 内无新 SW（无更新/未安装完成），直接 reload 兼底。
+        function _reloadWithFreshSW(){
+            var reloaded = false;
+            var doReload = function(){ if(!reloaded){ reloaded = true; window.location.reload(); } };
+            try {
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    var waited = false;
+                    var timer = setTimeout(function(){ if(!waited){ waited = true; navigator.serviceWorker.removeEventListener('controllerchange', onCtrl); doReload(); } }, 1500);
+                    var onCtrl = function(){
+                        if(waited) return;
+                        waited = true;
+                        clearTimeout(timer);
+                        navigator.serviceWorker.removeEventListener('controllerchange', onCtrl);
+                        // 新 SW 已接管，延迟一帧确保 fetch 拦截链就绪
+                        setTimeout(doReload, 50);
+                    };
+                    navigator.serviceWorker.addEventListener('controllerchange', onCtrl);
+                    navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' });
+                    return;
+                }
+            } catch(e) {}
+            doReload();
+        }
+
+        // 清除壳层缓存桶（cx-main / cx-main-*）
+        // 同版本号重新部署时 sw.js 字节不变，浏览器不会认为 SW 有更新，而 SW 是缓存
+        // 优先：只要旧桶还在，就永远不回源，「重新缓存」刷新不到壳层代码（JS/CSS/HTML）。
+        // 这里手动清桶，重载后 SW 缓存未命中 → 回源 → 用新代码重建桶。
+        // 只清 cx-main*，不动数据桶 cx-data-*（那些由 install 重写）。
+        function clearShellCaches(){
+            if(!('caches' in window)) return Promise.resolve();
+            return caches.keys().then(function(keys){
+                var shell = keys.filter(function(k){ return k === 'cx-main' || k.indexOf('cx-main-') === 0; });
+                return Promise.all(shell.map(function(k){ return caches.delete(k).catch(function(){}); }));
+            }).catch(function(){});
+        }
+
+        // 更新成功后清掉资源包清单的 IDB 缓存（sg-resources/files/__manifest__）：
+        // SongResources.getManifest 缓存优先，旧清单会让资源管理列表/启动校验更新后仍是旧内容。
+        // 不能依赖 SongResources.clearManifestCache —— 更新时运行的仍是旧版页面里的旧模块。
+        // 库不存在时中止建库；IDB 可能阻塞/挂起（iPhone），带超时兜底、失败静默。
+        function clearResourceManifestCache(){
+            return new Promise(function(resolve){
+                if(!window.indexedDB) return resolve();
+                var done = false;
+                var timer = setTimeout(function(){ if(!done){ done = true; resolve(); } }, 2000);
+                function finish(){ if(done) return; done = true; clearTimeout(timer); resolve(); }
+                try {
+                    var req = window.indexedDB.open('sg-resources');
+                    req.onupgradeneeded = function(){
+                        // 库原本不存在：没有清的单位，中止建库（避免留下空库影响 SongResources 升级）
+                        try { req.transaction.abort(); } catch(e) { finish(); }
+                    };
+                    req.onerror = finish;
+                    req.onblocked = finish;
+                    req.onsuccess = function(){
+                        var db = req.result;
+                        try {
+                            var hasFiles = db.objectStoreNames.contains
+                                ? db.objectStoreNames.contains('files')
+                                : (Array.prototype.indexOf.call(db.objectStoreNames, 'files') !== -1);
+                            if(!hasFiles) { db.close(); return finish(); }
+                            var tx = db.transaction(['files'], 'readwrite');
+                            tx.objectStore('files').delete('__manifest__');
+                            tx.oncomplete = function(){ try{db.close();}catch(e){} finish(); };
+                            tx.onerror    = function(){ try{db.close();}catch(e){} finish(); };
+                            tx.onabort    = function(){ try{db.close();}catch(e){} finish(); };
+                        } catch(e) { try{db.close();}catch(_){} finish(); }
+                    };
+                } catch(e) { finish(); }
+            });
+        }
+
+        // 检查远端版本（共享 CX.getVersionJson 去重）
+        // 返回 {version, dataVersion}：dataVersion 用于同版本号重新部署数据时触发重新缓存
+        function fetchRemoteMeta(force){
+            var p = (window.CX && window.CX.getVersionJson)
+                ? window.CX.getVersionJson(force)
+                : Promise.resolve(null);
+            return p.then(function(d){
+                if (!d) return null;
+                return { version: d.version || d.apk_version || '', dataVersion: d.data_version || '' };
+            });
+        }
+        function fetchRemoteVersion(){
+            return fetchRemoteMeta().then(function(m){ return m ? m.version : ''; });
+        }
+
+        // 对外：全量安装/更新（带进度回调）
+        // mode: 'install' | 'update'
+        // version: 可选，调用方可传入远端版本号（如 '0.1.27'）
+        // onProgress(ratio, done, total)
+        // 返回 Promise<{ok,total,failed}>
+        // 版本号优先级：参数 version > 构建注入 CX_APP_VERSION > fetchRemoteVersion > 本地版本 > '0.0.0'
+        // 首次安装：直接写入 cx-data-{version}
+        // 更新：写新桶 cx-data-{newVersion}，全量成功后删旧桶——切换桶
+        //       中途断网/失败则旧桶完好不动，下次重试
+        var _installing = false; // 防重入：update「稍后再说」后不取消后台链，重复点击会并发写同一新桶
+        function install(mode, onProgress, version, dataVersion) {
+            // 已有安装/更新在跑：直接复用，避免并发写桶
+            if(_installing) {
+                return Promise.resolve({ok:0, total:0, failed:-1, busy:true});
+            }
+            _installing = true;
+            var _finallyUnlock = function(res){ _installing = false; return res; };
+            // 1. 确定版本号（dataVersion 未传时从远端 version.json 取）
+            var verP;
+            if (version) {
+                verP = Promise.resolve(version);
+            } else if (window.CX_APP_VERSION) {
+                verP = Promise.resolve(window.CX_APP_VERSION);
+            } else {
+                verP = fetchRemoteVersion().then(function(remoteVer){
+                    return remoteVer || getLocalVersion() || '0.0.0';
+                });
+            }
+            return verP.then(function(ver){
+                var verMetaP = (dataVersion !== undefined && dataVersion !== null)
+                    ? Promise.resolve({ version: ver, dataVersion: dataVersion })
+                    : fetchRemoteMeta().then(function(m){ return m || { version: ver, dataVersion: '' }; });
+                return verMetaP.then(function(verMeta){
+                    var dataVer = verMeta.dataVersion || '';
+                    var newBucket = dataCacheName(ver);
+                    var oldBucket = null;
+                    try { oldBucket = localStorage.getItem(LS_BUCKET) || null; } catch(e) {}
+
+                    // 清掉上次失败/被关掉对话框遗留的半成品新桶，避免脏数据叠加
+                    var cleanupP = (oldBucket && oldBucket !== newBucket)
+                        ? caches.delete(newBucket).catch(function(){})
+                        : Promise.resolve();
+
+                    return cleanupP.then(function(){
+                        // 缓存清单 = 新版 index.json 的真实分类/简谱书字母 + 远端新版 core-urls.json
+                        // （各自读不到时回退当前页面内置名单，保证安装不中断）
+                        return Promise.all([fetchCatNames(), fetchJpLetters(), fetchRemoteCoreUrls()]).then(function(meta){
+                            return cacheAllInto(newBucket, onProgress, meta[0], meta[1], meta[2]).then(function(res){
+                                if(res.failed > 0) {
+                                    // 有失败：删新桶，保留旧桶（半桶会让离线时部分分类不可用）
+                                    return caches.delete(newBucket).catch(function(){}).then(function(){ return res; });
+                                }
+                                // 全量成功：记录新桶名、版本号与数据版本号，清理所有其它数据桶
+                                // （不只删 LS_BUCKET 记录的上一版：异常中断/本地存储被清空过时
+                                //   可能残留更早的孤儿桶，孤儿桶创建更早会在 SW caches.match 中
+                                //   优先命中并遮蔽新版本资源）
+                                try { localStorage.setItem(LS_BUCKET, newBucket); } catch(e) {}
+                                setLocalVersion(ver);
+                                setLocalDataVersion(dataVer);
+                                return deleteOldBuckets(newBucket)
+                                    .then(clearResourceManifestCache)
+                                    .then(function(){ return res; });
+                            });
+                        });
+                    });
+                });
+            }).then(_finallyUnlock, function(e){
+                _installing = false;
+                throw e;
+            });
+        }
+
+        // 对外：启动时检查（PWA standalone 环境）
+        // 首次安装自动弹进度框；有新版本时像 APK 一样只弹 toast，由用户自主选择是否更新
+        // 受"自动检查更新"开关控制：默认开启，用户明确关闭（存 '0'）时才跳过网络请求
+        function checkOnStartup(){
+            // v3 统一热更由 CXHotUpdate 管理，旧全量启动检查不再使用
+            return;
+            var isPwa = CX_ENV.isStandalone && !CX_ENV.isCapacitorApp && ('caches' in window);
+            if(!isPwa) return;
+            // 启动自愈：先清掉遗留的旧版数据桶孤儿，避免旧桶持续遮蔽当前版本资源
+            sweepStaleBuckets();
+            var local = getLocalVersion();
+            // 非首次安装且明确关闭自动检查更新时，跳过网络请求（未设置过 = 默认开启）
+            if(local){
+                try { if (localStorage.getItem('cx_auto_check_update') === '0') return; } catch(e) {}
+            }
+
+            fetchRemoteMeta().then(function(remoteMeta){
+                var remote = remoteMeta ? remoteMeta.version : '';
+                var remoteData = remoteMeta ? remoteMeta.dataVersion : '';
+                if(!remote) {
+                    // 网络失败时，首次安装用构建注入版本兑底
+                    if(window.CX_APP_VERSION && !getLocalVersion()) {
+                        _showInstallProgress('install', window.CX_APP_VERSION, '');
+                    }
+                    return;
+                }
+                var local = getLocalVersion();
+                var isFirst = !local;
+                var cmpResult = local ? _compareVer(remote, local) : 1;
+                // 版本号未变但内容数据（资源列表）有变化 → 同样触发更新
+                var dataChanged = !!remoteData && remoteData !== getLocalDataVersion();
+                if(cmpResult <= 0 && !dataChanged) return; // 已是最新，静默
+
+                if(isFirst){
+                    // 首次安装：自动弹进度框（首次使用必须缓存才能离线）
+                    _showInstallProgress('install', remote, local, remoteData);
+                } else {
+                    // 版本/数据更新：像 APK 一样，只弹 toast，由用户选择是否更新
+                    setTimeout(function(){
+                        if(window.AppUpdate && window.AppUpdate.silentCheckUpdate){
+                            try{ sessionStorage.removeItem('cx_update_toast_shown'); }catch(e){}
+                            window.AppUpdate.silentCheckUpdate();
+                        }
+                    }, 500);
+                }
+            }).catch(function(){});
+        }
+
+        function _compareVer(a, b){
+            var p1=a.replace('v','').split('.').map(Number);
+            var p2=b.replace('v','').split('.').map(Number);
+            for(var i=0;i<Math.max(p1.length,p2.length);i++){
+                var d=(p1[i]||0)-(p2[i]||0);
+                if(d!==0) return d>0?1:-1;
+            }
+            return 0;
+        }
+
+        function _showInstallProgress(mode, remoteVer, localVer, remoteDataVer){
+            if(!window.CX||!window.CX.openDialog) return;
+            var isInstall = mode==='install';
+            var sameVer = !isInstall && !!localVer && remoteVer === localVer;
+            var title = isInstall ? '📦 首次安装资源' : (sameVer ? '🔄 更新资源数据' : '🔄 更新到 v'+remoteVer);
+            var dlg = window.CX.openDialog({
+                id: 'cxPwaCacheDlg',
+                noMaskDismiss: true,
+                html: '<div class="cx-dialog" style="max-width:320px;padding:20px">' +
+                    '<div style="font-size:15px;font-weight:600;margin-bottom:4px">'+title+'</div>' +
+                    (isInstall
+                        ? '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">首次使用需缓存资源以支持离线访问</div>'
+                        : '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px">'+(sameVer ? '资源数据有更新（版本 v'+remoteVer+'）' : '当前 v'+localVer+' → v'+remoteVer)+'</div>'
+                    ) +
+                    '<progress id="cxPwaCacheProg" max="100" value="0" style="width:100%;margin-bottom:8px"></progress>' +
+                    '<div id="cxPwaCacheMsg" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">准备中…</div>' +
+                    '<button id="cxPwaCacheClose" class="action-btn primary" style="display:none">完成</button>' +
+                    (isInstall ? '' : '<button id="cxPwaCacheLater" class="action-btn" style="display:block;margin-top:8px;background:var(--surface-alt,#eef1f6);color:var(--text-muted,#666);border:1px solid var(--border,#ddd)">稍后再说</button>') +
+                '</div>',
+            });
+            if(!dlg) return;
+
+            var progEl = dlg.mask.querySelector('#cxPwaCacheProg');
+            var msgEl  = dlg.mask.querySelector('#cxPwaCacheMsg');
+            var closeEl = dlg.mask.querySelector('#cxPwaCacheClose');
+            var laterEl = dlg.mask.querySelector('#cxPwaCacheLater');
+            if(closeEl) closeEl.addEventListener('click', dlg.close);
+            if(laterEl) laterEl.addEventListener('click', dlg.close);
+
+            // 更新完成后的收尾：先清壳层缓存桶，再让新 SW 接管并重载。
+            // 同版本「重新缓存」没有新 SW 可接管，靠清桶让缓存优先的 SW 回源拿新代码；
+            // 版本升级时清桶无副作用（新 SW 的桶本来就是空的）。
+            var _reloading = false;
+            function _finishUpdateReload(){
+                if(_reloading) return;   // 按钮点击与 2s 自动重载可能都触发
+                _reloading = true;
+                clearShellCaches().then(_reloadWithFreshSW, _reloadWithFreshSW);
+            }
+
+            // 对话框由用户主动触发（install 首次安装 / update 点"立即更新/重新缓存"），
+            // 两种模式都直接执行缓存；update 模式通过"稍后再说"按钮可中途关闭
+            install(mode, function(ratio, done, total, phase, rd, rt){
+                if(progEl) progEl.value = Math.round(ratio*100);
+                if(msgEl) msgEl.textContent = (phase === 'retry')
+                    ? '网络不稳，正在重试 '+rd+'/'+rt+'…'
+                    : '正在缓存资源 '+done+'/'+total+'…';
+            }, remoteVer, remoteDataVer).then(function(res){
+                // 防重入命中：已有安装/更新在后台跑，提示用户等待即可
+                if(res && res.busy) {
+                    if(msgEl) msgEl.textContent = '⏳ 已有更新任务在进行中，请稍候…';
+                    if(closeEl) closeEl.style.display = '';
+                    return;
+                }
+                if(progEl) progEl.value = 100;
+                if(res.failed > 0){
+                    // 有失败时整桶已丢弃：不能显示「完成」，否则用户以为能离线用，
+                    // 实际断网打开仍是「目录尚未缓存」。
+                    if(msgEl) msgEl.innerHTML = '❌ 未完成（'+res.ok+'/'+res.total+'，'+res.failed+' 个文件失败）<br>网络不稳，请连上稳定 Wi-Fi 后重试';
+                    if(closeEl) { closeEl.style.display = ''; closeEl.textContent = '关闭'; }
+                    return;
+                }
+                if(msgEl) msgEl.textContent = '✅ 完成（'+res.ok+'/'+res.total+' 个文件）';
+                if(closeEl) {
+                    closeEl.style.display = '';
+                    if(mode === 'update') {
+                        // 更新模式：需要重载页面才能使用新版本。
+                        // 重载前先清壳层桶并让新 SW 接管：当前页由旧 SW 控制时，普通 reload
+                        // 会用缓存优先命中旧静态桶资源。同版本重新部署时浏览器不会更新 SW，
+                        // 只能靠 clearShellCaches() 清桶，重载后才回源拿到新壳层代码。
+                        closeEl.textContent = '完成 · 重新加载';
+                        closeEl.onclick = _finishUpdateReload;
+                        setTimeout(_finishUpdateReload, 2000);
+                    }
+                }
+            }).catch(function(e){
+                if(msgEl) msgEl.textContent = '❌ 失败: '+(e.message||'未知错误');
+                if(closeEl) closeEl.style.display = '';
+            });
+        }
+
+        return { install: install, checkOnStartup: checkOnStartup, getLocalVersion: getLocalVersion, setLocalVersion: setLocalVersion, getLocalDataVersion: getLocalDataVersion, setLocalDataVersion: setLocalDataVersion, fetchRemoteVersion: fetchRemoteVersion, fetchRemoteMeta: fetchRemoteMeta, showUpdateProgress: _showInstallProgress, clearShellCaches: clearShellCaches, clearResourceManifestCache: clearResourceManifestCache, reloadWithFreshSW: _reloadWithFreshSW, sweepStaleBuckets: sweepStaleBuckets };
+    })();
+
+    // PWA 启动检查（延迟 1s，等 SW 完成注册、openDialog 就绪）
+    // 顺带清理遗留旧数据桶（checkOnStartup 内也会清一次，幂等；这里覆盖非 standalone 页面）
+    (function(){
+        function _bootPwa(){
+            try { window.CX.pwaCache.sweepStaleBuckets(); } catch(e) {}
+            // 统一热更引擎接管自动检查更新；旧全量更新流程不再自动执行
+        }
+        if(document.readyState==='loading'){
+            document.addEventListener('DOMContentLoaded',function(){
+                setTimeout(_bootPwa, 1000);
+            });
+        } else {
+            setTimeout(_bootPwa, 1000);
+        }
+    })();
+
+    // ── 清理数据委托（供 theme-toggle.js 调用）──────────────────────────
+    // sel: 'remote' — 仅清除远程下载的诗歌资源（PDF/MP3）
+    //      'memory' — 清除安装与记忆设定（回到出厂态）
+    var goHome=function(){try{window.history.replaceState(null,'',window.location.pathname);}catch(e){}window.location.reload();};
+    window.CX.clearData=function(){
+        if(window.CX&&window.CX.showClearDialog){window.CX.showClearDialog(function(sel){
+            if(sel==='remote'){
+                // 方向一：仅清远程资源（IDB sg-resources），不清设置/缓存
+                var rs=[];
+                if(window.SongResources&&window.SongResources.deleteAllResources){
+                    rs.push(window.SongResources.deleteAllResources().catch(function(){}));
+                }
+                Promise.all(rs).then(goHome);
+            } else {
+                clearAllCachesAndMemory();
+            }
+        });}
+    };
+
+    function clearAllCachesAndMemory(opts){
+        opts=opts||{};
+        if(opts.clearNotesOnly){
+            var lf=(typeof localforage!=='undefined')?localforage.createInstance({name:'cx',storeName:'highlights'}):null;
+            (lf?lf.clear():Promise.resolve()).then(goHome).catch(goHome);
+            return;
+        }
+        var steps=[];
+        steps.push(new Promise(function(resolve){try{
+            var theme=localStorage.getItem('readingTheme');
+            var highlights=localStorage.getItem('cx_highlights');
+            var activeMs=localStorage.getItem('sg_active_ms');
+            var fp=localStorage.getItem('sg_footprints');
+            localStorage.clear();
+            if(theme)     localStorage.setItem('readingTheme',theme);
+            if(highlights)localStorage.setItem('cx_highlights',highlights);
+            if(activeMs)  localStorage.setItem('sg_active_ms',activeMs);
+            if(fp)        localStorage.setItem('sg_footprints',fp);
+        }catch(e){}resolve();}));
+        steps.push(new Promise(function(resolve){try{sessionStorage.clear();resolve();}catch(e){resolve();}}));
+        if('serviceWorker' in navigator)steps.push(navigator.serviceWorker.getRegistrations().then(function(regs){return Promise.all(regs.map(function(r){return r.unregister();}));}).catch(function(){}));
+        if('caches' in window)steps.push(caches.keys().then(function(keys){return Promise.all(keys.map(function(k){return caches.delete(k);}));}).catch(function(){}));
+        if(typeof localforage!=='undefined')steps.push(localforage.clear().catch(function(){}));
+        Promise.all(steps).then(goHome);
+    }
+    </script>
+
+    <!-- 使用统计：仅构建/远程配置开启时上报；异步且失败静默，不阻塞应用 -->
+    <script>
+    (function(){
+        if (document.documentElement.classList.contains('cx-disguise')) return;
+        function begin(attempt){
+            if(window.CXUsage&&typeof window.CXUsage.start==='function'&&window.CX_SERVERS){
+                try{
+                    window.CXUsage.start({
+                        app:'sg',
+                        servers:window.CX_SERVERS,
+                        version:window.CX_APP_VERSION||'',
+                        root:window.CX_ROOT||'./'
+                    });
+                }catch(e){}
+                return;
+            }
+            if(attempt<30){setTimeout(function(){begin(attempt+1);},100);}
+        }
+        window.addEventListener('load',function(){begin(0);});
+    })();
+    </script>
+
+    <!-- 阅读进度条 JS -->
+    <script>
+    (function(){
+        var prog=document.getElementById('cxReadingProgress');
+        if(prog){
+            function updProg(){var s=window.scrollY||0;var d=document.documentElement.scrollHeight-window.innerHeight;prog.style.width=(d>0?Math.min(100,s/d*100):0)+'%';}
+            window.addEventListener('scroll',updProg,{passive:true});
+        }
+    })();
+    </script>
+</body>
+</html>

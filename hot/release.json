@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "app": "sg",
+  "version": "0.8.1010-dev.10.daecd809",
+  "baseLine": "0.8",
+  "builtAt": "2027-01-01T07:47:42Z",
+  "manifest": {
+    "file": "hot/manifest.json",
+    "sha256": "957ab9c8f5781059197590c925a5fb4c02b3ebd471e85e8fcc05f96ae774802b",
+    "size": 40819
+  },
+  "channel": "dev",
+  "buildId": 10,
+  "commit": "daecd809"
+}

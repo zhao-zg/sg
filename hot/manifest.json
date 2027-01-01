@@ -1,0 +1,1243 @@
+{
+  "schema": 1,
+  "app": "sg",
+  "version": "0.8.1010-dev.10.daecd809",
+  "files": [
+    {
+      "path": "app_config.json",
+      "sha256": "31661fc55a51713ddfdd021a23607d8f059721eb46fbc2c7b25cfaf298cc72ce",
+      "size": 81
+    },
+    {
+      "path": "changelog.json",
+      "sha256": "23425b0287bc36d4b1e8d61ec501210419c5231971592cc323ceb3736305abbe",
+      "size": 33225
+    },
+    {
+      "path": "core-urls.json",
+      "sha256": "bd3224de02628eee15335b5d83c84e44c9904a6e9dcfb196e5aacf7c4aa7df2c",
+      "size": 1172
+    },
+    {
+      "path": "css/style.css",
+      "sha256": "8c9b480a57db175bac4e62656da3e9ffa23d9eae029dad44552e83c7d7bfee45",
+      "size": 83188
+    },
+    {
+      "path": "icons/icon-120.png",
+      "sha256": "900b55e68194e3fd56b3c52a688a16fb612ecca3e34d1ba0b4524c5ab12af0dc",
+      "size": 18502
+    },
+    {
+      "path": "icons/icon-152.png",
+      "sha256": "de4e2f841cdf5bed76dc4aae8bbe0570f2b7ba74342ef9baa61f25eb1a836bd4",
+      "size": 28111
+    },
+    {
+      "path": "icons/icon-16.png",
+      "sha256": "53b08c40a4267ba8879de2fa528bee63851505abd50a647c18a1581d5a0afee3",
+      "size": 656
+    },
+    {
+      "path": "icons/icon-167.png",
+      "sha256": "0bd0bfe8cc201431890f7018a017b72c7b43ca80e625893aec9899a3acab803b",
+      "size": 33497
+    },
+    {
+      "path": "icons/icon-180.png",
+      "sha256": "42696f05f9b7c74071a29e0284df55a65ba662107d3008dc3e253d88be8a3063",
+      "size": 38383
+    },
+    {
+      "path": "icons/icon-192.png",
+      "sha256": "205f655f1a13e9a3c8ae4b196f2fa5dfc603e821e0f9f3225f7d78464b6edfb1",
+      "size": 43535
+    },
+    {
+      "path": "icons/icon-32.png",
+      "sha256": "64aa6bf34955fd385589ff296c22a1ea8412b9a5be74e0e42c4dc0bb0d4e9f73",
+      "size": 1944
+    },
+    {
+      "path": "icons/icon-512.png",
+      "sha256": "2a4ccc90f85e8ac1a444d9600b8f760e38bc46d6fb83480a78dc797ab1898c1f",
+      "size": 276796
+    },
+    {
+      "path": "icons/sg-icon.png",
+      "sha256": "2a4ccc90f85e8ac1a444d9600b8f760e38bc46d6fb83480a78dc797ab1898c1f",
+      "size": 276796
+    },
+    {
+      "path": "image/zanzhu-wx.png",
+      "sha256": "a9e7de12a0f55a5df8c7cb9720e980359c6fbf38d7bb95bf9f5ccce1f1695e98",
+      "size": 165913
+    },
+    {
+      "path": "image/zanzhu-zfb.jpg",
+      "sha256": "74ef0bb85ebf44ab6744abe4dbc37f6c4d1f8630a537b9cac6fab1ac08d20262",
+      "size": 128838
+    },
+    {
+      "path": "index.html",
+      "sha256": "ad3ac9863c4dfcf46622db2ec9469501b320233de4979b464200239a9bc1655b",
+      "size": 117330
+    },
+    {
+      "path": "jianpu/b.json",
+      "sha256": "588cd25361b67f5af100593daf561f03583ef8cc911471badd1866f32429afa7",
+      "size": 8108567
+    },
+    {
+      "path": "jianpu/biye.json",
+      "sha256": "2253bc6b495299babaf905445f63a2720eef8a92c093f69354bf4bb52aa542a9",
+      "size": 1349716
+    },
+    {
+      "path": "jianpu/c.json",
+      "sha256": "c907870e95d051bd3279df0d33b2e738972c5f99fe8bb1a76a0f72d6bb654956",
+      "size": 1962099
+    },
+    {
+      "path": "jianpu/d.json",
+      "sha256": "d749c67d5ace578daa77dca6687b3232d0edc1708216737783bc6dd5ad822d6a",
+      "size": 12801816
+    },
+    {
+      "path": "jianpu/e.json",
+      "sha256": "b3101aeabc23ca164c055a3a7e89bcc3fc812b20091b944b830b203c83ab5fe4",
+      "size": 1232423
+    },
+    {
+      "path": "jianpu/index.json",
+      "sha256": "a5b1fcefa986a21b6596cc8a9304f1cb9392cf4ceeff33fca8b9d1d3735e911c",
+      "size": 14985
+    },
+    {
+      "path": "jianpu/q.json",
+      "sha256": "dad9e80dd6b439f9b66205177d724829c4b0467473800248cbca1a462e03a468",
+      "size": 4742314
+    },
+    {
+      "path": "jianpu/tehui.json",
+      "sha256": "d3d8540647863c0eb546a25bffc026d053b038f2eb15997d62ad7e3391f1634c",
+      "size": 236830
+    },
+    {
+      "path": "jianpu/x.json",
+      "sha256": "0fdb0657598a88c15c03ed59cbcab535bf675fbafb9bddf081f1733101b3b0b0",
+      "size": 2251236
+    },
+    {
+      "path": "jianpu/xuanji.json",
+      "sha256": "043bcee3b6a44652fa21dee85fe59ccb137d21ac583b15e6e3101a82b0eaa9a1",
+      "size": 2444605
+    },
+    {
+      "path": "js/AGENTS.md",
+      "sha256": "4785e024c4690227af1fe562fd613b6c6fa4771f78fde95b45ff4186eda590cf",
+      "size": 10914
+    },
+    {
+      "path": "js/app-update.js",
+      "sha256": "f1e79440a4fd8e45c14091fc66bb6fd0525a37c0c92bf0834250f3b8ae62bea1",
+      "size": 84980
+    },
+    {
+      "path": "js/dev-console.js",
+      "sha256": "f24e0e615855fe61a0cf7a99b85f61d5fb393cc8c70d0e1eb325c65f2bf65806",
+      "size": 12636
+    },
+    {
+      "path": "js/image-utils.js",
+      "sha256": "54ce0fe83223e8aeefc6050ac4046c13551b2f4633b8746a7ae957669aeb35e9",
+      "size": 11135
+    },
+    {
+      "path": "js/jianpu-renderer.js",
+      "sha256": "79f7773e7086fb31370ab94eb303f384c2173a62046ef43c38193e4077c8e79f",
+      "size": 75668
+    },
+    {
+      "path": "js/nav-stack.js",
+      "sha256": "590c513cf01aa3b717a4cd08a133d30ce2e660712442627b4a9a5eafef536fae",
+      "size": 7904
+    },
+    {
+      "path": "js/remote-config.js",
+      "sha256": "9f0423ddbf9eafdcece29434a6c753c57a9397f460722ce0fae1d195f345fedc",
+      "size": 11946
+    },
+    {
+      "path": "js/resource-pack.js",
+      "sha256": "e0f9026301904037d40e1705f3441d9b234737bc2986e07f8a6d0650c77f9e07",
+      "size": 486
+    },
+    {
+      "path": "js/shared/hot-update.js",
+      "sha256": "191bf78de5c31958cad559d2e81f05ee75f1d94dc697b6ebe1920397d732b65a",
+      "size": 161508
+    },
+    {
+      "path": "js/shared/sync/css-lan-sync.css",
+      "sha256": "98e270d34e6734ae4f4bd2e8231f0bafdaddbeab9fb641db1504f580f819d476",
+      "size": 12289
+    },
+    {
+      "path": "js/shared/sync/dav.js",
+      "sha256": "6c7ce2eb2f0470a091863bc85098e214f687f4cb69c114630cb1496d94d2d20e",
+      "size": 6934
+    },
+    {
+      "path": "js/shared/sync/index.js",
+      "sha256": "5c72b4e764f1897aa1bdfe456784738d70923382510ccc4cc609ff32fd0a57d2",
+      "size": 6888
+    },
+    {
+      "path": "js/shared/sync/jsqr.min.js",
+      "sha256": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859",
+      "size": 256885
+    },
+    {
+      "path": "js/shared/sync/lan-sync-panel.js",
+      "sha256": "016c01a39fb728f4082800f6bca12619bb79f6690e8f8957bbe69871628b4997",
+      "size": 55774
+    },
+    {
+      "path": "js/shared/sync/lan-sync-webrtc-ui.js",
+      "sha256": "255603409050c10e1a200354e6a782ee7bd50d70812ac5320187da80c7b1acfc",
+      "size": 11305
+    },
+    {
+      "path": "js/shared/sync/lan-sync-webrtc.js",
+      "sha256": "22a9021b56d0a3963f98a03a4e78f143a5142d043cb313319a108f363433b2ab",
+      "size": 23536
+    },
+    {
+      "path": "js/shared/sync/lz-string.min.js",
+      "sha256": "95f4d1cbf099f57161b664bc048426ec3df92637801a4c79116e83315aa787e7",
+      "size": 4814
+    },
+    {
+      "path": "js/shared/sync/qrcode.min.js",
+      "sha256": "6ea69b50da1220be5bd90a2dc34b66771282236cc3bf38122f0fd6cb1f387a35",
+      "size": 56770
+    },
+    {
+      "path": "js/shared/sync/records.js",
+      "sha256": "5d68257cb779010056281ad047197ac355af6ed408f6dc20388315e340bb174e",
+      "size": 9156
+    },
+    {
+      "path": "js/shared/sync/sync.css",
+      "sha256": "baf406d36d81f0f11a3daccd7be3e8ad7c25791f096eedc99013755669c2acf4",
+      "size": 2214
+    },
+    {
+      "path": "js/song-app.js",
+      "sha256": "8aaf410090c0183901645d871043da2a9c9c1c9929e1b2e126a0ec2b2e1519d2",
+      "size": 253108
+    },
+    {
+      "path": "js/song-player.js",
+      "sha256": "f13f45ffb174339e18252c3d8d715189ff8d447b65ad4077d4caac2879f419ed",
+      "size": 39922
+    },
+    {
+      "path": "js/song-resources.js",
+      "sha256": "a65fd9c04bb953c8a9d1181d6d8c89b0447260b0dafd6e2b3511f96c3ae1afac",
+      "size": 242439
+    },
+    {
+      "path": "js/speech.js",
+      "sha256": "5897461deb7558c4a4e990e54ebf2500269ec5cc73e2f6ddb6357092af6cca60",
+      "size": 32009
+    },
+    {
+      "path": "js/sponsor-core.js",
+      "sha256": "d944cd10aee075b74a9a2bde70cb8ba3a3a0f573e5275842f33629f3b721f5e9",
+      "size": 15528
+    },
+    {
+      "path": "js/sponsor-schedule.js",
+      "sha256": "181ba9bdf14fbc90309085d242e96a61f5c1de0b0ae21be7b7dd927b4a918b69",
+      "size": 3050
+    },
+    {
+      "path": "js/sync-adapter.js",
+      "sha256": "027d15a3a0b24e56662267dd41def247088354ae30898b38fa906661cdb6eea5",
+      "size": 7447
+    },
+    {
+      "path": "js/theme-toggle.js",
+      "sha256": "3b0547cf965ee8cc7e216fede9f96956df1d6db146825f6624ead5ac69b68dde",
+      "size": 70056
+    },
+    {
+      "path": "js/usage-stats-core.js",
+      "sha256": "25fca2e1f4721e9376d752d47eb5e18e62b365d35ae67488a969d088b76def86",
+      "size": 62918
+    },
+    {
+      "path": "js/vendor/fflate.min.js",
+      "sha256": "66e3d64638daf33ac5fa53bcd27a8a272c6388249a59aec5bd70c7ca3b511a3d",
+      "size": 32932
+    },
+    {
+      "path": "js/vendor/jszip.min.js",
+      "sha256": "ac1a71f5ee59dbca0a250b66da215186cdbee8e2fbf08fb2bd069bfe0048b3d1",
+      "size": 97585
+    },
+    {
+      "path": "js/vendor/localforage.min.js",
+      "sha256": "cc168d95fb927d46b1043726cfe13998e08902ff63f24330e2bb2290109ed145",
+      "size": 29703
+    },
+    {
+      "path": "manifest.json",
+      "sha256": "50f7470a6eea5c1a77d38dab8ba42f03fe095fb7f2954772f818d46303944b51",
+      "size": 745
+    },
+    {
+      "path": "songs/authors.json",
+      "sha256": "7f0b2cdf3e84ee9d250f85b7f42c20a11aecb493b5f62fa01303b95206bd5493",
+      "size": 267816
+    },
+    {
+      "path": "songs/index.json",
+      "sha256": "b0dbd0f1927f28f0503e7835e4152066c02eb135c87e620d1b5fcb645c9595a4",
+      "size": 569
+    },
+    {
+      "path": "songs/verses.json",
+      "sha256": "beb3a0b1d26c40ad5a778ef587c7d40241d92e068b8f7dd02d792ad329aff5e9",
+      "size": 13792
+    },
+    {
+      "path": "songs/儿童诗歌.json",
+      "sha256": "5089fe623b13ed1911efc6c6555b7e22a8bdebdc03c42e09c816322b958df0cf",
+      "size": 168825
+    },
+    {
+      "path": "songs/唱诗人.json",
+      "sha256": "32c8e8a996b1bb44e836f4dfefc9d656aebad47f95844fe78fc6df4c25e2146b",
+      "size": 125719
+    },
+    {
+      "path": "songs/唱诗人选辑.json",
+      "sha256": "91d6d3e6b0f35f5817e7e59ad665adf1712621c2818e7af23b22a03d5615c8d3",
+      "size": 179727
+    },
+    {
+      "path": "songs/大本.json",
+      "sha256": "60d71184eab47313bbc7dc144cd972130bd7645f4d0afa57e6dd4e2aea3bdebc",
+      "size": 2521632
+    },
+    {
+      "path": "songs/新歌颂咏.json",
+      "sha256": "44a5526a03fb3de42a75c6c4d2133f21a21704d7f62c7177b33cc66cd2f44346",
+      "size": 144283
+    },
+    {
+      "path": "songs/毕业诗歌.json",
+      "sha256": "846fa3faab14b6f75dd94099d7fc4b3411f319b47847df9a19e9f9950d821f50",
+      "size": 141821
+    },
+    {
+      "path": "songs/特会标语诗歌.json",
+      "sha256": "078db4c4f470b6add94ad82d95c196377b883f17871d08c53a04ac6366fd1360",
+      "size": 117725
+    },
+    {
+      "path": "songs/补充本.json",
+      "sha256": "3871e3173da41dcdd8c97a89b37a5889b30cea09becb76f544bbd727e5d0fc14",
+      "size": 545346
+    },
+    {
+      "path": "songs/青年诗歌.json",
+      "sha256": "9b939b6c72b00397f7fdc9ce6841cc705ca119e84b93c35069ab0090469fe89d",
+      "size": 299900
+    },
+    {
+      "path": "sw.js",
+      "sha256": "590e17a33a3b10c84c97dcef0f28d845a9fcc57cde3efb6f48bfbadc735cbe43",
+      "size": 13934
+    },
+    {
+      "path": "vendor/audio-pitch-shifter.min.js",
+      "sha256": "d43f79057978941fae4420c4bd0298a17d48395a55803c2b6460b48ee6ca24e5",
+      "size": 3332
+    },
+    {
+      "path": "vendor/fflate.min.js",
+      "sha256": "66e3d64638daf33ac5fa53bcd27a8a272c6388249a59aec5bd70c7ca3b511a3d",
+      "size": 32932
+    },
+    {
+      "path": "vendor/jszip.min.js",
+      "sha256": "ac1a71f5ee59dbca0a250b66da215186cdbee8e2fbf08fb2bd069bfe0048b3d1",
+      "size": 97585
+    },
+    {
+      "path": "vendor/localforage.min.js",
+      "sha256": "cc168d95fb927d46b1043726cfe13998e08902ff63f24330e2bb2290109ed145",
+      "size": 29703
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78-EUC-H.bcmap",
+      "sha256": "d92a261336dc18b8c03a46eb4d462382d33f4338fa195d303256b2031434c874",
+      "size": 2404
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78-EUC-V.bcmap",
+      "sha256": "61670bebc4e4827b67230c054fd0d820d6e30c3584d02e386804e62bbedc032a",
+      "size": 173
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78-H.bcmap",
+      "sha256": "ece6415b853d61e1b2560165151407d35cf16e6556932b85a13ea75276b77402",
+      "size": 2379
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78-RKSJ-H.bcmap",
+      "sha256": "696b1f973c97623496703809eaaa5f9b40696c77540057413f4b826a08edfa7b",
+      "size": 2398
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78-RKSJ-V.bcmap",
+      "sha256": "53cb6d560ab377da48cf65d6dcacb0bdb31f13fab7066c580de38c12a73a7ff9",
+      "size": 173
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78-V.bcmap",
+      "sha256": "289000f02fd34872b6975503217f33abae6bee676e7d28f640473a67c8db1712",
+      "size": 169
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78ms-RKSJ-H.bcmap",
+      "sha256": "a2442595218f5f8bd8e1b42188e368587d876cfe0cc4cd87196f077c878f72e2",
+      "size": 2651
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/78ms-RKSJ-V.bcmap",
+      "sha256": "f8ddceba96bfd9d3740bd1789ee30d1f47c78371520a8084f71f7df58f19be0b",
+      "size": 290
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/83pv-RKSJ-H.bcmap",
+      "sha256": "44040051ec818fe09b9703472bea72efd2759d5eeb5ff0d77c718d6bb5e6d1df",
+      "size": 905
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/90ms-RKSJ-H.bcmap",
+      "sha256": "c13e043e85ff715b75bb03801e8fd0fb8f3a75e4a48496faa6baaf92b5b48ba1",
+      "size": 721
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/90ms-RKSJ-V.bcmap",
+      "sha256": "499bb916ce1adbe4289b6e5811f4dc20eb238cdc2ffad20cf26ae56716885bab",
+      "size": 290
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/90msp-RKSJ-H.bcmap",
+      "sha256": "7b8b3b8bbf821702e9a4df9f3596ce292380c8c1b0925dedadbb4e4b2d80498b",
+      "size": 715
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/90msp-RKSJ-V.bcmap",
+      "sha256": "6296c2b5c07dca8128e96d5296d621a3268803d4fa0e5812a21e52fe2802aacb",
+      "size": 291
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/90pv-RKSJ-H.bcmap",
+      "sha256": "fb5103f03d3a34547e18d316e52b6d9b26e485c662999222f84d2ba54c2e4fa8",
+      "size": 982
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/90pv-RKSJ-V.bcmap",
+      "sha256": "7bcb5ad2ba55b9662ce379e16c2d9cc2b82d621a579807353741172e4af615c2",
+      "size": 260
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Add-H.bcmap",
+      "sha256": "a2ffab28b990998181bcca9b0e914bb2207820f100ae31d5c469444892e5ad8e",
+      "size": 2419
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Add-RKSJ-H.bcmap",
+      "sha256": "b29f4b52e2465d0485856d5e69f1ba69927deb2848d8fd328c8035583b35bb7e",
+      "size": 2413
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Add-RKSJ-V.bcmap",
+      "sha256": "2aa2232c283a3f5d0997c2834a36cead0b79ce2657944cfeed08140c293460ff",
+      "size": 287
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Add-V.bcmap",
+      "sha256": "25125d3b1be64e86b2df5b3344170b45a42bcaa0b46e43a34314ef73c166e542",
+      "size": 282
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-0.bcmap",
+      "sha256": "8c65be9d51a9f269a547dc12460707aaf4031ab67ebe8a2900f4b4cc6b3e450e",
+      "size": 317
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-1.bcmap",
+      "sha256": "73152bc1a59cc594b414ac6068be48e5512b96ae85920c40e32a99269fdb0c04",
+      "size": 371
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-2.bcmap",
+      "sha256": "a1b8d353bdef9584c820464e8f1c9e2013d64ebf433cba0aa831dddf515818c2",
+      "size": 376
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-3.bcmap",
+      "sha256": "2ffc0c75c79fafde506163d3c08c390d183251009f3fbf6ae50d1167d14b9570",
+      "size": 401
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-4.bcmap",
+      "sha256": "98a1f470c878c6b9691a4d7aef776af8ac9b55f5587c9fafa00547f3bf655716",
+      "size": 405
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-5.bcmap",
+      "sha256": "ddd6e29955eb8cb545f2ebd09c628c3bbda5023256eda1b728f743c75fb77829",
+      "size": 406
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-6.bcmap",
+      "sha256": "317bb2db71e0e5b7b0c47b75de1da915c2e22f65f0c0861507f9ca7ba238f8a2",
+      "size": 406
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-CNS1-UCS2.bcmap",
+      "sha256": "e665837f2197c6bd08cd8955ad4d6932cee2398e2e328b25b00e6bfb3bd72af9",
+      "size": 41193
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-0.bcmap",
+      "sha256": "8b81cce8a11d510e505704953cfa4e4ab080c1a0cab991145a3512ee433946b9",
+      "size": 217
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-1.bcmap",
+      "sha256": "0426983081788ec7202703e71f1efa4b860f75b936994236010b39d89251a81e",
+      "size": 250
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-2.bcmap",
+      "sha256": "e67b37a83b160ab3831306a71a605893b24454ee81ac9b6123bf2d3984d268d5",
+      "size": 465
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-3.bcmap",
+      "sha256": "aa299afc3e12a28726147305f191be28c7498078c8b182ece7886ac79cd99078",
+      "size": 470
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-4.bcmap",
+      "sha256": "8fbd7d74c2ddb1350c1cecce54a73fde3f5453093d4bed445283ec0033d2097f",
+      "size": 601
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-5.bcmap",
+      "sha256": "c22cb2fcff24112fa31dab2111bdc51957006576d31aad5a25e67793ac01428c",
+      "size": 625
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap",
+      "sha256": "20507620260c0c935c35afc1e70e5888aa7125d5ec7ffc03cef1959feb2c1641",
+      "size": 33974
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-0.bcmap",
+      "sha256": "464f08905236f5703b1f5cf8358767c8b18e6bcc808840d081f1de2c7ab38134",
+      "size": 225
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-1.bcmap",
+      "sha256": "4c823848722187d1ffe75ae3f5f9126ccd2d7895a05fad14c919fb119e037008",
+      "size": 226
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-2.bcmap",
+      "sha256": "7810fb808e367e70429e90a9478fe6a3fdc3e214f25c7582ce9c2da6a242315c",
+      "size": 233
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-3.bcmap",
+      "sha256": "84deb1828711ad3d390c9899c38abce1bf619d65ff7bf1a326ec95acc45f08f8",
+      "size": 242
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-4.bcmap",
+      "sha256": "3f8a4f974919c2b8bae5d10175ffa2673be140481e00840542c85d48ef184067",
+      "size": 337
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-5.bcmap",
+      "sha256": "1d3ce4ff28d977f8cf37a912ae4ec811f4175c3167b1ec0b2567feec3e79e1db",
+      "size": 430
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-6.bcmap",
+      "sha256": "5609797b9401b30be72ef9645da62a87829f058c3be4b5c623383119f584b1d9",
+      "size": 485
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Japan1-UCS2.bcmap",
+      "sha256": "66c5d0dc4964f4093e77b194023f3a0f689324028ec8330e1e1d0570bcba7c2f",
+      "size": 40951
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Korea1-0.bcmap",
+      "sha256": "dfb8c3874f0e5a8c3acf597d2c12d2b63e90bc5e4f0fce990ec4c56077d80b32",
+      "size": 241
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Korea1-1.bcmap",
+      "sha256": "62f277b7b1c441c007797ae707d5c37258d029ce4661a2b911e2e1ee35e6adc1",
+      "size": 386
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Korea1-2.bcmap",
+      "sha256": "1d77068af462f96d7ad28ad7e7d43eef6423c685b479d7dc25ff5df38db0380d",
+      "size": 391
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Adobe-Korea1-UCS2.bcmap",
+      "sha256": "857b723088be97255053562bfa41bd1075a7f7910d3bab59a0645c8bbc7060ff",
+      "size": 23293
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/B5-H.bcmap",
+      "sha256": "718ad0ffbef4c34f8f3f31292c462e519cd567a5511fc8b346c60010d64f4ef9",
+      "size": 1086
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/B5-V.bcmap",
+      "sha256": "b5c37383517477620ced927b6b4ffd4f4cc6230d8051b5b46a21d6768e07f7d8",
+      "size": 142
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/B5pc-H.bcmap",
+      "sha256": "bab6028aead1d6149400e904ab10cfd319082d826473ed4c582c8eeed920f17e",
+      "size": 1099
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/B5pc-V.bcmap",
+      "sha256": "41543142b9767f3b76133899fc8453282b01ad3c653acaeea42d78c5a7d08c63",
+      "size": 144
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/CNS-EUC-H.bcmap",
+      "sha256": "e8f89cd61e6486b948205da46499d659ed0aed949b7095fd3c8e95ffe2b0e7a9",
+      "size": 1780
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/CNS-EUC-V.bcmap",
+      "sha256": "cae422bec2ac6dbe86bf921cec942bacd2d0b733ffcca5f91b3ba14e917025a0",
+      "size": 1920
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/CNS1-H.bcmap",
+      "sha256": "e8487971ab20cd16f3de3e8ac56ec994b72b658ad113f2818239dfd5108f501a",
+      "size": 706
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/CNS1-V.bcmap",
+      "sha256": "42df8076aaa7574505e7304af83a3323ec032c4177d64b1309db8c043d594a8a",
+      "size": 143
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/CNS2-H.bcmap",
+      "sha256": "bc6024d274d440f0625c69e25f37036ef6cb6689432ceaa160d3432a2a716ca7",
+      "size": 504
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/CNS2-V.bcmap",
+      "sha256": "2e4f70a8afd23a121030fc2e5b5f3816e903b11e7ba8b8c09654b31c80399c38",
+      "size": 93
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/ETHK-B5-H.bcmap",
+      "sha256": "d2f10fa519336bc4efcc7b6deb9604b75429946b40d82e311cb3a97a1994c89a",
+      "size": 4426
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/ETHK-B5-V.bcmap",
+      "sha256": "1fea3fd0d9f0f679f80505800851ef2e4131d81127e18c006938ffa2f4c8b247",
+      "size": 158
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/ETen-B5-H.bcmap",
+      "sha256": "87ee6b3f5bfda5fe26fa35431264c7d73070d10dbbf398a75185d63ae322c18d",
+      "size": 1125
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/ETen-B5-V.bcmap",
+      "sha256": "47dc0d2c21e3bde317947aec1675ceabc1d5460a60bf9c24334b8c407a17172c",
+      "size": 158
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/ETenms-B5-H.bcmap",
+      "sha256": "d5f5a73da4173b7da9a3a20e16f26f9cd5d12deb1553409919e0cec6fd37fdee",
+      "size": 101
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/ETenms-B5-V.bcmap",
+      "sha256": "18252fca90f472f479af1bddd60d6ab51c8e1b55dcf6845951426504934543e0",
+      "size": 172
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/EUC-H.bcmap",
+      "sha256": "f9939cd57fccdc65c5d9f4c205fd497ebdbd283643308da5663801a8c1d9c595",
+      "size": 578
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/EUC-V.bcmap",
+      "sha256": "1283a50a706507c4436da83ede9ad7a4440be25378f2e96f6c81a430081426a3",
+      "size": 170
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Ext-H.bcmap",
+      "sha256": "4000ed4e61a1c668ef453bbd0603cfa383defa793abd46a57ed870d7f527350b",
+      "size": 2536
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Ext-RKSJ-H.bcmap",
+      "sha256": "e0d2f0df337660e73813238dd4a725f11f0621b90f3273857db253d0e7694caa",
+      "size": 2542
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Ext-RKSJ-V.bcmap",
+      "sha256": "f617a22b6d67febb187990952006c91a9f5a4db21155d268c656252d0c21985d",
+      "size": 218
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Ext-V.bcmap",
+      "sha256": "c2087fb845a9e3acea0c2922cd40e6af67e11957bec74dcd597f1285edd490ce",
+      "size": 215
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GB-EUC-H.bcmap",
+      "sha256": "928bad06fd84a48f5ba7150d7716609119fb660f2aaa73eccad81ddab9b9d203",
+      "size": 549
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GB-EUC-V.bcmap",
+      "sha256": "a9ad88ac2479da529b16dc48abc5952332e27bc355335f91df5729a587533324",
+      "size": 179
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GB-H.bcmap",
+      "sha256": "1018c777a8910b5bb46d7d54a4aee9d51ca5cff8addb2b41c969d9101cb3fd1c",
+      "size": 528
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GB-V.bcmap",
+      "sha256": "0b96789143c0bbf9f1641ae7165b3456dccd14dabffcbb0bd654d5bf6f94f863",
+      "size": 175
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBK-EUC-H.bcmap",
+      "sha256": "2103fed28650ede096a2281104a1a8a4304dae0db414342c636867522307123b",
+      "size": 14692
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBK-EUC-V.bcmap",
+      "sha256": "a7fd35dd14d9dbdb955f34e6c0630618b6620dfd09d4283b2f65a65ce77fcaea",
+      "size": 180
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBK2K-H.bcmap",
+      "sha256": "3d919ae72af16c5cc6846ec87a4326a9f125e493c59d3628429d35c2c95fe8c4",
+      "size": 19662
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBK2K-V.bcmap",
+      "sha256": "b927fdfd595c07ce9158bf2ec13f4641b2e83b01c70989dadfabd6ed7c6ac2dc",
+      "size": 219
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBKp-EUC-H.bcmap",
+      "sha256": "d15ebd8e81fb4fe8a244f1b1e877922e03500ac69eddf5001093e502430451d2",
+      "size": 14686
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBKp-EUC-V.bcmap",
+      "sha256": "fdc736d46e642625dccc8ad8c59f2c69fc7db7a13f2e799c6c6b779e707bb97a",
+      "size": 181
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBT-EUC-H.bcmap",
+      "sha256": "dc5f44e48a39f3367ae28665027d8ab1d8cedb5a9dcc5068a900acd6709f60f9",
+      "size": 7290
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBT-EUC-V.bcmap",
+      "sha256": "a1ad24e63653b8aa388c18fa5e498f007564e43dde699a9f91ccb4645c999be8",
+      "size": 180
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBT-H.bcmap",
+      "sha256": "8afda745a505763f3ff54c8126eeb48ef376ea9ed07d9f42ff9a22c5c547ec57",
+      "size": 7269
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBT-V.bcmap",
+      "sha256": "cdc2ec5c3c7c7033290c9a8894878202f08674eb9b1ae7d36218430326768771",
+      "size": 176
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBTpc-EUC-H.bcmap",
+      "sha256": "7b23e2f7bfdb6c918f567b7324bf858f398bd8cd5f268d74ece19a3c91bf4f32",
+      "size": 7298
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBTpc-EUC-V.bcmap",
+      "sha256": "d7a1b13ead9ab511cf2cd01de6ce8b02aa8e8767e84895337d7a3b67f039f93b",
+      "size": 182
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBpc-EUC-H.bcmap",
+      "sha256": "3c4a4eb82f05abe51f6650985c630e180438bfdd491318f5d20d2ec29236e1c3",
+      "size": 557
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/GBpc-EUC-V.bcmap",
+      "sha256": "215bdfa2842705624b4cf4cd29b8e3c720f1e192365e0305c11030a424c84d7c",
+      "size": 181
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/H.bcmap",
+      "sha256": "a0233e21047ec00b852125b243cbcf30abee511155b6d8159c24f944384bc9ee",
+      "size": 553
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKdla-B5-H.bcmap",
+      "sha256": "5242bce18fb13ab4cc59b146a03eba36e4ce42667eeff09e10981a9d2aa4996b",
+      "size": 2654
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKdla-B5-V.bcmap",
+      "sha256": "2e0537f786c0791d41a925f72bad2d4e7268aa6cbf15a1400a722672cec38e2c",
+      "size": 148
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKdlb-B5-H.bcmap",
+      "sha256": "fdc8159984bf5dbe475c0d5dfcb621ecee4dea07c38c668bd77f4c679e23b9b3",
+      "size": 2414
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKdlb-B5-V.bcmap",
+      "sha256": "b249eb9dcb915ab45057c5d4d7aa55ef88d0efbb092af6bae0b2d4705d139abf",
+      "size": 148
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKgccs-B5-H.bcmap",
+      "sha256": "ab64c7fc5e9b2e97750cc4f269b0da14fd8649e49151b7598c8df86599bac591",
+      "size": 2292
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKgccs-B5-V.bcmap",
+      "sha256": "02ebdf7cdffb5395fb21091cd58a013a18ae5388922822f9dc6292ef16b98956",
+      "size": 149
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKm314-B5-H.bcmap",
+      "sha256": "bfd8bbde6b36a9da4c1c902c74121a30d9807a7079a00eeea218be6adc223cef",
+      "size": 1772
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKm314-B5-V.bcmap",
+      "sha256": "2a64a815cfb6fdd480674a868762e3d161fda17543b20c9209978559f0667164",
+      "size": 149
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKm471-B5-H.bcmap",
+      "sha256": "49d7c037758826b5b6c0fa329c35bbf25d3943197754e72ecd30c6fb04d745e6",
+      "size": 2171
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKm471-B5-V.bcmap",
+      "sha256": "be24c109e78aa4fe3c1f27d30aab3ed0741e783fa1b6b6c2719741072b54b132",
+      "size": 149
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKscs-B5-H.bcmap",
+      "sha256": "08599378f41d96b40537adef6e6edcc4a787bc63f5accf47c026df4905a13914",
+      "size": 4437
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/HKscs-B5-V.bcmap",
+      "sha256": "d073542b7dad1c4cbf01c1af5f0cd13218d1281a491956e310c55702fc8705c4",
+      "size": 159
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Hankaku.bcmap",
+      "sha256": "b454701f7aecd7856769016dfd04ca64280a060f2c67a2466d50b4395d24974e",
+      "size": 132
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Hiragana.bcmap",
+      "sha256": "2ed669394756dd9458651cd9995ab29ab691ecb7686659003306cdf22767a414",
+      "size": 124
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSC-EUC-H.bcmap",
+      "sha256": "6784e16dbc5861c036c23d3e55f0d4ba0975a3e464da0ee8e49bcfff0be070c4",
+      "size": 1848
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSC-EUC-V.bcmap",
+      "sha256": "fdb36bad85e9924823d49db374067988e024cf80fc894711f2c9178951cbbe95",
+      "size": 164
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSC-H.bcmap",
+      "sha256": "c1f6d61f1d3304fd539a65ae72624fa567ecc3853bf52e283958a7a2515b3eee",
+      "size": 1831
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSC-Johab-H.bcmap",
+      "sha256": "939993d213f68db763bf156217c217ae23af082b91a0eacecf3d11eb4ff8ef8c",
+      "size": 16791
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSC-Johab-V.bcmap",
+      "sha256": "5d61967aac0e666def721e8b8d0fed8f95a879a14f2e76ce516c3d11c621e519",
+      "size": 166
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSC-V.bcmap",
+      "sha256": "d7da5afd9f1fe74816d79c9325f0139a4efb6438664ebfdf9a7aa92f3034360f",
+      "size": 160
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSCms-UHC-H.bcmap",
+      "sha256": "5b70d8f6a4fa9e2283dc649f0ff95d906d56efbee50a20e8d2faec3a8fed078e",
+      "size": 2787
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSCms-UHC-HW-H.bcmap",
+      "sha256": "a5e6ba22aceb02fdedee11bfb9ed138463d89e85b87810b9f075b469d936f8ec",
+      "size": 2789
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSCms-UHC-HW-V.bcmap",
+      "sha256": "890332a6a26880d463a12f2a6ff048bf9cf7e45077cfb1ca8815b89baa7bf411",
+      "size": 169
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSCms-UHC-V.bcmap",
+      "sha256": "1631b531c9a40c8cbe24c2317dba107362e49fa6e18af620414d627c111d570c",
+      "size": 166
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSCpc-EUC-H.bcmap",
+      "sha256": "709480682c55cedbb0124b9960d78e28febeee0df2e34607d61aac6601647ec7",
+      "size": 2024
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/KSCpc-EUC-V.bcmap",
+      "sha256": "031707887d6fc2378a36cdb6775334fd7a236c3f95048d8436abf43fe26fc49d",
+      "size": 166
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Katakana.bcmap",
+      "sha256": "3b6ca6642fbf8822da00d5e58a8aa275216d5c32dbf2bd73e934197fc9fc5c53",
+      "size": 100
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/LICENSE",
+      "sha256": "aa92ab5a472974865a96fd4a4e9c13bb41bf6fe1b309cb6b8da48bc9e19839a2",
+      "size": 2080
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/NWP-H.bcmap",
+      "sha256": "286c6c9e335da330928a01edc3c97a3a623f1f7f3c42762b0a7dc2f651b1a78f",
+      "size": 2765
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/NWP-V.bcmap",
+      "sha256": "3a75fb7b59adfb172710758c425d8ac6c93fd5360a64dd4afd5dd04e60ab4b4d",
+      "size": 252
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/RKSJ-H.bcmap",
+      "sha256": "a70de61a22a898f693f02cc011c3e3cff2e10aaa7cddb4661e456a21ae859f78",
+      "size": 534
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/RKSJ-V.bcmap",
+      "sha256": "68c1a64506471a524ea5cfc3b3a9f8f70031989a6bd95427b1351f33ccf50b06",
+      "size": 170
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/Roman.bcmap",
+      "sha256": "1c6b3ef9d9e5cb1aa329142ce9414b90f9b6d7f9182a2a9e927378dab8f0d43f",
+      "size": 96
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UCS2-H.bcmap",
+      "sha256": "779428116752f34e2490a1941d24e4634c71e3c22d053b811d2090ae2fb3c704",
+      "size": 48280
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UCS2-V.bcmap",
+      "sha256": "1e5cc184b850ea44abc2df8ae5674279df668e8edf5e2a1a2ea2bd77adbd280f",
+      "size": 156
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UTF16-H.bcmap",
+      "sha256": "32ff139b3c7b91d6ad25f994701f3ce7b242906022c418fd73e6493fc228bfe5",
+      "size": 50419
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UTF16-V.bcmap",
+      "sha256": "278eb1e68d1a236c60ef59472cf0176ee0d45f364285e76ca12419a08d46fb9a",
+      "size": 156
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UTF32-H.bcmap",
+      "sha256": "bf26eb67fe19ee5ba915799e80ca72408400aa8342fdf6a244a4f44de8f97336",
+      "size": 52679
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UTF32-V.bcmap",
+      "sha256": "f7da3caf83ceb1cb37936fa10700d9ba6e9c3f72c5bc9724e3ac79bff0c0179e",
+      "size": 160
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UTF8-H.bcmap",
+      "sha256": "2f2a742bcd1a84a148a4a518b9eed51a8f9c6ca5ed3bc5e2e41fff97de5dc2d8",
+      "size": 53629
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniCNS-UTF8-V.bcmap",
+      "sha256": "b7c3f10780a8c62dd1c8ff6c30dc1e4e23b6cdc87c3a96fcd514cc98ffd3af9d",
+      "size": 157
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UCS2-H.bcmap",
+      "sha256": "9201569b402e81ad8860650bd86350c4fa28e5dd5971f05fcacaf40f51de18ed",
+      "size": 43366
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UCS2-V.bcmap",
+      "sha256": "f10282335e4d64203bc2a653a3a47d745ec76c8ae04549f4d50180c1899be216",
+      "size": 193
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UTF16-H.bcmap",
+      "sha256": "386fd39581245c034da016a92d23f3df1117d169f996100050b264fc09a84e35",
+      "size": 44086
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UTF16-V.bcmap",
+      "sha256": "0473cfbba612b92dd9918f0ff8aee9112897c48e0ffdc0eb82da3144ed8ea84a",
+      "size": 178
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UTF32-H.bcmap",
+      "sha256": "f48a145dc4e3ed1dca1dde7111716a72306a2a4191ab05c6bae3a5c3a961cd2f",
+      "size": 45738
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UTF32-V.bcmap",
+      "sha256": "106acc49b7118bdef944e32107b4f348238f3929a0a15d3b7aab7b9101535993",
+      "size": 182
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UTF8-H.bcmap",
+      "sha256": "f217b439c80ee5fa1bc2cf6d1defcc319f8d84483d166a00ee199e05a68588df",
+      "size": 46837
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniGB-UTF8-V.bcmap",
+      "sha256": "a64df947632878eacc532fa193c735c92a383b7d66e6f8374ac193af7c64fc63",
+      "size": 181
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UCS2-H.bcmap",
+      "sha256": "ad2352f40870880fbf7f8ee5abadff743fbd025fbf9830b8ada472d1c5e4da0b",
+      "size": 25439
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UCS2-HW-H.bcmap",
+      "sha256": "16e87edca954177c0881c874859d6783220925d821b5cdfb8755b61ebd93f9ce",
+      "size": 119
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UCS2-HW-V.bcmap",
+      "sha256": "1973457e2c0192819947e56068625b34fb9a72ecc8a476ce6d7eaae5f73e2e5c",
+      "size": 680
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UCS2-V.bcmap",
+      "sha256": "42a133d8e2ce9dd6d2288018e01592d2bf2435b326d39b94ea0b6e6a44ac33d3",
+      "size": 664
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UTF16-H.bcmap",
+      "sha256": "f6a89c5688978548c83fcee990e205bc63c74274d5c69b49032a3bd4c49a05ee",
+      "size": 39443
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UTF16-V.bcmap",
+      "sha256": "c67126fc7c73850855186bb0d6482ac0a365057e0b58778c4ab9f234683fef53",
+      "size": 643
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UTF32-H.bcmap",
+      "sha256": "96195950ce0fe24443d8eb426fa6b88534ec421d7bef9046f0b2362809cfba73",
+      "size": 40539
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UTF32-V.bcmap",
+      "sha256": "ed4dafda402bdd19c4d5d8bf2ab41473c0f86f384552b4c7b963d6627daedeb1",
+      "size": 677
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UTF8-H.bcmap",
+      "sha256": "798fb0bf06ab0788d1f6a91c2db7de581612eef03c628f10e8f7ecd8f70ab448",
+      "size": 41695
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS-UTF8-V.bcmap",
+      "sha256": "1021611424f913b2df0bfdbe94bd327c04e224ec89d8e821c6501ea3d21f4265",
+      "size": 678
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS2004-UTF16-H.bcmap",
+      "sha256": "710a32d7cb43fd6bd9dbf30da5971f8c941590f74441e208d852c2be0e74cc97",
+      "size": 39534
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS2004-UTF16-V.bcmap",
+      "sha256": "3b149aff5c5707b57fb3215d1775852c8b1f413ec0f679ea628f25cf87fe098d",
+      "size": 647
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS2004-UTF32-H.bcmap",
+      "sha256": "8d2658e18741af7937d586a57c89729a6fec0d86121197c1f8518aa58b29cdfb",
+      "size": 40630
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS2004-UTF32-V.bcmap",
+      "sha256": "6dd475782f2897648a683c48b2fa015a15b8f06856760bddc8a17a63f418bacb",
+      "size": 681
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS2004-UTF8-H.bcmap",
+      "sha256": "691c614ce432b3e62486efb54e5c84c6da5afe9b51b21253bde4758feb484183",
+      "size": 41779
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJIS2004-UTF8-V.bcmap",
+      "sha256": "40a8c7ea2d46711c5f78fc9a878a7db68b1543ba5cd60ecf14f519a2deb829b7",
+      "size": 682
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISPro-UCS2-HW-V.bcmap",
+      "sha256": "6826f94d789d7bf1960668c1c5819c34c9585c1b23152fbc19ee81c7df08524b",
+      "size": 705
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISPro-UCS2-V.bcmap",
+      "sha256": "493de9fd1a08f7946065d8ab58f0c3c9fe489f5a0f109f2d05a3169b4bd5789f",
+      "size": 689
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISPro-UTF8-V.bcmap",
+      "sha256": "6181d382cf736c5e09492e8be9f26f31fa25b7462253f23ab16646af432cad81",
+      "size": 726
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISX0213-UTF32-H.bcmap",
+      "sha256": "692044e1fb33445668632bc9fe7386805c624864be1ddeb29d65bb0c99fc630c",
+      "size": 40517
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISX0213-UTF32-V.bcmap",
+      "sha256": "dd54e16ca7bffb3a886242549b2bf7d78a277087f7c60d2636f118c21a5b0646",
+      "size": 684
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISX02132004-UTF32-H.bcmap",
+      "sha256": "f80ea5a989be30ccda5a8804baef6d3b4b044d2b339bf8b31c671b2466171cf6",
+      "size": 40608
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniJISX02132004-UTF32-V.bcmap",
+      "sha256": "94c22bd99e771c5fbe0dd8dc39850570d4db0075074aca13e272813edd7cc57f",
+      "size": 688
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UCS2-H.bcmap",
+      "sha256": "a1081396ab4adb6f4a5b6c15f896963c244c1c9bcb65ce5616d06096a1b9811c",
+      "size": 25783
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UCS2-V.bcmap",
+      "sha256": "6cab547431958fbdc1d401d06ebd4dd61a73f5509a10f974df32bcbca11a2e43",
+      "size": 178
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UTF16-H.bcmap",
+      "sha256": "42d35b396286499dfae1737a07adb3a64500df37b426580bfb1d3ea872938519",
+      "size": 26327
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UTF16-V.bcmap",
+      "sha256": "5bdb7390c80dcc136cb47d41dc7460082560969c17322ee739fe3020fb642410",
+      "size": 164
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UTF32-H.bcmap",
+      "sha256": "3a01ec51ed1b828101351e337ffb8250abe11880032e5210f881170fed2588de",
+      "size": 26451
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UTF32-V.bcmap",
+      "sha256": "dfda895eceaed081af030dbbb962b49629eea817fc3c02bae15db93d0c68acd7",
+      "size": 168
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UTF8-H.bcmap",
+      "sha256": "3fac9c65145f72d7d42157a3b9c5ed6904632184e6a0888f2b828699afd2002f",
+      "size": 27790
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/UniKS-UTF8-V.bcmap",
+      "sha256": "9ecc6cf30dd354b9778ddba163b6cc7302b087ce9f39d1ba73472d2b75ed13ca",
+      "size": 169
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/V.bcmap",
+      "sha256": "b9ad1c0c09ff14bca52f9a28a9767eb857ad0e8946e64ba14c7387a7eb69866a",
+      "size": 166
+    },
+    {
+      "path": "vendor/pdfjs/cmaps/WP-Symbol.bcmap",
+      "sha256": "543923bead225732aba30976690ee89095a19628277b5863efecc2c728d5d7bf",
+      "size": 179
+    },
+    {
+      "path": "vendor/pdfjs/pdf.min.js",
+      "sha256": "6c339beabbb74a9705608284b97155113bbefe1ce0011dc0bf3d25b8dc6b32ee",
+      "size": 366111
+    },
+    {
+      "path": "vendor/pdfjs/pdf.worker.min.js",
+      "sha256": "19bf7ed5cdfdbe980a68e5096bb20ab9862be8e65d9ae4f82ac18d2bcfacbb40",
+      "size": 1111587
+    }
+  ],
+  "totalSize": 45453828
+}
