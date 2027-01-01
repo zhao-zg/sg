@@ -79,6 +79,8 @@ test('每联先唱副歌时保留两种标签，跳联菜单按各联主歌区�
   assert.deepEqual(Array.from(doc.querySelectorAll('.jp-line-label > span'), el => el.textContent),
     ['副', '1', '副', '2', '副', '3']);
   const choices = doc.querySelector('.jp-verse-select').options;
+  assert.equal(doc.querySelector('.jp-jump').firstChild.textContent, '3 联');
+  assert.equal(doc.querySelector('.jp-verse-select').getAttribute('aria-label'), '共 3 联，跳转到指定联');
   song.verseTexts.forEach((v, i) => assert.ok(choices[i + 1].textContent.includes(v.text.slice(0, 6))));
 });
 

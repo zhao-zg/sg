@@ -817,7 +817,8 @@ mark.cx-search-hl{background-color:#ffb347;color:inherit;border-radius:2px;paddi
 .jp-head .jp-chord-note.jp-chord-gen::before{border-style:dashed}
 .jp-head .jp-chord-note,.jp-jump,.jp-lyrics-jump{min-height:44px;box-sizing:border-box}
 .jp-jump,.jp-lyrics-jump{position:relative;display:inline-flex;align-items:center;gap:.45em;border:0;background:none;padding:0 .5em;cursor:pointer;color:var(--brand);font:inherit;font-weight:600;letter-spacing:normal;white-space:nowrap}
-.jp-jump::after{content:"";width:.43em;height:.43em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
+.jp-jump{min-width:44px;justify-content:center;gap:.35em;font-size:clamp(12px,.9em,13px);font-weight:500;line-height:1.35}
+.jp-jump::after{content:"";width:.42em;height:.42em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.12em) rotate(45deg)}
 .jp-verse-select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
 .jp-jump:focus-within{outline:2px solid var(--brand);outline-offset:1px;border-radius:8px}
 @media(max-width:389px){

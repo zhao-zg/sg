@@ -1125,9 +1125,9 @@
     // 两联也可能带长副歌及多套反复房，跨几屏时同样提供直达入口。
     var longScore = ed.systems.length >= 12;
     if (verseCount >= 3 || (verseCount === 2 && longScore)) {
-      var picker = el('label', 'jp-jump', '共 ' + verseCount + ' 联');
+      var picker = el('label', 'jp-jump', verseCount + ' 联');
       var select = el('select', 'jp-verse-select');
-      select.setAttribute('aria-label', '跳转到指定联');
+      select.setAttribute('aria-label', '共 ' + verseCount + ' 联，跳转到指定联');
       select.appendChild(el('option', '', '跳转到…'));
       verseStarts.forEach(function (p) {
         var text = inline[p.verse] || '';
